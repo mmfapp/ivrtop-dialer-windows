@@ -37,6 +37,9 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(IvrPackaged)' == 'true'">
     <WindowsPackageType>MSIX</WindowsPackageType>
+    <!-- Set here, not with -p: on the command line: a global property reaches the referenced libraries too, and the
+         DesignSystem library (EnableMsixTooling) then fails in MakeAppx ("missing AppxManifest.xml"). -->
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
     <AppxBundle>Never</AppxBundle>

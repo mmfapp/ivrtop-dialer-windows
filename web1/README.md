@@ -7,6 +7,7 @@ Static files only: no Node, database or API.
 |---|---|
 | `/dialer/windows` (and `/dialer/windows/`) | `dialer/windows/index.html`: the page the customer reaches from `https://ivr.top/dialer/windows?user=XXX&pass=YYY` |
 | `/dialer/windows/setup.js` | `dialer/windows/setup.js` |
+| `/dialer/windows/landing.css`, `/dialer/windows/favicon.png` | Same design as the Android page (`/dialer/android`); Windows additions at the end of the CSS |
 | `/dialer/windows/logo-on-white.png` | `dialer/windows/logo-on-white.png` (original logo) |
 | `/dialer/privacy` | `dialer/privacy/index.html`: privacy policy (Microsoft Store "Privacy policy URL"). Replace `SUPPORT_EMAIL` before uploading |
 | `/dialer/windows/downloads/` | Installers `IVRTOP-Dialer-Setup-x64.exe` (and later `-arm64.exe`) from `windows/artifacts` |

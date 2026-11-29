@@ -98,8 +98,8 @@ Copy-Item $setup.FullName (Join-Path $OutDir "IVRTOP-Dialer-Setup-$archLower.exe
 # ---- 4. MSIX (optional) ----
 if (-not $SkipMsix) {
     try {
-        Invoke-Native dotnet @('publish', $app, '-c', 'Release', '-r', $rid, "-p:Platform=$Arch", '-p:IvrPackaged=true', '-p:GenerateAppxPackageOnBuild=true',
-            "-p:AppxPackageDir=$(Join-Path $OutDir 'msix')\", "-p:Version=$Version", "-p:IvrChannel=$ivrChannel", '-v', 'q')
+        Invoke-Native dotnet @('publish', $app, '-c', 'Release', '-r', $rid, "-p:Platform=$Arch", '-p:IvrPackaged=true',
+            "-p:AppxPackageDir=$(Join-Path $OutDir 'msix')/", "-p:Version=$Version", "-p:IvrChannel=$ivrChannel", '-v', 'q')
         $msix = Get-ChildItem (Join-Path $OutDir 'msix') -Recurse -Filter '*.msix' | Sort-Object LastWriteTime | Select-Object -Last 1
         if ($msix) {
             $dest = Join-Path $OutDir "IVRTOP-Dialer-$archLower.msix"

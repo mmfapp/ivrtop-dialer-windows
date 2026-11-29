@@ -1,0 +1,55 @@
+:root {
+  --teal: #10b3b5;
+  --ocean: #0a78a6;
+  --indigo: #5b5fa8;
+  --magenta: #a3418f;
+  --ink: #12202a;
+  --muted: #4b5b66;
+  --card: #ffffff;
+  font-family: "Rubik", "Assistant", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #13b5b8 0%, var(--ocean) 45%, var(--indigo) 75%, var(--magenta) 100%);
+  color: var(--ink);
+  padding: 24px 16px env(safe-area-inset-bottom);
+}
+.card {
+  width: 100%; max-width: 440px; background: var(--card); border-radius: 28px;
+  padding: 28px 24px; box-shadow: 0 24px 60px rgba(10, 40, 60, .28); text-align: center;
+}
+.logo { display: inline-block; background: #fff; border-radius: 16px; padding: 6px 10px; }
+.logo img { width: 220px; max-width: 70vw; height: auto; display: block; }
+h1 { font-size: 1.45rem; margin: 18px 0 6px; }
+.lead { color: var(--muted); margin: 0 0 12px; line-height: 1.5; }
+.account { font-weight: 600; color: var(--ocean); margin: 0 0 16px; unicode-bidi: plaintext; }
+.steps { text-align: start; margin: 0 0 22px; padding-inline-start: 22px; line-height: 1.8; }
+.btn {
+  display: block; width: 100%; padding: 15px 18px; margin: 10px 0; border-radius: 999px;
+  font: inherit; font-size: 1.05rem; font-weight: 600; text-decoration: none; cursor: pointer; border: 0;
+}
+.btn.primary { background: var(--ocean); color: #fff; }
+.btn.secondary { background: #eef5f8; color: var(--ocean); }
+.btn:focus-visible { outline: 3px solid var(--magenta); outline-offset: 2px; }
+.error { color: #b3261e; font-weight: 600; }
+.fine { font-size: .82rem; color: var(--muted); margin-top: 18px; line-height: 1.6; }
+.hidden { display: none !important; }
+footer { margin-top: 18px; font-size: .85rem; }
+footer a { color: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --card: #10181d; --ink: #e2ecef; --muted: #a9bac2; }
+  .btn.secondary { background: #1b2a32; color: #8fd8ff; }
+  .account { color: #8fd8ff; }
+}
+
+/* ---- Windows page additions (account list; several accounts per link) ---- */
+.accounts { background: #f3f8fb; border-radius: 16px; padding: 10px 14px; margin: 0 0 18px; text-align: start; }
+.acc { display: flex; align-items: center; gap: 10px; padding: 6px 0; flex-wrap: wrap; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--teal); flex: none; }
+.ltr { direction: ltr; unicode-bidi: isolate; color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .accounts { background: #1b2a32; }
+}

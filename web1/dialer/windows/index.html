@@ -3,69 +3,46 @@
   https://ivr.top/dialer/windows?user=XXX&pass=YYY[&user2=..&pass2=..][&domain=..]
   Static page, no server code: passes the parameters to the installed app (ivrtop-dialer://setup?...)
   and offers the installer if the app is not installed yet. Nothing is stored or sent anywhere.
+  Same design as the Android page (/dialer/android): landing.css is shared, Windows additions at its end.
 -->
 <html lang="he" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
-<title>חייגן אהבת ישראל – הגדרת חשבון</title>
-<style>
-  :root { --teal:#10B2B4; --ocean:#0A78A6; --indigo:#5762A8; --magenta:#A1418F; --text:#1b1f24; --muted:#5b6573; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
-  body {
-    font-family: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif; color: var(--text);
-    background: linear-gradient(135deg, var(--teal), var(--ocean) 40%, var(--indigo) 72%, var(--magenta));
-    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
-  }
-  .card { background: #fff; border-radius: 20px; max-width: 560px; width: 100%; padding: 36px; box-shadow: 0 24px 64px rgba(0,0,0,.25); }
-  .logo { display: block; width: 100%; max-width: 320px; margin: 0 auto 22px; }
-  h1 { font-size: 24px; margin: 0 0 6px; text-align: center; }
-  .sub { text-align: center; color: var(--muted); margin: 0 0 22px; line-height: 1.6; }
-  .accounts { background: #f3f8fb; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; }
-  .acc { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--teal); flex: none; }
-  .ltr { direction: ltr; unicode-bidi: embed; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
-  .btn { display: block; width: 100%; text-align: center; padding: 15px 18px; border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 16px; margin: 10px 0; border: 0; cursor: pointer; }
-  .primary { background: var(--ocean); color: #fff; }
-  .primary:hover { background: #086891; }
-  .secondary { background: #eef6fa; color: var(--ocean); }
-  .secondary:hover { background: #e1eff6; }
-  ol { padding-inline-start: 22px; color: var(--muted); line-height: 1.9; margin: 18px 0 0; }
-  .warn { background: #fff4e5; color: #8a4b00; border-radius: 12px; padding: 14px; text-align: center; }
-  .small { font-size: 13px; color: var(--muted); text-align: center; margin-top: 18px; }
-  .small a { color: var(--ocean); }
-  .hidden { display: none; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The link carries SIP credentials: never leak it via Referer, never let it be indexed. -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#0A78A6">
+  <title>חייגן השיחות של אהבת ישראל</title>
+  <link rel="icon" href="/dialer/windows/favicon.png">
+  <link rel="stylesheet" href="/dialer/windows/landing.css">
 </head>
 <body>
-<main class="card">
-  <img class="logo" src="/dialer/windows/logo-on-white.png" alt="אהבת ישראל – פתרונות תקשורת ואוטומציות">
-  <h1>הגדרת חייגן השיחות</h1>
+  <main class="card">
+    <div class="logo"><img src="/dialer/windows/logo-on-white.png" alt="אהבת ישראל – פתרונות תקשורת ואוטומציות"></div>
+    <h1>חייגן השיחות של אהבת ישראל</h1>
+    <p class="lead">קיבלתם קישור להגדרת חשבון השיחות שלכם במחשב.</p>
 
-  <section id="ok" class="hidden">
-    <p class="sub">החשבונות הבאים יתווספו לחייגן במחשב זה:</p>
-    <div class="accounts" id="list"></div>
-    <a class="btn primary" id="open" href="#">פתיחת החייגן והגדרת החשבון</a>
-    <a class="btn secondary" href="/dialer/windows/downloads/IVRTOP-Dialer-Setup-x64.exe">החייגן עוד לא מותקן? הורדה ל-Windows</a>
-    <a class="btn secondary" href="/dialer/windows/downloads/IVRTOP-Dialer-Setup-arm64.exe">הורדה ל-Windows במעבד ARM</a>
-    <ol>
-      <li>אם החייגן לא מותקן – הורידו והתקינו אותו (ללא צורך בהרשאות מנהל).</li>
-      <li>לחצו "פתיחת החייגן והגדרת החשבון". הדפדפן ישאל אם לפתוח את החייגן – אשרו.</li>
-      <li>בחייגן אשרו את הוספת החשבון – וזהו.</li>
-    </ol>
-  </section>
+    <section id="ok" class="hidden">
+      <div id="list" class="accounts"></div>
 
-  <section id="bad" class="hidden">
-    <p class="warn">הקישור אינו שלם. בקשו מאהבת ישראל קישור הגדרה חדש.</p>
-  </section>
+      <ol class="steps">
+        <li><strong>מתקינים</strong> את החייגן ל-Windows (אין צורך בהרשאות מנהל).</li>
+        <li><strong>לוחצים "פתיחה בחייגן"</strong> ומאשרים כשהדפדפן שואל.</li>
+        <li><strong>מאשרים בחייגן</strong> את הוספת החשבון – וזהו.</li>
+      </ol>
 
-  <p class="small">הקישור אישי – אין להעבירו לאחרים. <a href="https://ivr.top">ivr.top</a></p>
-</main>
+      <a id="open" class="btn primary" href="#">פתיחה בחייגן</a>
+      <a class="btn secondary" href="/dialer/windows/downloads/IVRTOP-Dialer-Setup-x64.exe">עוד לא מותקן? הורדה ל-Windows</a>
+      <a class="btn secondary" href="/dialer/windows/downloads/IVRTOP-Dialer-Setup-arm64.exe">הורדה ל-Windows במעבד ARM</a>
+    </section>
 
-<script src="/dialer/windows/setup.js"></script>
+    <p id="error" class="error hidden" role="alert">הקישור אינו שלם. בקשו קישור חדש מהתמיכה.</p>
+    <p class="fine">הקישור מכיל את פרטי ההתחברות שלכם – אל תעבירו אותו לאחרים.<br>
+      <span lang="en" dir="ltr">IVRTOP Dialer · personal setup link</span></p>
+  </main>
+  <footer><a href="https://ivr.top" rel="noopener noreferrer">ivr.top</a> · <a href="/dialer/privacy">מדיניות פרטיות</a></footer>
+  <script src="/dialer/windows/setup.js"></script>
 </body>
 </html>

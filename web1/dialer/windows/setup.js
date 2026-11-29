@@ -20,7 +20,7 @@
   }
 
   if (accounts.length === 0) {
-    document.getElementById('bad').classList.remove('hidden');
+    document.getElementById('error').classList.remove('hidden');
     return;
   }
 

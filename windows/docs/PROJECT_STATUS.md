@@ -24,7 +24,14 @@
 - **Fix (owner report: the app keeps using the microphone):** `ivr_audio_set_devices` called `pjsua_set_snd_dev`, which opens the mic
   immediately; `AudioDeviceManager` called it on every DeviceWatcher event (Updated fires often). Now `pjsua_set_snd_dev2` with
   `PJSUA_SND_DEV_NO_IMMEDIATE_OPEN` (stores the choice while idle, reopens at once during a call; checked in pjsua_aud.c), and the
-  managed side skips re-selection when the device list is unchanged. No ABI change. **Not built or verified yet** (needs a native rebuild).
+  managed side skips re-selection when the device list is unchanged. No ABI change. Built 2026-11-29; **not yet verified by hand** (mic indicator).
+- **Build 2026-11-29 (x64 Release, below-normal priority, max 2 nodes):** `ivrtop_sip.dll` ✅, App ✅ (analyzer warnings only), tests **111/111** ✅.
+  `build.ps1` itself still fails on the solution build (known MSB4278 issue); building the App and Tests projects separately works.
+- **Store package built:** `artifacts/store/IVRTOP-Dialer-Store-1.0.0-x64.msix` (63 MB, unsigned). Inspected: identity `mmfApps.2865553CD0DDE`
+  1.0.0.0 x64, PublisherDisplayName `mmfApps`, dependencies VCLibs UWPDesktop + WindowsAppRuntime 1.8, contains ivrtop_sip.dll, LICENSE.txt,
+  THIRD-PARTY-NOTICES.txt. Two packaging bugs fixed on the way (also in release.ps1): `GenerateAppxPackageOnBuild` passed globally broke the
+  DesignSystem library, and a trailing `\` in `AppxPackageDir` broke the command line. The MSIX was **not installed or run** locally.
+- Repository published: https://github.com/mmfapp/ivrtop-dialer-windows (public, GPL-3.0-or-later).
 
 ## 2026-11-27 – owner fixes (1.0.0-beta.3)
 | Fix | Change | Verified |

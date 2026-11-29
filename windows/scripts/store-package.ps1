@@ -19,6 +19,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_ROLL_FORWARD = 'Major'
+# Keep the PC usable while building: below-normal priority (inherited by child processes) and at most 2 parallel nodes.
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 
 function Invoke-Native([string]$Exe, [string[]]$Arguments) {
     $old = $ErrorActionPreference
@@ -71,14 +73,14 @@ Write-Host "Store manifest: $manifest ($($identity.name) $Version.0)"
 # ---- 2. native engine (Release) ----
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $msbuild = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-Invoke-Native $msbuild @((Join-Path $root 'src\IVRTOP.Dialer.Native\native\ivrtop_sip.vcxproj'), '/m', '/v:minimal', '/p:Configuration=Release', "/p:Platform=$Arch", "/p:PjDir=$(Join-Path $root 'build\pjproject')")
+Invoke-Native $msbuild @((Join-Path $root 'src\IVRTOP.Dialer.Native\native\ivrtop_sip.vcxproj'), '/m:1', '/nr:false', '/v:minimal', '/p:Configuration=Release', "/p:Platform=$Arch", "/p:PjDir=$(Join-Path $root 'build\pjproject')")
 
 # ---- 3. MSIX (unsigned; the Store re-signs it) ----
 $pkgDir = Join-Path $work 'AppPackages'
 Remove-Item $pkgDir -Recurse -Force -ErrorAction SilentlyContinue
-Invoke-Native dotnet @('publish', $app, '-c', 'Release', '-r', $rid, "-p:Platform=$Arch", '-p:IvrPackaged=true', '-p:GenerateAppxPackageOnBuild=true',
-    "-p:IvrAppxManifest=$manifest", '-p:AppxPackageSigningEnabled=false', "-p:AppxPackageDir=$pkgDir\", "-p:Version=$Version",
-    '-p:IvrChannel=Production', '-v', 'q')
+Invoke-Native dotnet @('publish', $app, '-c', 'Release', '-r', $rid, "-p:Platform=$Arch", '-p:IvrPackaged=true',
+    "-p:IvrAppxManifest=$manifest", '-p:AppxPackageSigningEnabled=false', "-p:AppxPackageDir=$pkgDir/", "-p:Version=$Version",
+    '-p:IvrChannel=Production', '-m:2', '-nodeReuse:false', '-v', 'q')
 $msix = Get-ChildItem $pkgDir -Recurse -Filter '*.msix' | Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $msix) { throw 'No .msix produced' }
 $dest = Join-Path $outDir "IVRTOP-Dialer-Store-$Version-$archLower.msix"

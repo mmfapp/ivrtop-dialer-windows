@@ -13,10 +13,11 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 
 ## Microsoft Store (product reserved 2026-11-29 as "MSIX or PWA app")
 - ✅ Store identity in `windows/installer/store-identity.json`; `windows/scripts/store-package.ps1 -Version 1.0.0` builds the unsigned Store MSIX
-  (manifest generation dry-run OK 2026-11-29; full package build not run yet).
-- 🔴 After the next build: confirm the mic indicator (taskbar / Settings → Privacy → Microphone) stays off while idle, turns on in a call,
-  and that switching headset mid-call still works (mic fix of 2026-11-29).
-- 🔴 Run `store-package.ps1` (x64, later ARM64), install the MSIX locally (`Add-AppxPackage` needs a test signature or Developer Mode + `-Register`), test, upload.
+  (built 2026-11-29: `artifacts/store/IVRTOP-Dialer-Store-1.0.0-x64.msix`, contents checked).
+- 🔴 Confirm by hand that the mic indicator (taskbar / Settings → Privacy → Microphone) stays off while idle, turns on in a call,
+  and that switching headset mid-call still works (mic fix of 2026-11-29, built, not yet checked).
+- 🔴 Upload `IVRTOP-Dialer-Store-1.0.0-x64.msix` in Partner Center → Packages. Optional before: run the Windows App Certification Kit on it.
+- 🟠 ARM64 Store package (needs the ARM64 toolchain, see Build).
 - 🔴 Upload `web1/dialer/privacy/index.html` to `https://ivr.top/dialer/privacy` (owner action: live site). Support email is cs@ivr.top.
 - 🟢 After the Store release: upload `web1/.well-known/windows-app-web-link` (now holds the Store PFN `mmfApps.2865553CD0DDE_add6z9g3pthbw`).
 - 🔴 Create a restricted test extension on the PBX for Microsoft certification and fill it into `windows/docs/STORE_LISTING.md` (owner action: PBX).
