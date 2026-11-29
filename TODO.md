@@ -1,0 +1,57 @@
+﻿# TODO – IVRTOP Dialer
+
+Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
+
+## Build (first build done 2026-11-26 — x64 OK, 111/111 tests)
+- ✅ The VC++ runtime ships app-local in the installer (release.ps1).
+- 🟠 Install the beta installer on a clean machine (no Visual Studio) and check it starts.
+- 🟠 ARM64: install "MSVC ARM64 build tools" and build `build-pjsip.ps1 -Arch ARM64`.
+- 🟠 Visually check the compact window after the letters fix.
+- 🟠 Check beta.3 by hand: one notification on an incoming call, tray left-click opens the window, new icon + logo.
+- 🟠 `build.ps1`: build the solution with MSBuild (or exclude the .vcxproj from `dotnet build`) — fails with MSB4278 under the dotnet CLI.
+- 🟢 Clean up the analyzer warnings (CA1848/CA1822, ~74).
+
+## Microsoft Store (product reserved 2026-11-29 as "MSIX or PWA app")
+- ✅ Store identity in `windows/installer/store-identity.json`; `windows/scripts/store-package.ps1 -Version 1.0.0` builds the unsigned Store MSIX
+  (manifest generation dry-run OK 2026-11-29; full package build not run yet).
+- 🔴 After the next build: confirm the mic indicator (taskbar / Settings → Privacy → Microphone) stays off while idle, turns on in a call,
+  and that switching headset mid-call still works (mic fix of 2026-11-29).
+- 🔴 Run `store-package.ps1` (x64, later ARM64), install the MSIX locally (`Add-AppxPackage` needs a test signature or Developer Mode + `-Register`), test, upload.
+- 🔴 Upload `web1/dialer/privacy/index.html` to `https://ivr.top/dialer/privacy` (owner action: live site). Support email is cs@ivr.top.
+- 🟢 After the Store release: upload `web1/.well-known/windows-app-web-link` (now holds the Store PFN `mmfApps.2865553CD0DDE_add6z9g3pthbw`).
+- 🔴 Create a restricted test extension on the PBX for Microsoft certification and fill it into `windows/docs/STORE_LISTING.md` (owner action: PBX).
+- 🟠 Screenshots (≥ 1366×768) from the real app; review the listing features against what was actually tested.
+
+## Blockers before distribution
+- ✅ PJSIP license: resolved 2026-11-29. The app is open source under GPL-3.0-or-later (LICENSE, LICENSING.md); no Teluu license needed.
+- 🔴 Publish the source repository publicly before the first Store release, and tag each release (GPL: source of every shipped version).
+  Before pushing: `git status --ignored` and confirm no `.pfx/.key/.pem/.crt`, `certs/` or password files are tracked (checked 2026-11-29: all ignored).
+- 🔴 Code-signing certificate: Azure Artifact Signing identity validation submitted 2026-11-27 (account `ahavat-israel`, In Progress).
+  When Completed: create a Public Trust certificate profile, fill `CertificateProfileName` + verify `Endpoint` in
+  `windows/installer/trusted-signing.json`, grant the CI identity the signer role, copy the profile's Subject into the MSIX Publisher.
+  If rejected: OV certificate from a CA (see CODE_SIGNING.md). A self-signed **test** certificate
+  exists in `certs/` (Subject `CN=Ahavat Israel, O=Ahavat Israel, L=Zefat, C=IL`, matching the manifest); see CODE_SIGNING.md.
+  When the real certificate arrives, copy its Subject into `Package.appxmanifest` + `IVRTOP-Dialer.appinstaller.template`.
+  Note (2026-11-27): self-signed certificates (`MyAppCertificate`, `www.ivr.top`, root `certificate.crt`) do **not** remove SmartScreen.
+  Only the real certificate plus download reputation will. After the next sign/rebuild, regenerate `windows/artifacts/SHA256SUMS.txt` (stale now).
+- 🔴 Generate the ECDSA key (`windows/scripts/generate-signing-key.js`) for signing the update feed and put the public key into `SignatureVerifier.TrustedKeys`.
+- 🔴 Set `AuthenticodeVerifier.ExpectedPublisherCn` to the real certificate CN.
+- 🔴 Upload `web/` to `ivr.top/dialer/windows` (HTTPS, access_log off on /dialer/windows) + `windows-app-web-link` with the real packageFamilyName + installers in /downloads.
+- 🔴 Real tests against Asterisk 22 (see TESTING.md): registration, two-way audio, DTMF, transfer, BLF, MWI, forking.
+
+## Important
+- 🟠 IVRTOP PBX provider (`IPbxIntegrationProvider`) only if a server is added in the future: voicemail list and playback, CDR sync, BLF extension list, DND/blocking on the server.
+- 🟠 Weekly DND schedule editor (the model and logic exist; the UI is a toggle only).
+- 🟠 Hotkey editor UI (the bindings are configurable in settings.json).
+- 🟠 Contact photos (select and crop) and display in history.
+- 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).
+- 🟠 Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header.
+- 🟠 Measure performance (memory/CPU at idle, startup time) and document them in TESTING.md.
+- 🟠 UI Automation tests (WinAppDriver/FlaUI) and 72-hour stability tests.
+
+## Improvements
+- 🟢 WebRTC AEC3 (`PJMEDIA_HAS_WEBRTC_AEC3=1`) after verifying the build on ARM64.
+- 🟢 Evaluate a WASAPI backend for PJMEDIA (lower latency).
+- 🟢 Optional vendor SDKs (Jabra/Poly) behind `HidHeadsetService`.
+- 🟢 App lock (Windows Hello) – `AppLockEnabled` setting.
+- 🟢 Voicemail transcription (requires a server).

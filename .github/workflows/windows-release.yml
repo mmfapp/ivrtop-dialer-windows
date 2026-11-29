@@ -1,0 +1,98 @@
+name: windows-release
+
+# Tag v1.2.3 → stable, v1.3.0-beta.1 → beta.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.0.0 or 1.1.0-beta.1)'
+        required: true
+
+permissions:
+  contents: write
+  id-token: write   # OIDC for Azure Trusted Signing (no long-lived signing secrets)
+
+jobs:
+  release:
+    runs-on: windows-2025
+    environment: production-signing   # requires manual approval in GitHub environment settings
+    env:
+      HAS_FEED_KEY: ${{ secrets.FEED_SIGNING_KEY_PEM != '' }}
+    strategy:
+      matrix:
+        arch: [x64, ARM64]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: windows/global.json
+
+      - name: Resolve version / channel
+        id: v
+        run: |
+          $v = if ('${{ github.event.inputs.version }}') { '${{ github.event.inputs.version }}' } else { '${{ github.ref_name }}'.TrimStart('v') }
+          $ch = if ($v -match '-beta') { 'beta' } else { 'stable' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "channel=$ch" >> $env:GITHUB_OUTPUT
+
+      - name: Cache pjproject build
+        id: pjcache
+        uses: actions/cache@v4
+        with:
+          path: windows/build/pjproject/out/${{ matrix.arch }}
+          key: pjsip-2.15.1-opus-1.5.2-${{ matrix.arch }}-${{ hashFiles('windows/src/IVRTOP.Dialer.Native/native/config_site.h', 'windows/scripts/build-pjsip.ps1') }}
+      - name: Build pjproject
+        if: steps.pjcache.outputs.cache-hit != 'true'
+        run: ./scripts/build-pjsip.ps1 -Arch ${{ matrix.arch }}
+
+      - name: Build + test
+        run: ./scripts/build.ps1 -Arch ${{ matrix.arch }} -Configuration Release -Channel ${{ steps.v.outputs.channel == 'beta' && 'Beta' || 'Production' }}
+
+      - name: Azure login (Trusted Signing)
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Package + sign
+        env:
+          AZURE_TRUSTED_SIGNING_METADATA: ${{ vars.AZURE_CLIENT_ID != '' && format('{0}/windows/installer/trusted-signing.json', github.workspace) || '' }}
+          AZURE_TRUSTED_SIGNING_DLIB: ${{ vars.AZURE_TRUSTED_SIGNING_DLIB }}
+        run: ./scripts/release.ps1 -Arch ${{ matrix.arch }} -Version ${{ steps.v.outputs.version }} -Channel ${{ steps.v.outputs.channel }}
+
+      - name: Sign update feed manifest (ECDSA, verified by the app before trusting the feed)
+        env:
+          SIGNING_KEY_PEM: ${{ secrets.FEED_SIGNING_KEY_PEM }}
+          SIGNING_KEY_ID: ${{ vars.FEED_SIGNING_KEY_ID }}
+        if: env.HAS_FEED_KEY == 'true'
+        run: |
+          $feed = "artifacts/feed/${{ steps.v.outputs.channel }}"
+          $manifest = @{ channel = '${{ steps.v.outputs.channel }}'; version = '${{ steps.v.outputs.version }}'; files = @(Get-ChildItem $feed -File | ForEach-Object { @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash.ToLower() } }) } | ConvertTo-Json -Depth 4
+          $manifest | Set-Content manifest.json -Encoding utf8
+          node scripts/sign-manifest.js manifest.json > "$feed/feed-manifest.signed.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ivrtop-dialer-${{ matrix.arch }}-${{ steps.v.outputs.version }}
+          path: |
+            windows/artifacts/*.exe
+            windows/artifacts/*.msix
+            windows/artifacts/SHA256SUMS.txt
+            windows/artifacts/feed/**
+
+      - name: GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ steps.v.outputs.channel == 'beta' }}
+          files: |
+            windows/artifacts/*.exe
+            windows/artifacts/*.msix
+            windows/artifacts/SHA256SUMS.txt

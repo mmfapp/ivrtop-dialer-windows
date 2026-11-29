@@ -1,0 +1,163 @@
+﻿<!doctype html>
+<!--
+  https://ivr.top/dialer/privacy  – Privacy policy for IVRTOP Dialer (Microsoft Store "Privacy policy URL").
+  Static page. Before publishing: replace cs@ivr.top (2 places) with the real support address.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>מדיניות פרטיות – חייגן השיחות של אהבת ישראל</title>
+<style>
+  :root { --teal:#10B2B4; --ocean:#0A78A6; --indigo:#5762A8; --magenta:#A1418F; --text:#1b1f24; --muted:#5b6573; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif; color: var(--text); line-height: 1.75;
+    background: linear-gradient(135deg, var(--teal), var(--ocean) 40%, var(--indigo) 72%, var(--magenta)) fixed;
+    padding: 24px 16px;
+  }
+  .card { background: #fff; border-radius: 20px; max-width: 820px; margin: 0 auto 24px; padding: 32px; box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  .logo { display: block; width: 100%; max-width: 280px; margin: 0 auto 18px; }
+  h1 { font-size: 26px; margin: 0 0 4px; text-align: center; }
+  h2 { font-size: 19px; margin: 28px 0 6px; color: var(--ocean); }
+  .meta { text-align: center; color: var(--muted); margin: 0 0 8px; }
+  .lang { text-align: center; margin: 0 0 8px; }
+  a { color: var(--ocean); }
+  ul { padding-inline-start: 22px; }
+  .ltr { direction: ltr; unicode-bidi: embed; }
+  @media (max-width: 520px) { .card { padding: 22px 18px; } }
+</style>
+</head>
+<body>
+
+<main class="card" lang="he" dir="rtl">
+  <img class="logo" src="/dialer/windows/logo-on-white.png" alt="אהבת ישראל – פתרונות תקשורת ואוטומציות">
+  <h1>מדיניות פרטיות – חייגן השיחות של אהבת ישראל</h1>
+  <p class="meta">IVRTOP Dialer ל-Windows · עדכון אחרון: 29 בנובמבר 2026</p>
+  <p class="lang"><a href="#en">English version below</a></p>
+
+  <p>מדיניות זו מסבירה איזה מידע מעבדת האפליקציה "חייגן השיחות של אהבת ישראל" (IVRTOP Dialer) ל-Windows, שמפותחת על ידי
+    אהבת ישראל – פתרונות תקשורת ואוטומציות ("אנחנו"), היכן הוא נשמר ולמי הוא נשלח.</p>
+
+  <h2>1. בקצרה</h2>
+  <ul>
+    <li>האפליקציה <strong>אינה אוספת סטטיסטיקות שימוש, טלמטריה או נתוני פרסום</strong>, ואינה שולחת לנו מידע עליך או על השיחות שלך.</li>
+    <li>כל הנתונים (חשבונות, אנשי קשר, היסטוריית שיחות, הגדרות) <strong>נשמרים רק במחשב שלך</strong>.</li>
+    <li>סיסמאות נשמרות מוצפנות באמצעות מנגנון ההגנה של Windows (DPAPI) ואינן נשמרות בקבצים גלויים או ביומנים.</li>
+    <li>איננו מוכרים, משכירים או משתפים מידע אישי עם צד שלישי.</li>
+  </ul>
+
+  <h2>2. מידע שנשמר במחשב שלך</h2>
+  <ul>
+    <li><strong>פרטי חשבון SIP</strong>: שם משתמש, שרת ופרמטרי חיבור. הסיסמה מוצפנת ב-DPAPI של Windows.</li>
+    <li><strong>אנשי קשר</strong> שהזנת או ייבאת (CSV / vCard).</li>
+    <li><strong>היסטוריית שיחות</strong>: מספרים, תאריכים ומשך שיחות.</li>
+    <li><strong>הקלטות מקומיות</strong>: רק אם הפעלת הקלטה בעצמך במהלך שיחה (מוצג סימון הקלטה). הקבצים נשמרים בתיקייה "IVRTOP Recordings" במסמכים שלך.</li>
+    <li><strong>יומני אבחון</strong>: לצורך פתרון תקלות. היומנים עוברים השמטה אוטומטית של סיסמאות ונתונים רגישים.</li>
+  </ul>
+
+  <h2>3. מידע שעובר ברשת</h2>
+  <ul>
+    <li><strong>שרת הטלפוניה (מרכזיה)</strong>: כדי להתחבר ולבצע שיחות, האפליקציה מתחברת לשרת ה-SIP שהוגדר בחשבון
+      (ברירת המחדל: <span class="ltr">sip.ivr.top</span>, או מרכזיה של הארגון שלך). השמע של השיחה, המספרים שמחייגים ופרטי ההזדהות עוברים לשרת זה,
+      בהצפנה כשהחשבון מוגדר לכך (TLS/SRTP). השימוש בשרת כפוף להסכם השירות בינך או בין הארגון שלך לבין מפעיל המרכזיה.</li>
+    <li><strong>שרתי STUN/TURN</strong>: רק אם הוגדרו בחשבון, לצורך מעבר שמע דרך נתבים.</li>
+    <li><strong>אינטגרציות CRM ו-Webhooks</strong>: כבויות כברירת מחדל. אם הפעלת אותן, פרטי השיחה (כגון מספר ושעה) נשלחים לכתובת שאתה הגדרת בלבד.</li>
+    <li><strong>עדכונים</strong>: בגרסת Microsoft Store העדכונים מנוהלים על ידי ה-Store.</li>
+  </ul>
+
+  <h2>4. הרשאות</h2>
+  <ul>
+    <li><strong>מיקרופון</strong>: לשיחות קוליות בלבד.</li>
+    <li><strong>אוזניות (HID)</strong>: לתמיכה בכפתורי מענה וניתוק באוזניות USB.</li>
+    <li><strong>רשת</strong>: לחיבור לשרת הטלפוניה.</li>
+    <li>האפליקציה אינה ניגשת למיקום, למצלמה או ללוח ההעתקה ברקע. הלוח נקרא רק כשאתה לוחץ על קיצור המקשים לחיוג מהלוח.</li>
+  </ul>
+
+  <h2>5. קישורי הגדרה</h2>
+  <p>קישור הגדרה (<span class="ltr">https://ivr.top/dialer/windows?…</span>) מעביר את פרטי החשבון ישירות לאפליקציה שבמחשב שלך.
+    העמוד אינו שומר את הפרטים ואינו שולח אותם לשום מקום, והאפליקציה מבקשת את אישורך לפני שמירת החשבון. שמרו על הקישור כמו על סיסמה.</p>
+
+  <h2>6. דוחות תמיכה</h2>
+  <p>אם תפנה לתמיכה, תוכל ליצור "דוח תמיכה" מתוך מסך האבחון ולשלוח אותו אלינו בעצמך. הדוח אינו נשלח אוטומטית, והסיסמאות מושמטות ממנו.</p>
+
+  <h2>7. מחיקת המידע</h2>
+  <p>ניתן למחוק את כל המידע דרך <strong>הגדרות ← פרטיות ואבטחה ← "מחיקת כל הנתונים שלי"</strong>, ולאחר מכן להסיר את האפליקציה.
+    מאחר שאיננו מחזיקים עותק של המידע, אין צורך בבקשה נפרדת אלינו. מידע שנשמר במרכזיה (למשל רישומי שיחות או הקלטות בצד השרת)
+    כפוף למדיניות מפעיל המרכזיה. ללקוחות אהבת ישראל, ניתן לפנות אלינו בנושא זה.</p>
+
+  <h2>8. ילדים</h2>
+  <p>האפליקציה מיועדת לשימוש עסקי ואינה מיועדת לילדים.</p>
+
+  <h2>9. שינויים ויצירת קשר</h2>
+  <p>אם נעדכן מדיניות זו, נפרסם את הגרסה החדשה בעמוד זה עם תאריך עדכון.
+    לשאלות: <a href="mailto:cs@ivr.top" class="ltr">cs@ivr.top</a> · <a href="https://ivr.top" class="ltr">https://ivr.top</a></p>
+</main>
+
+<main class="card" id="en" lang="en" dir="ltr">
+  <h1>Privacy Policy – IVRTOP Dialer</h1>
+  <p class="meta">IVRTOP Dialer for Windows · Last updated: November 29, 2026</p>
+
+  <p>This policy explains what information the IVRTOP Dialer app for Windows ("חייגן השיחות של אהבת ישראל"), developed by
+    Ahavat Israel – Communication &amp; Automation Solutions ("we"), processes, where it is stored and who receives it.</p>
+
+  <h2>1. Summary</h2>
+  <ul>
+    <li>The app <strong>does not collect usage statistics, telemetry or advertising data</strong>, and does not send us information about you or your calls.</li>
+    <li>All data (accounts, contacts, call history, settings) is <strong>stored only on your computer</strong>.</li>
+    <li>Passwords are encrypted with Windows Data Protection (DPAPI) and are never written to plain files or logs.</li>
+    <li>We do not sell, rent or share personal information with third parties.</li>
+  </ul>
+
+  <h2>2. Data stored on your computer</h2>
+  <ul>
+    <li><strong>SIP account details</strong>: username, server and connection settings. The password is encrypted with Windows DPAPI.</li>
+    <li><strong>Contacts</strong> you enter or import (CSV / vCard).</li>
+    <li><strong>Call history</strong>: numbers, dates and durations.</li>
+    <li><strong>Local recordings</strong>: only when you start recording during a call (a recording indicator is shown). Files are saved in the "IVRTOP Recordings" folder in your Documents.</li>
+    <li><strong>Diagnostic logs</strong>: for troubleshooting. Passwords and sensitive values are automatically redacted.</li>
+  </ul>
+
+  <h2>3. Data sent over the network</h2>
+  <ul>
+    <li><strong>Telephony server (PBX)</strong>: to register and place calls, the app connects to the SIP server configured in your account
+      (default: sip.ivr.top, or your organization's PBX). Call audio, dialed numbers and authentication data go to that server,
+      encrypted when the account is configured for it (TLS/SRTP). Use of the server is governed by the service agreement between you or your organization and the PBX operator.</li>
+    <li><strong>STUN/TURN servers</strong>: only if configured in the account, to carry audio through routers.</li>
+    <li><strong>CRM integrations and webhooks</strong>: off by default. If you turn them on, call details (such as number and time) are sent only to the address you configured.</li>
+    <li><strong>Updates</strong>: in the Microsoft Store version, updates are handled by the Store.</li>
+  </ul>
+
+  <h2>4. Permissions</h2>
+  <ul>
+    <li><strong>Microphone</strong>: for voice calls only.</li>
+    <li><strong>Headsets (HID)</strong>: for answer and hang-up buttons on USB headsets.</li>
+    <li><strong>Network</strong>: to connect to the telephony server.</li>
+    <li>The app does not access location or the camera, and never monitors the clipboard in the background. The clipboard is read only when you press the dial-from-clipboard hotkey.</li>
+  </ul>
+
+  <h2>5. Setup links</h2>
+  <p>A setup link (https://ivr.top/dialer/windows?…) passes the account details directly to the app on your computer.
+    The page does not store or send them anywhere, and the app asks for your confirmation before saving the account. Keep the link private, like a password.</p>
+
+  <h2>6. Support reports</h2>
+  <p>If you contact support, you can create a "support report" from the Diagnostics screen and send it to us yourself. It is never sent automatically, and passwords are removed from it.</p>
+
+  <h2>7. Deleting your data</h2>
+  <p>Delete all data from <strong>Settings → Privacy and security → "Delete all my data"</strong>, then uninstall the app.
+    Since we hold no copy of this data, no separate request is needed. Data kept on the PBX (for example server-side call records or recordings)
+    is governed by the PBX operator's policy. Ahavat Israel customers can contact us about it.</p>
+
+  <h2>8. Children</h2>
+  <p>The app is intended for business use and is not directed at children.</p>
+
+  <h2>9. Changes and contact</h2>
+  <p>If we update this policy, we will publish the new version on this page with its update date.
+    Questions: <a href="mailto:cs@ivr.top">cs@ivr.top</a> · <a href="https://ivr.top">https://ivr.top</a></p>
+</main>
+
+</body>
+</html>

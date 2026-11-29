@@ -1,0 +1,49 @@
+# ---------- secrets: NEVER commit ----------
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.crt
+*.cer
+*password*.txt
+secrets/
+certs/
+**/trusted-signing.local.json
+.claude/settings.local.json
+
+# ---------- .NET / Visual Studio ----------
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.rsuser
+TestResults/
+*.trx
+AppPackages/
+BundleArtifacts/
+*.msix
+*.msixbundle
+*.appx
+windows/publish/
+windows/artifacts/
+windows/build/
+windows/src/IVRTOP.Dialer.Native/native/bin/
+windows/src/IVRTOP.Dialer.Native/native/obj/
+*.ipch
+*.VC.db
+*.pdb
+
+# ---------- Node ----------
+node_modules/
+npm-debug.log*
+
+# ---------- OS / editors ----------
+Thumbs.db
+.DS_Store
+.idea/
+*.swp

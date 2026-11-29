@@ -1,0 +1,37 @@
+# Native interop (ivrtop_sip.dll)
+
+## ABI
+- Header: `src/IVRTOP.Dialer.Native/native/ivrtop_sip.h`. Bindings: `NativeMethods.cs`, `NativeStructs.cs`, `NativeCallbacks.cs`.
+- Pure C, `__cdecl`, UTF-8 strings, `int` return codes (0 = PJ_SUCCESS). `ivr_strerror` gives the text.
+- **ABI version:** `IVR_ABI_VERSION` = 3 = `NativeMethods.ExpectedAbiVersion`. It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
+- Struct layout: `LayoutKind.Sequential`, natural alignment, identical on x64 and ARM64 (same 8-byte pointer size).
+
+## Memory
+| Object | Owner | Release |
+|---|---|---|
+| Strings into the native layer | managed (`Utf8Arena`, NativeMemory) | Freed after the call. Secrets are zeroed (`NativeMemory.Clear`) |
+| Account config (including the password) | pjsua copies it into its own pool (`pjsua_acc_add/modify`) | `pjsua_acc_del` / `pjsua_destroy` |
+| Strings inside callbacks | native (stack buffer) | Valid only during the callback. Managed code copies them immediately (`Marshal.PtrToStringUTF8`) |
+| Recorder / tone generator per call | native (`call_extra`) | `reset_call_extra` on DISCONNECTED and on shutdown |
+
+## Threads and deadlocks
+- Every exported function calls `register_thread()`: a thread-local `pj_thread_desc`, so pjlib accepts any calling thread.
+- Callbacks run on PJSIP threads, possibly while `PJSUA_LOCK` or a call lock is held. **Rule:** the managed sink only enqueues into a `Channel` and returns.
+  Any SIP command made in response comes from the event pump through the `EngineWorker`, so a callback → command → lock inversion cannot happen.
+- `[UnmanagedCallersOnly]` + `delegate* unmanaged[Cdecl]`: no delegates the GC could collect. Every trampoline wraps `try/catch`, so an exception never crosses into native frames.
+
+## Error handling
+- Native failures surface as `SipEngineException(op, status)` with the PJ error text.
+- The DLL is missing, outdated or the wrong architecture: `IsAvailable` returns a reason, the app starts without an engine, and the InfoBar shows the problem.
+- Shutdown: `pjsua_call_hangup_all` → clean up `call_extra` → `pjsua_destroy`. Timeout 10 s on the managed side.
+
+## PJSIP calls in use (to verify against 2.15.x on the first build)
+`pjsua_create/init/start/destroy`, `pjsua_transport_create`, `pjsua_acc_add/modify/del/set_registration`, `pjsua_call_make_call`,
+`pjsua_call_answer2`, `pjsua_call_hangup`, `pjsua_call_set_hold`, `pjsua_call_reinvite`, `pjsua_call_send_dtmf`, `pjsua_call_xfer(_replaces)`,
+`pjsua_conf_connect/disconnect/get_signal_level`, `pjsua_call_get_stream_info/stat`, `pjsua_call_get_med_transport_info`,
+`pjsua_recorder_create/destroy`, `pjmedia_tonegen_*`, `pjmedia_aud_dev_*`, `pjsua_set_snd_dev`, `pjsua_set_ec`, `pjsua_codec_set_priority`,
+`pjsua_buddy_add/del/get_info`, `pjsua_handle_ip_change`.
+
+## Native crash diagnostics
+- Release: `/guard:cf`, `/sdl`, CET (x64). PDBs are kept in the CI artifacts (not distributed) for analysing WER dumps.
+- Planned: register `WerRegisterAppLocalDump` / LocalDumps under HKCU for beta-channel users.

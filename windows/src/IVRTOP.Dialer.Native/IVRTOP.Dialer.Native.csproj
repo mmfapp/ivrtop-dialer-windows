@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(IvrWinTfm)</TargetFramework>
+    <RootNamespace>IVRTOP.Dialer.Native</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>x64;ARM64</Platforms>
+    <IsAotCompatible>true</IsAotCompatible>
+    <NativeConfiguration Condition="'$(Configuration)' == 'Debug'">Debug</NativeConfiguration>
+    <NativeConfiguration Condition="'$(Configuration)' != 'Debug'">Release</NativeConfiguration>
+    <NativeDll>$(MSBuildThisFileDirectory)native\bin\$(Platform)\$(NativeConfiguration)\ivrtop_sip.dll</NativeDll>
+  </PropertyGroup>
+
+  <!-- ivrtop_sip.dll is produced by native/ivrtop_sip.vcxproj (see scripts/build.ps1). -->
+  <ItemGroup Condition="Exists('$(NativeDll)')">
+    <None Include="$(NativeDll)" Link="ivrtop_sip.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" />
+  </ItemGroup>
+  <Target Name="WarnMissingNativeSip" BeforeTargets="Build" Condition="!Exists('$(NativeDll)')">
+    <Warning Text="ivrtop_sip.dll not found at $(NativeDll). Run windows/scripts/build-pjsip.ps1 and build native/ivrtop_sip.vcxproj for $(Platform). The app will start without a SIP engine." />
+  </Target>
+</Project>

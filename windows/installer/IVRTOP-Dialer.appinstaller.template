@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MSIX App Installer feed: hosted at https://ivr.top/dialer/windows/releases/msix/IVRTOP-Dialer-{ARCH}.appinstaller
+     Windows checks it on launch and updates the package in the background (signed MSIX only). -->
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="{VERSION}.0"
+              Uri="https://ivr.top/dialer/windows/releases/msix/IVRTOP-Dialer-{ARCH}.appinstaller">
+  <MainPackage Name="IVRTOP.Dialer.Windows" Publisher="CN=Ahavat Israel, O=Ahavat Israel, L=Zefat, C=IL" Version="{VERSION}.0" ProcessorArchitecture="{ARCH}"
+               Uri="https://ivr.top/dialer/windows/releases/msix/IVRTOP-Dialer-{ARCH}-{VERSION}.msix" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="12" ShowPrompt="false" UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+    <ForceUpdateFromAnyVersion>false</ForceUpdateFromAnyVersion>
+  </UpdateSettings>
+</AppInstaller>

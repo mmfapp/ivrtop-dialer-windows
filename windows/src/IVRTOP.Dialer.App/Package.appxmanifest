@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX identity for IVRTOP.Dialer.Windows. Publisher MUST equal the Subject of the code-signing
+  certificate used to sign the package (see docs/CODE_SIGNING.md). Version is stamped by CI.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap5 rescap com desktop mp">
+
+  <Identity Name="IVRTOP.Dialer.Windows" Publisher="CN=Ahavat Israel, O=Ahavat Israel, L=Zefat, C=IL" Version="1.0.0.0" />
+
+  <mp:PhoneIdentity PhoneProductId="8f9d3c64-3d0c-4b8a-9a8f-6b2a0e5f1c21" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+  <Properties>
+    <DisplayName>חייגן השיחות של אהבת ישראל</DisplayName>
+    <PublisherDisplayName>אהבת ישראל – פתרונות תקשורת ואוטומציות</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="he-IL" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="חייגן אהבת ישראל"
+        Description="IVRTOP Dialer – חייגן SIP עסקי של אהבת ישראל"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="IVRTOP Dialer" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Own scheme: ivrtop-dialer://setup?user=…&amp;pass=… / call?number=… -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="ivrtop-dialer"><uap:DisplayName>IVRTOP Dialer</uap:DisplayName></uap:Protocol>
+        </uap:Extension>
+        <!-- Click-to-call (user picks us as default in Settings → Default apps) -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="tel"><uap:DisplayName>IVRTOP Dialer</uap:DisplayName></uap:Protocol>
+        </uap:Extension>
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="sip"><uap:DisplayName>IVRTOP Dialer</uap:DisplayName></uap:Protocol>
+        </uap:Extension>
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="callto"><uap:DisplayName>IVRTOP Dialer</uap:DisplayName></uap:Protocol>
+        </uap:Extension>
+
+        <!-- Optional start at sign-in (user controllable in Settings → Apps → Startup) -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="IVRTOPDialerStartup" Enabled="false" DisplayName="IVRTOP Dialer" />
+        </uap5:Extension>
+
+        <!-- Toast activation (App Notifications) -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="5B0C3A8E-6E7F-4C1D-9B2A-3F6E8D1C7A45" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="IVRTOP.Dialer.exe" Arguments="----AppNotificationActivated:" DisplayName="IVRTOP Dialer notifications">
+              <com:Class Id="5B0C3A8E-6E7F-4C1D-9B2A-3F6E8D1C7A45" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <!-- "Windows Apps for Websites": https://ivr.top/dialer/windows?user=..&pass=.. opens the app directly
+             once https://ivr.top/.well-known/windows-app-web-link is published (web/ folder). -->
+        <uap3:Extension Category="windows.appUriHandler">
+          <uap3:AppUriHandler>
+            <uap3:Host Name="ivr.top" />
+            <uap3:Host Name="www.ivr.top" />
+          </uap3:AppUriHandler>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="humaninterfacedevice">
+      <!-- USB HID Telephony: Headset collection -->
+      <Device Id="any">
+        <Function Type="usage:000B 0005" />
+      </Device>
+    </DeviceCapability>
+  </Capabilities>
+</Package>

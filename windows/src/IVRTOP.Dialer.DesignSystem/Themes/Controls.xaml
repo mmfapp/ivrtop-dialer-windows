@@ -1,0 +1,84 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Spacing & shape tokens (4px grid) -->
+    <x:Double x:Key="SpaceXS">4</x:Double>
+    <x:Double x:Key="SpaceS">8</x:Double>
+    <x:Double x:Key="SpaceM">12</x:Double>
+    <x:Double x:Key="SpaceL">16</x:Double>
+    <x:Double x:Key="SpaceXL">24</x:Double>
+    <x:Double x:Key="SpaceXXL">32</x:Double>
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="PillCornerRadius">999</CornerRadius>
+    <Thickness x:Key="PagePadding">32,24,32,24</Thickness>
+    <Thickness x:Key="CompactPagePadding">16,12,16,12</Thickness>
+
+    <!-- Dial pad key: round, generous hit target (≥ 64px), keyboard focus visual from Fluent -->
+    <Style x:Key="DialPadKeyStyle" TargetType="Button">
+        <Setter Property="Width" Value="76" />
+        <Setter Property="Height" Value="76" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="38" />
+        <Setter Property="Background" Value="{ThemeResource DialPadKeyBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource DialPadKeyBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FlowDirection" Value="LeftToRight" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="IsTabStop" Value="True" />
+    </Style>
+
+    <Style x:Key="CompactDialPadKeyStyle" TargetType="Button" BasedOn="{StaticResource DialPadKeyStyle}">
+        <Setter Property="Width" Value="58" />
+        <Setter Property="Height" Value="58" />
+        <Setter Property="CornerRadius" Value="29" />
+    </Style>
+
+    <!-- Primary circular call button -->
+    <Style x:Key="CallButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Width" Value="68" />
+        <Setter Property="Height" Value="68" />
+        <Setter Property="CornerRadius" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="{StaticResource CallGreenBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="HangupButtonStyle" TargetType="Button" BasedOn="{StaticResource CallButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource HangupRedBrush}" />
+    </Style>
+
+    <!-- In-call action (mute, hold, keypad...) -->
+    <Style x:Key="CallActionToggleStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="64" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CallActionButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="64" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="CardBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <Style x:Key="PillBorderStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource PillCornerRadius}" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="Background" Value="{ThemeResource BrandAccentSubtleBrush}" />
+    </Style>
+</ResourceDictionary>

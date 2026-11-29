@@ -1,0 +1,208 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:domain="using:IVRTOP.Dialer.Domain"
+    xmlns:abs="using:IVRTOP.Dialer.Core.Abstractions">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" Spacing="4" MaxWidth="1000">
+            <TextBlock x:Uid="Settings_Title" Style="{StaticResource PageTitleTextStyle}" />
+            <InfoBar IsOpen="{x:Bind HasText(ViewModel.Message), Mode=OneWay}" Message="{x:Bind ViewModel.Message, Mode=OneWay}" Severity="Informational" />
+
+            <!-- ============ General ============ -->
+            <TextBlock x:Uid="Settings_General" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_Language" HeaderIcon="{ui:FontIcon Glyph=&#xF2B7;}">
+                <ComboBox SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}" MinWidth="160">
+                    <ComboBoxItem Content="עברית" />
+                    <ComboBoxItem Content="English" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_Theme" HeaderIcon="{ui:FontIcon Glyph=&#xE790;}">
+                <ComboBox SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" MinWidth="160">
+                    <ComboBoxItem x:Uid="Settings_ThemeSystem" />
+                    <ComboBoxItem x:Uid="Settings_ThemeLight" />
+                    <ComboBoxItem x:Uid="Settings_ThemeDark" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_StartWithWindows" HeaderIcon="{ui:FontIcon Glyph=&#xE7E8;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_StartMinimized">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.StartMinimized, Mode=TwoWay}" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_CloseBehavior" HeaderIcon="{ui:FontIcon Glyph=&#xE8BB;}">
+                <ComboBox SelectedIndex="{x:Bind ViewModel.CloseBehaviorIndex, Mode=TwoWay}" MinWidth="200">
+                    <ComboBoxItem x:Uid="Settings_CloseHide" />
+                    <ComboBoxItem x:Uid="Settings_CloseMinimize" />
+                    <ComboBoxItem x:Uid="Settings_CloseExit" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_CompactOnTop" HeaderIcon="{ui:FontIcon Glyph=&#xE718;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.CompactAlwaysOnTop, Mode=TwoWay}" />
+            </tk:SettingsCard>
+
+            <!-- ============ Calls ============ -->
+            <TextBlock x:Uid="Settings_Calls" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_CallWaiting" HeaderIcon="{ui:FontIcon Glyph=&#xE8FA;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.CallWaiting, Mode=TwoWay}" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_IncomingToast">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.UseToastForIncoming, Mode=TwoWay}" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_PopupPosition">
+                <ComboBox SelectedIndex="{x:Bind ViewModel.PopupPositionIndex, Mode=TwoWay}" MinWidth="200">
+                    <ComboBoxItem x:Uid="Pos_BottomRight" /><ComboBoxItem x:Uid="Pos_BottomLeft" /><ComboBoxItem x:Uid="Pos_TopRight" />
+                    <ComboBoxItem x:Uid="Pos_TopLeft" /><ComboBoxItem x:Uid="Pos_Center" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsExpander x:Uid="Settings_Dnd" HeaderIcon="{ui:FontIcon Glyph=&#xE708;}">
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard x:Uid="Settings_DndAction">
+                        <ComboBox SelectedIndex="{x:Bind ViewModel.DndActionIndex, Mode=TwoWay}" MinWidth="200">
+                            <ComboBoxItem x:Uid="Dnd_Silence" /><ComboBoxItem x:Uid="Dnd_Reject" /><ComboBoxItem x:Uid="Dnd_Voicemail" /><ComboBoxItem x:Uid="Dnd_Forward" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_DndFavorites"><ToggleSwitch IsOn="{x:Bind ViewModel.DndAllowFavorites, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_DndSchedule"><ToggleSwitch IsOn="{x:Bind ViewModel.DndScheduleEnabled, Mode=TwoWay}" /></tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander x:Uid="Settings_Blocking" HeaderIcon="{ui:FontIcon Glyph=&#xF140;}">
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard x:Uid="Settings_BlockAnonymous"><ToggleSwitch IsOn="{x:Bind ViewModel.BlockAnonymous, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_AllowListOnly"><ToggleSwitch IsOn="{x:Bind ViewModel.AllowListOnly, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <StackPanel Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Uid="Settings_BlockNumber" Text="{x:Bind ViewModel.NewBlockPattern, Mode=TwoWay}" Width="200" FlowDirection="LeftToRight" />
+                                <CheckBox x:Uid="Settings_BlockPrefix" IsChecked="{x:Bind ViewModel.NewBlockIsPrefix, Mode=TwoWay}" />
+                                <Button x:Uid="Settings_BlockAdd" Command="{x:Bind ViewModel.AddBlockRuleCommand}" />
+                            </StackPanel>
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.BlockRules}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="domain:BlockRule">
+                                        <Grid ColumnSpacing="8" Padding="0,2">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind Pattern}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Tag="{x:Bind}" Click="OnRemoveBlockRule"><FontIcon Glyph="&#xE74D;" FontSize="12" /></Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </StackPanel>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsCard x:Uid="Settings_Hotkeys" HeaderIcon="{ui:FontIcon Glyph=&#xE765;}" Description="Ctrl+Shift+D · Ctrl+Shift+C" />
+
+            <!-- ============ Audio ============ -->
+            <TextBlock x:Uid="Settings_Audio" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_Microphone" HeaderIcon="{ui:FontIcon Glyph=&#xE720;}">
+                <StackPanel Spacing="6" MinWidth="260">
+                    <ComboBox ItemsSource="{x:Bind ViewModel.CaptureDevices}" SelectedItem="{x:Bind ViewModel.CaptureDevice, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                    <ProgressBar Value="{x:Bind ViewModel.MicLevel, Mode=OneWay}" Maximum="100" x:Uid="Settings_MicLevel" />
+                </StackPanel>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_Speaker" HeaderIcon="{ui:FontIcon Glyph=&#xE767;}">
+                <ComboBox ItemsSource="{x:Bind ViewModel.PlaybackDevices}" SelectedItem="{x:Bind ViewModel.PlaybackDevice, Mode=TwoWay}" MinWidth="260" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_Ringer" HeaderIcon="{ui:FontIcon Glyph=&#xEA8F;}">
+                <ComboBox ItemsSource="{x:Bind ViewModel.RingerDevices}" SelectedItem="{x:Bind ViewModel.RingerDevice, Mode=TwoWay}" MinWidth="260" DisplayMemberPath="Name" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_RingBoth"><ToggleSwitch IsOn="{x:Bind ViewModel.RingOnBoth, Mode=TwoWay}" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_RingerVolume"><Slider Value="{x:Bind ViewModel.RingerVolume, Mode=TwoWay}" Minimum="0" Maximum="100" Width="200" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_EchoCancel"><ToggleSwitch IsOn="{x:Bind ViewModel.EchoCancellation, Mode=TwoWay}" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_NoiseSuppression"><ToggleSwitch IsOn="{x:Bind ViewModel.NoiseSuppression, Mode=TwoWay}" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_Agc"><ToggleSwitch IsOn="{x:Bind ViewModel.AutoGain, Mode=TwoWay}" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_KeypadTones"><ToggleSwitch IsOn="{x:Bind ViewModel.KeypadTones, Mode=TwoWay}" /></tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_AudioTest">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Uid="Settings_TestRinger" Command="{x:Bind ViewModel.TestRingerCommand}" />
+                    <Button x:Uid="Settings_TestEcho" Command="{x:Bind ViewModel.TestEchoCommand}" />
+                </StackPanel>
+            </tk:SettingsCard>
+
+            <!-- ============ Integrations ============ -->
+            <TextBlock x:Uid="Settings_Integrations" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_ClickToCall" HeaderIcon="{ui:FontIcon Glyph=&#xE71B;}">
+                <Button x:Uid="Settings_OpenDefaultApps" Command="{x:Bind ViewModel.OpenDefaultAppsCommand}" />
+            </tk:SettingsCard>
+            <tk:SettingsExpander x:Uid="Settings_Crm" HeaderIcon="{ui:FontIcon Glyph=&#xE8F1;}">
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <StackPanel Spacing="8" MinWidth="480">
+                            <ComboBox x:Uid="Settings_CrmTrigger" SelectedIndex="{x:Bind ViewModel.CrmTriggerIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="Crm_Never" /><ComboBoxItem x:Uid="Crm_OnRinging" /><ComboBoxItem x:Uid="Crm_OnAnswer" />
+                            </ComboBox>
+                            <TextBox x:Uid="Settings_CrmUrl" Text="{x:Bind ViewModel.CrmUrlTemplate, Mode=TwoWay}" FlowDirection="LeftToRight" />
+                            <TextBox x:Uid="Settings_CrmHosts" Text="{x:Bind ViewModel.CrmAllowedHosts, Mode=TwoWay}" FlowDirection="LeftToRight" />
+                            <TextBox x:Uid="Settings_WebhookUrl" Text="{x:Bind ViewModel.WebhookUrl, Mode=TwoWay}" FlowDirection="LeftToRight" />
+                            <PasswordBox x:Uid="Settings_WebhookSecret" Password="{x:Bind ViewModel.WebhookSecret, Mode=TwoWay}" />
+                            <CheckBox x:Uid="Settings_WebhookStart" IsChecked="{x:Bind ViewModel.WebhookOnStart, Mode=TwoWay}" />
+                            <CheckBox x:Uid="Settings_WebhookEnd" IsChecked="{x:Bind ViewModel.WebhookOnEnd, Mode=TwoWay}" />
+                            <Button x:Uid="Common_SaveButton" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.SaveCrmCommand}" />
+                            <InfoBar IsOpen="{x:Bind HasText(ViewModel.CrmError), Mode=OneWay}" Message="{x:Bind ViewModel.CrmError, Mode=OneWay}" Severity="Error" IsClosable="False" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander x:Uid="Settings_LocalApi" HeaderIcon="{ui:FontIcon Glyph=&#xE943;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.LocalApiEnabled, Mode=TwoWay}" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.ApiClients}">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="domain:LocalApiClient">
+                                    <Grid ColumnSpacing="8" Padding="0,2">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Bind DisplayName}" />
+                                            <TextBlock Text="{x:Bind ClientId}" Style="{StaticResource SecondaryTextStyle}" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" x:Uid="Settings_RevokeClient" Tag="{x:Bind}" Click="OnRevokeClient" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsCard x:Uid="Settings_Headsets" HeaderIcon="{ui:FontIcon Glyph=&#xE95B;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.HeadsetIntegration, Mode=TwoWay}" />
+            </tk:SettingsCard>
+
+            <!-- ============ Privacy & security ============ -->
+            <TextBlock x:Uid="Settings_Privacy" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_ClearHistory" HeaderIcon="{ui:FontIcon Glyph=&#xE74D;}">
+                <Button x:Uid="Settings_ClearHistoryButton" Command="{x:Bind ViewModel.ClearHistoryCommand}" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Uid="Settings_DeleteAll" HeaderIcon="{ui:FontIcon Glyph=&#xE7BA;}">
+                <Button x:Uid="Settings_DeleteAllButton" Click="OnDeleteAllClick" Foreground="{StaticResource HangupRedBrush}" />
+            </tk:SettingsCard>
+
+            <!-- ============ About ============ -->
+            <TextBlock x:Uid="Settings_About" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsExpander x:Uid="Settings_AboutCard" Description="{x:Bind ViewModel.Version}">
+                <tk:SettingsExpander.HeaderIcon>
+                    <BitmapIcon UriSource="ms-appx:///Assets/StoreLogo.png" ShowAsMonochrome="False" />
+                </tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard x:Uid="Settings_Updates">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind ViewModel.UpdateStatus, Mode=OneWay}" VerticalAlignment="Center" />
+                            <Button x:Uid="Settings_CheckUpdates" Command="{x:Bind ViewModel.CheckUpdatesCommand}" />
+                            <Button x:Uid="Settings_InstallUpdate" Command="{x:Bind ViewModel.InstallUpdateCommand}" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_BetaChannel"><ToggleSwitch IsOn="{x:Bind ViewModel.BetaChannel, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_AutoUpdate"><ToggleSwitch IsOn="{x:Bind ViewModel.AutoInstallUpdates, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_Logs"><Button x:Uid="Settings_OpenLogs" Command="{x:Bind ViewModel.OpenLogsFolderCommand}" /></tk:SettingsCard>
+                    <tk:SettingsCard x:Uid="Settings_Licenses" IsClickEnabled="True" Click="OnLicensesClick" />
+                    <tk:SettingsCard x:Uid="Settings_Website" IsClickEnabled="True" Command="{x:Bind ViewModel.OpenWebsiteCommand}" />
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

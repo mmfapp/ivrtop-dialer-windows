@@ -1,0 +1,39 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.ExtensionsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:domain="using:IVRTOP.Dialer.Domain"
+    xmlns:local="using:IVRTOP.Dialer.App.Views">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <TextBlock x:Uid="Extensions_Title" Style="{StaticResource PageTitleTextStyle}" />
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBox x:Uid="Extensions_Manual" Text="{x:Bind ViewModel.ManualExtensions, Mode=TwoWay}" FlowDirection="LeftToRight" />
+            <Button Grid.Column="1" x:Uid="Extensions_Subscribe" Command="{x:Bind ViewModel.SubscribeManualCommand}" />
+        </Grid>
+        <GridView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Extensions}" SelectionMode="None">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="domain:ExtensionEntry">
+                    <Border Style="{StaticResource CardBorderStyle}" Width="200">
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse Width="10" Height="10" Fill="{x:Bind local:ExtensionsPage.StateBrush(State)}" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Bind local:ExtensionsPage.StateText(State)}" Style="{StaticResource SecondaryTextStyle}" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Extension}" Style="{StaticResource LtrTextStyle}" HorizontalAlignment="Left" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Tag="{x:Bind}" Click="OnCall" x:Uid="Extensions_Call"><FontIcon Glyph="&#xE717;" FontSize="14" /></Button>
+                                <Button Tag="{x:Bind}" Click="OnTransfer" x:Uid="Extensions_Transfer"><FontIcon Glyph="&#xE8AB;" FontSize="14" /></Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+        <TextBlock Grid.Row="2" x:Uid="Extensions_Empty" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
+    </Grid>
+</Page>

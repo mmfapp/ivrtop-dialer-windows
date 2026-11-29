@@ -1,0 +1,938 @@
+﻿/*
+ * ivrtop_sip.c - Flat C wrapper over PJSUA for the IVRTOP Dialer.
+ * See ivrtop_sip.h for the threading / lifetime contract.
+ *
+ * Built against pjproject 2.15.x (see scripts/build-pjsip.ps1 and native/config_site.h).
+ * License note: pjproject is GPLv2 OR commercial (Teluu). Closed-source distribution requires
+ * the commercial license - see windows/docs/LICENSING.md.
+ */
+#define IVRTOP_SIP_EXPORTS 1
+#include "ivrtop_sip.h"
+
+#include <pjsua-lib/pjsua.h>
+#include <pjmedia/tonegen.h>
+#include <pjmedia/transport_srtp.h>
+#include <stdio.h>
+#include <string.h>
+
+#define THIS_FILE "ivrtop_sip.c"
+
+#ifndef PJ_VERSION_NUM
+#  define PJ_VERSION_NUM 0
+#endif
+/* PJSIP >= 2.13 has the WebRTC AEC3 / AGC echo flags. */
+#if PJ_VERSION_NUM >= 0x020d0000
+#  define IVR_HAS_AEC_AGC 1
+#else
+#  define IVR_HAS_AEC_AGC 0
+#endif
+
+#define IVR_MAX_HEADERS 8
+
+/* ---------------- global state ---------------- */
+static volatile int  g_running = 0;
+static ivr_callbacks g_cb;
+static unsigned      g_clock_rate = 16000;
+static pjsua_transport_id g_tp_udp = PJSUA_INVALID_ID, g_tp_tcp = PJSUA_INVALID_ID, g_tp_tls = PJSUA_INVALID_ID;
+static pjsua_transport_id g_tp_udp6 = PJSUA_INVALID_ID, g_tp_tcp6 = PJSUA_INVALID_ID, g_tp_tls6 = PJSUA_INVALID_ID;
+
+typedef struct call_extra {
+    volatile int        muted;
+    pjsua_recorder_id   recorder;
+    pj_pool_t          *tone_pool;
+    pjmedia_port       *tone_port;
+    pjsua_conf_port_id  tone_slot;
+} call_extra;
+
+static call_extra g_calls[PJSUA_MAX_CALLS];
+
+/* ---------------- helpers ---------------- */
+static void register_thread(void)
+{
+    if (!pj_thread_is_registered()) {
+        static __declspec(thread) pj_thread_desc desc;
+        static __declspec(thread) pj_thread_t   *thread;
+        pj_bzero(desc, sizeof(desc));
+        pj_thread_register("ivr-ext", desc, &thread);
+    }
+}
+
+#define ENTER() do { if (!g_running) return PJ_EINVALIDOP; register_thread(); } while (0)
+#define VALID_CALL(id) ((id) >= 0 && (id) < (int)PJSUA_MAX_CALLS)
+
+static pj_str_t S(const char *s) { pj_str_t r; r.ptr = (char *)(s ? s : ""); r.slen = s ? (pj_ssize_t)strlen(s) : 0; return r; }
+
+static void copy_pjstr(char *dst, size_t cap, const pj_str_t *src)
+{
+    size_t n;
+    if (!dst || cap == 0) return;
+    n = (src && src->slen > 0) ? (size_t)src->slen : 0;
+    if (n >= cap) n = cap - 1;
+    if (n) memcpy(dst, src->ptr, n);
+    dst[n] = '\0';
+}
+
+static int has_text(const char *s) { return s && *s; }
+
+/* Prints the value of a header (any type) into buf. Returns 1 when found. */
+static int find_header_value(pjsip_msg *msg, const char *name, char *buf, size_t cap)
+{
+    pj_str_t hname = S(name);
+    pjsip_hdr *h;
+    char tmp[512];
+    int len;
+    const char *colon;
+
+    buf[0] = '\0';
+    if (!msg) return 0;
+    h = (pjsip_hdr *)pjsip_msg_find_hdr_by_name(msg, &hname, NULL);
+    if (!h) return 0;
+    len = pjsip_hdr_print_on(h, tmp, sizeof(tmp) - 1);
+    if (len <= 0) return 0;
+    tmp[len] = '\0';
+    colon = strchr(tmp, ':');
+    colon = colon ? colon + 1 : tmp;
+    while (*colon == ' ') colon++;
+    strncpy(buf, colon, cap - 1);
+    buf[cap - 1] = '\0';
+    return 1;
+}
+
+static unsigned build_ec_options(int flags)
+{
+    unsigned o;
+    if (!(flags & IVR_AUDIO_EC)) return 0;
+#if defined(PJMEDIA_HAS_WEBRTC_AEC3) && PJMEDIA_HAS_WEBRTC_AEC3
+    o = PJMEDIA_ECHO_WEBRTC_AEC3;
+#elif defined(PJMEDIA_HAS_WEBRTC_AEC) && PJMEDIA_HAS_WEBRTC_AEC
+    o = PJMEDIA_ECHO_WEBRTC;
+#else
+    o = PJMEDIA_ECHO_DEFAULT;
+#endif
+    if (flags & IVR_AUDIO_NS) o |= PJMEDIA_ECHO_USE_NOISE_SUPPRESSOR;
+#if IVR_HAS_AEC_AGC
+    if (flags & IVR_AUDIO_AGC) o |= PJMEDIA_ECHO_USE_GAIN_CONTROLLER;
+#endif
+    return o;
+}
+
+static void reset_call_extra(int call_id)
+{
+    call_extra *x;
+    if (!VALID_CALL(call_id)) return;
+    x = &g_calls[call_id];
+    if (x->recorder != PJSUA_INVALID_ID) { pjsua_recorder_destroy(x->recorder); x->recorder = PJSUA_INVALID_ID; }
+    if (x->tone_slot != PJSUA_INVALID_ID) { pjsua_conf_remove_port(x->tone_slot); x->tone_slot = PJSUA_INVALID_ID; }
+    if (x->tone_port) { pjmedia_port_destroy(x->tone_port); x->tone_port = NULL; }
+    if (x->tone_pool) { pj_pool_release(x->tone_pool); x->tone_pool = NULL; }
+    x->muted = 0;
+}
+
+static pjsua_conf_port_id call_audio_slot(int call_id)
+{
+    pjsua_call_info ci;
+    unsigned i;
+    if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS) return PJSUA_INVALID_ID;
+    for (i = 0; i < ci.media_cnt; ++i) {
+        if (ci.media[i].type == PJMEDIA_TYPE_AUDIO &&
+            (ci.media[i].status == PJSUA_CALL_MEDIA_ACTIVE || ci.media[i].status == PJSUA_CALL_MEDIA_REMOTE_HOLD))
+            return ci.media[i].stream.aud.conf_slot;
+    }
+    return PJSUA_INVALID_ID;
+}
+
+static int first_audio_media_index(int call_id)
+{
+    pjsua_call_info ci;
+    unsigned i;
+    if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS) return -1;
+    for (i = 0; i < ci.media_cnt; ++i)
+        if (ci.media[i].type == PJMEDIA_TYPE_AUDIO && ci.media[i].status != PJSUA_CALL_MEDIA_NONE) return (int)i;
+    return -1;
+}
+
+/* ---------------- PJSUA callbacks ---------------- */
+static void on_log(int level, const char *data, int len)
+{
+    char buf[4096];
+    if (!g_cb.on_log || !data) return;
+    if (len >= (int)sizeof(buf)) len = (int)sizeof(buf) - 1;
+    memcpy(buf, data, (size_t)len);
+    buf[len] = '\0';
+    g_cb.on_log(level, buf);
+}
+
+static void on_reg_state2(pjsua_acc_id acc_id, pjsua_reg_info *info)
+{
+    char reason[128];
+    int code = 0, expires = 0;
+    if (!g_cb.on_reg_state) return;
+    reason[0] = '\0';
+    if (info && info->cbparam) {
+        code = info->cbparam->code;
+        expires = info->cbparam->expiration;
+        copy_pjstr(reason, sizeof(reason), &info->cbparam->reason);
+    }
+    g_cb.on_reg_state(acc_id, code, reason, expires, (code / 100 == 2 && expires > 0) ? 1 : 0);
+}
+
+static void on_incoming_call(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_rx_data *rdata)
+{
+    pjsua_call_info ci;
+    char remote[256], cid[160], pai[256], alert[256], pbx[128];
+    pjsip_msg *msg = rdata ? rdata->msg_info.msg : NULL;
+
+    reset_call_extra(call_id);
+    pjsua_call_get_info(call_id, &ci);
+    copy_pjstr(remote, sizeof(remote), &ci.remote_info);
+    copy_pjstr(cid, sizeof(cid), &ci.call_id);
+    find_header_value(msg, "P-Asserted-Identity", pai, sizeof(pai));
+    if (!pai[0]) find_header_value(msg, "Remote-Party-ID", pai, sizeof(pai));
+    find_header_value(msg, "Alert-Info", alert, sizeof(alert));
+    find_header_value(msg, "X-IVRTOP-CallId", pbx, sizeof(pbx));
+    if (!pbx[0]) find_header_value(msg, "X-Asterisk-Linkedid", pbx, sizeof(pbx));
+
+    /* Send 180 immediately so the PBX/caller hears ringback; the managed side decides the rest. */
+    pjsua_call_answer(call_id, 180, NULL, NULL);
+
+    if (g_cb.on_incoming_call)
+        g_cb.on_incoming_call(acc_id, call_id, remote, cid, pai, alert, pbx);
+}
+
+static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
+{
+    pjsua_call_info ci;
+    char reason[256], cid[160], remote[256];
+    int early_media = 0;
+
+    if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS) return;
+    copy_pjstr(reason, sizeof(reason), &ci.last_status_text);
+    copy_pjstr(cid, sizeof(cid), &ci.call_id);
+    copy_pjstr(remote, sizeof(remote), &ci.remote_info);
+
+    if (ci.state == PJSIP_INV_STATE_EARLY && ci.last_status == 183) early_media = 1;
+
+    /* Asterisk/other forks send CANCEL with "Reason: SIP;cause=200;text="Call completed elsewhere"". */
+    if (ci.state == PJSIP_INV_STATE_DISCONNECTED && e && e->type == PJSIP_EVENT_TSX_STATE &&
+        e->body.tsx_state.type == PJSIP_EVENT_RX_MSG && e->body.tsx_state.src.rdata) {
+        char r[200];
+        if (find_header_value(e->body.tsx_state.src.rdata->msg_info.msg, "Reason", r, sizeof(r))) {
+            size_t used = strlen(reason);
+            if (used + 3 < sizeof(reason)) {
+                strncat(reason, " | ", sizeof(reason) - used - 1);
+                strncat(reason, r, sizeof(reason) - strlen(reason) - 1);
+            }
+        }
+    }
+
+    if (g_cb.on_call_state)
+        g_cb.on_call_state(call_id, (int)ci.state, (int)ci.last_status, reason, early_media, cid, remote);
+
+    if (ci.state == PJSIP_INV_STATE_DISCONNECTED) reset_call_extra(call_id);
+}
+
+static void on_call_media_state(pjsua_call_id call_id)
+{
+    pjsua_call_info ci;
+    unsigned i;
+    int active = 0, lhold = 0, rhold = 0;
+
+    if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS) return;
+    for (i = 0; i < ci.media_cnt; ++i) {
+        if (ci.media[i].type != PJMEDIA_TYPE_AUDIO) continue;
+        switch (ci.media[i].status) {
+        case PJSUA_CALL_MEDIA_ACTIVE:
+        case PJSUA_CALL_MEDIA_REMOTE_HOLD: {
+            pjsua_conf_port_id slot = ci.media[i].stream.aud.conf_slot;
+            active = 1;
+            if (ci.media[i].status == PJSUA_CALL_MEDIA_REMOTE_HOLD) rhold = 1;
+            pjsua_conf_connect(slot, 0);                       /* remote -> speaker */
+            if (!VALID_CALL(call_id) || !g_calls[call_id].muted)
+                pjsua_conf_connect(0, slot);                   /* mic -> remote */
+            if (VALID_CALL(call_id) && g_calls[call_id].recorder != PJSUA_INVALID_ID) {
+                pjsua_conf_port_id rs = pjsua_recorder_get_conf_port(g_calls[call_id].recorder);
+                pjsua_conf_connect(slot, rs);
+            }
+            break;
+        }
+        case PJSUA_CALL_MEDIA_LOCAL_HOLD:
+            lhold = 1;
+            break;
+        default:
+            break;
+        }
+    }
+    if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, active, lhold, rhold);
+}
+
+static void on_dtmf_digit2(pjsua_call_id call_id, const pjsua_dtmf_info *info)
+{
+    if (g_cb.on_dtmf && info) g_cb.on_dtmf(call_id, (int)info->digit);
+}
+
+static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi)
+{
+    char body[1024];
+    const char *p;
+    int nw = 0, old = 0;
+    pjsip_msg_body *b;
+
+    if (!g_cb.on_mwi || !mwi || !mwi->rdata || !mwi->rdata->msg_info.msg) return;
+    b = mwi->rdata->msg_info.msg->body;
+    if (!b || !b->data || b->len == 0) return;
+    {
+        unsigned n = b->len < sizeof(body) - 1 ? b->len : (unsigned)sizeof(body) - 1;
+        memcpy(body, b->data, n);
+        body[n] = '\0';
+    }
+    p = strstr(body, "Voice-Message:");
+    if (!p) p = strstr(body, "voice-message:");
+    if (p) sscanf(p + 14, " %d/%d", &nw, &old);
+    else if (strstr(body, "Messages-Waiting: yes")) nw = 1;
+    g_cb.on_mwi(acc_id, nw, old);
+}
+
+static int map_blf(const pjsua_buddy_info *bi, char *note, size_t cap)
+{
+    copy_pjstr(note, cap, &bi->status_text);
+    /* Asterisk res_pjsip_exten_state PIDF notes: Ready / On the phone / Ringing / On hold / Unavailable */
+    if (strstr(note, "Ringing") || strstr(note, "ringing")) return IVR_BLF_RINGING;
+    if (strstr(note, "hold") || strstr(note, "Hold")) return IVR_BLF_HOLD;
+    if (bi->rpid.activity == PJRPID_ACTIVITY_BUSY || strstr(note, "phone") || strstr(note, "Busy") || strstr(note, "In use"))
+        return IVR_BLF_BUSY;
+    switch (bi->status) {
+    case PJSUA_BUDDY_STATUS_ONLINE:  return IVR_BLF_AVAILABLE;
+    case PJSUA_BUDDY_STATUS_OFFLINE: return IVR_BLF_OFFLINE;
+    default:                         return IVR_BLF_UNKNOWN;
+    }
+}
+
+static void on_buddy_state(pjsua_buddy_id buddy_id)
+{
+    pjsua_buddy_info bi;
+    char note[128];
+    if (!g_cb.on_buddy_state) return;
+    if (pjsua_buddy_get_info(buddy_id, &bi) != PJ_SUCCESS) return;
+    g_cb.on_buddy_state(buddy_id, map_blf(&bi, note, sizeof(note)), note);
+}
+
+static void on_call_transfer_status(pjsua_call_id call_id, int st_code, const pj_str_t *st_text, pj_bool_t final, pj_bool_t *p_cont)
+{
+    PJ_UNUSED_ARG(st_text);
+    if (p_cont) *p_cont = PJ_TRUE;
+    if (g_cb.on_transfer_status) g_cb.on_transfer_status(call_id, st_code, final ? 1 : 0);
+}
+
+/* ---------------- lifecycle ---------------- */
+IVR_API int IVR_CALL ivr_abi_version(void) { return IVR_ABI_VERSION; }
+
+IVR_API const char *IVR_CALL ivr_engine_version(void) { return pj_get_version(); }
+
+static void split_into(const char *csv, pj_str_t *arr, unsigned *count, unsigned max, char *storage, size_t storage_cap)
+{
+    char *tok, *ctx = NULL;
+    *count = 0;
+    if (!has_text(csv)) return;
+    strncpy(storage, csv, storage_cap - 1);
+    storage[storage_cap - 1] = '\0';
+    for (tok = strtok_s(storage, ",", &ctx); tok && *count < max; tok = strtok_s(NULL, ",", &ctx)) {
+        while (*tok == ' ') tok++;
+        if (*tok) arr[(*count)++] = pj_str(tok);
+    }
+}
+
+static pj_status_t create_transport(pjsip_transport_type_e type, pjsua_transport_id *out)
+{
+    pjsua_transport_config tc;
+    pjsua_transport_config_default(&tc);
+    tc.port = 0;
+    if (type == PJSIP_TRANSPORT_TLS || type == PJSIP_TRANSPORT_TLS6) {
+        tc.tls_setting.proto = PJ_SSL_SOCK_PROTO_TLS1_2 | PJ_SSL_SOCK_PROTO_TLS1_3;
+        tc.tls_setting.verify_server = PJ_TRUE;  /* never "trust all" */
+        tc.tls_setting.verify_client = PJ_FALSE;
+        tc.tls_setting.timeout.sec = 10;
+    }
+    return pjsua_transport_create(type, &tc, out);
+}
+
+IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *cb)
+{
+    static char ns_store[512], stun_store[512];
+    pjsua_config ua;
+    pjsua_logging_config log;
+    pjsua_media_config med;
+    pj_status_t st;
+    unsigned i;
+
+    if (g_running) return PJ_EEXISTS;
+    if (!cfg || !cb) return PJ_EINVAL;
+
+    memset(&g_cb, 0, sizeof(g_cb));
+    g_cb = *cb;
+    for (i = 0; i < PJSUA_MAX_CALLS; ++i) {
+        memset(&g_calls[i], 0, sizeof(call_extra));
+        g_calls[i].recorder = PJSUA_INVALID_ID;
+        g_calls[i].tone_slot = PJSUA_INVALID_ID;
+    }
+
+    st = pjsua_create();
+    if (st != PJ_SUCCESS) return st;
+
+    pjsua_config_default(&ua);
+    ua.user_agent = S(has_text(cfg->user_agent) ? cfg->user_agent : "IVRTOP-Dialer");
+    ua.max_calls = (cfg->max_calls > 0 && cfg->max_calls <= (int)PJSUA_MAX_CALLS) ? (unsigned)cfg->max_calls : 8;
+    ua.cb.on_reg_state2 = &on_reg_state2;
+    ua.cb.on_incoming_call = &on_incoming_call;
+    ua.cb.on_call_state = &on_call_state;
+    ua.cb.on_call_media_state = &on_call_media_state;
+    ua.cb.on_dtmf_digit2 = &on_dtmf_digit2;
+    ua.cb.on_mwi_info = &on_mwi_info;
+    ua.cb.on_buddy_state = &on_buddy_state;
+    ua.cb.on_call_transfer_status = &on_call_transfer_status;
+    split_into(cfg->nameservers, ua.nameserver, &ua.nameserver_count, PJ_ARRAY_SIZE(ua.nameserver), ns_store, sizeof(ns_store));
+    split_into(cfg->stun_servers, ua.stun_srv, &ua.stun_srv_cnt, PJ_ARRAY_SIZE(ua.stun_srv), stun_store, sizeof(stun_store));
+    ua.stun_ignore_failure = PJ_TRUE;
+
+    pjsua_logging_config_default(&log);
+    log.console_level = 0;
+    log.level = (unsigned)(cfg->log_level < 0 ? 0 : cfg->log_level);
+    log.msg_logging = cfg->log_level >= 4 ? PJ_TRUE : PJ_FALSE;
+    log.cb = &on_log;
+    log.decor |= PJ_LOG_HAS_THREAD_ID;
+    if (has_text(cfg->log_file)) log.log_filename = S(cfg->log_file);
+
+    pjsua_media_config_default(&med);
+    g_clock_rate = cfg->clock_rate > 0 ? (unsigned)cfg->clock_rate : 16000;
+    med.clock_rate = g_clock_rate;
+    med.snd_clock_rate = 0;
+    med.channel_count = 1;
+    med.quality = 8;
+    med.ec_tail_len = (cfg->audio_flags & IVR_AUDIO_EC) ? (unsigned)(cfg->ec_tail_ms > 0 ? cfg->ec_tail_ms : 200) : 0;
+    med.ec_options = build_ec_options(cfg->audio_flags);
+    med.no_vad = (cfg->audio_flags & IVR_AUDIO_VAD) ? PJ_FALSE : PJ_TRUE;
+    med.snd_auto_close_time = 1; /* release the sound device shortly after calls end */
+
+    st = pjsua_init(&ua, &log, &med);
+    if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
+
+    /* Transports. Failure of an optional transport is logged, not fatal. */
+    create_transport(PJSIP_TRANSPORT_UDP, &g_tp_udp);
+    create_transport(PJSIP_TRANSPORT_TCP, &g_tp_tcp);
+    if (create_transport(PJSIP_TRANSPORT_TLS, &g_tp_tls) != PJ_SUCCESS) g_tp_tls = PJSUA_INVALID_ID;
+    if (cfg->enable_ipv6) {
+        create_transport(PJSIP_TRANSPORT_UDP6, &g_tp_udp6);
+        create_transport(PJSIP_TRANSPORT_TCP6, &g_tp_tcp6);
+        if (create_transport(PJSIP_TRANSPORT_TLS6, &g_tp_tls6) != PJ_SUCCESS) g_tp_tls6 = PJSUA_INVALID_ID;
+    }
+    if (g_tp_udp == PJSUA_INVALID_ID && g_tp_tcp == PJSUA_INVALID_ID && g_tp_tls == PJSUA_INVALID_ID) {
+        pjsua_destroy();
+        return PJ_ENOTSUP;
+    }
+
+    st = pjsua_start();
+    if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
+
+    g_running = 1;
+    PJ_LOG(3, (THIS_FILE, "IVRTOP SIP core started (pjsip %s, abi %d)", pj_get_version(), IVR_ABI_VERSION));
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_shutdown(void)
+{
+    if (!g_running) return PJ_SUCCESS;
+    register_thread();
+    g_running = 0;
+    pjsua_call_hangup_all();
+    {
+        unsigned i;
+        for (i = 0; i < PJSUA_MAX_CALLS; ++i) reset_call_extra((int)i);
+    }
+    pjsua_destroy();
+    memset(&g_cb, 0, sizeof(g_cb));
+    g_tp_udp = g_tp_tcp = g_tp_tls = g_tp_udp6 = g_tp_tcp6 = g_tp_tls6 = PJSUA_INVALID_ID;
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_strerror(int status, char *buf, int buf_len)
+{
+    pj_str_t r;
+    if (!buf || buf_len <= 0) return PJ_EINVAL;
+    r = pj_strerror((pj_status_t)status, buf, (pj_size_t)buf_len);
+    if (r.slen < buf_len) buf[r.slen] = '\0'; else buf[buf_len - 1] = '\0';
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_handle_ip_change(void)
+{
+    pjsua_ip_change_param p;
+    ENTER();
+    pjsua_ip_change_param_default(&p);
+    p.restart_listener = PJ_TRUE;
+    p.restart_lis_delay = 100;
+    return pjsua_handle_ip_change(&p);
+}
+
+/* ---------------- accounts ---------------- */
+static pj_status_t fill_acc(const ivr_account_config *c, pjsua_acc_config *acc)
+{
+    if (!c || !has_text(c->id_uri) || !has_text(c->registrar_uri)) return PJ_EINVAL;
+    if (pjsua_verify_url(c->id_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+    if (pjsua_verify_url(c->registrar_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+
+    pjsua_acc_config_default(acc);
+    acc->id = S(c->id_uri);
+    acc->reg_uri = S(c->registrar_uri);
+    acc->reg_timeout = c->reg_expires > 0 ? (unsigned)c->reg_expires : 300;
+    acc->reg_retry_interval = 0;           /* retries are driven by RegistrationManager (Fail2Ban-safe) */
+    acc->reg_first_retry_interval = 0;
+    acc->unreg_timeout = 2000;
+    acc->register_on_acc_add = c->register_on_add ? PJ_TRUE : PJ_FALSE;
+    acc->ka_interval = c->keep_alive >= 0 ? (unsigned)c->keep_alive : 15;
+    acc->mwi_enabled = c->mwi ? PJ_TRUE : PJ_FALSE;
+    acc->allow_contact_rewrite = PJ_TRUE;
+    acc->allow_via_rewrite = PJ_TRUE;
+    if (has_text(c->reg_contact_params)) acc->reg_contact_params = S(c->reg_contact_params);
+
+    acc->cred_count = 1;
+    acc->cred_info[0].scheme = pj_str("digest");
+    acc->cred_info[0].realm = S(has_text(c->realm) ? c->realm : "*");
+    acc->cred_info[0].username = S(c->auth_username);
+    acc->cred_info[0].data_type = PJSIP_CRED_DATA_PLAIN_PASSWD;
+    acc->cred_info[0].data = S(c->password);
+
+    if (has_text(c->proxy_uri)) {
+        if (pjsua_verify_url(c->proxy_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+        acc->proxy_cnt = 1;
+        acc->proxy[0] = S(c->proxy_uri);
+    }
+
+    switch (c->transport) {
+    case IVR_TP_TLS: acc->transport_id = (c->ip_version == IVR_IP_V6 && g_tp_tls6 != PJSUA_INVALID_ID) ? g_tp_tls6 : g_tp_tls; break;
+    case IVR_TP_TCP: acc->transport_id = (c->ip_version == IVR_IP_V6 && g_tp_tcp6 != PJSUA_INVALID_ID) ? g_tp_tcp6 : g_tp_tcp; break;
+    case IVR_TP_UDP: acc->transport_id = (c->ip_version == IVR_IP_V6 && g_tp_udp6 != PJSUA_INVALID_ID) ? g_tp_udp6 : g_tp_udp; break;
+    default: acc->transport_id = PJSUA_INVALID_ID; break;
+    }
+    if (c->transport == IVR_TP_TLS && acc->transport_id == PJSUA_INVALID_ID) return PJ_ENOTSUP; /* never downgrade */
+
+    switch (c->srtp) {
+    case IVR_SRTP_MANDATORY: acc->use_srtp = PJMEDIA_SRTP_MANDATORY; break;
+    case IVR_SRTP_OPTIONAL:  acc->use_srtp = PJMEDIA_SRTP_OPTIONAL;  break;
+    default:                 acc->use_srtp = PJMEDIA_SRTP_DISABLED;  break;
+    }
+    acc->srtp_secure_signaling = c->srtp_secure_signaling ? 1 : 0;
+    acc->enable_rtcp_mux = c->rtcp_mux ? PJ_TRUE : PJ_FALSE;
+
+    acc->ice_cfg_use = PJSUA_ICE_CONFIG_USE_CUSTOM;
+    acc->ice_cfg.enable_ice = c->ice ? PJ_TRUE : PJ_FALSE;
+    acc->sip_stun_use = c->use_stun ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+    acc->media_stun_use = c->use_stun ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+
+    if (has_text(c->turn_server)) {
+        acc->turn_cfg_use = PJSUA_TURN_CONFIG_USE_CUSTOM;
+        acc->turn_cfg.enable_turn = PJ_TRUE;
+        acc->turn_cfg.turn_server = S(c->turn_server);
+        acc->turn_cfg.turn_conn_type = PJ_TURN_TP_UDP;
+        acc->turn_cfg.turn_auth_cred.type = PJ_STUN_AUTH_CRED_STATIC;
+        acc->turn_cfg.turn_auth_cred.data.static_cred.username = S(c->turn_username);
+        acc->turn_cfg.turn_auth_cred.data.static_cred.data_type = PJ_STUN_PASSWD_PLAIN;
+        acc->turn_cfg.turn_auth_cred.data.static_cred.data = S(c->turn_password);
+    }
+
+    if (c->ip_version == IVR_IP_V6 || c->ip_version == IVR_IP_V6_PREFERRED)
+        acc->ipv6_media_use = PJSUA_IPV6_ENABLED;
+
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_account_add(const ivr_account_config *cfg, int *out_acc_id)
+{
+    pjsua_acc_config acc;
+    pjsua_acc_id id = PJSUA_INVALID_ID;
+    pj_status_t st;
+    ENTER();
+    if (!out_acc_id) return PJ_EINVAL;
+    st = fill_acc(cfg, &acc);
+    if (st != PJ_SUCCESS) return st;
+    st = pjsua_acc_add(&acc, PJ_FALSE, &id); /* pjsua copies the config (incl. password) into its pool */
+    *out_acc_id = (int)id;
+    return st;
+}
+
+IVR_API int IVR_CALL ivr_account_modify(int acc_id, const ivr_account_config *cfg)
+{
+    pjsua_acc_config acc;
+    pj_status_t st;
+    ENTER();
+    st = fill_acc(cfg, &acc);
+    if (st != PJ_SUCCESS) return st;
+    return pjsua_acc_modify(acc_id, &acc);
+}
+
+IVR_API int IVR_CALL ivr_account_remove(int acc_id)
+{
+    ENTER();
+    if (!pjsua_acc_is_valid(acc_id)) return PJ_ENOTFOUND;
+    return pjsua_acc_del(acc_id);
+}
+
+IVR_API int IVR_CALL ivr_account_set_registration(int acc_id, int renew)
+{
+    ENTER();
+    if (!pjsua_acc_is_valid(acc_id)) return PJ_ENOTFOUND;
+    return pjsua_acc_set_registration(acc_id, renew ? PJ_TRUE : PJ_FALSE);
+}
+
+/* ---------------- calls ---------------- */
+IVR_API int IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char *headers, int *out_call_id)
+{
+    pjsua_call_setting opt;
+    pjsua_msg_data md;
+    pjsip_generic_string_hdr hdrs[IVR_MAX_HEADERS];
+    char storage[IVR_MAX_HEADERS][2][256];
+    pj_str_t uri;
+    pjsua_call_id cid = PJSUA_INVALID_ID;
+    pj_status_t st;
+    unsigned nh = 0;
+
+    ENTER();
+    if (!has_text(dest_uri) || !out_call_id) return PJ_EINVAL;
+    if (pjsua_verify_url(dest_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+
+    pjsua_call_setting_default(&opt);
+    opt.aud_cnt = 1;
+    opt.vid_cnt = 0;
+    pjsua_msg_data_init(&md);
+
+    /* Optional custom headers: only "X-" headers, no CR/LF injection. */
+    if (has_text(headers)) {
+        const char *p = headers;
+        while (*p && nh < IVR_MAX_HEADERS) {
+            const char *eol = strchr(p, '\n');
+            size_t len = eol ? (size_t)(eol - p) : strlen(p);
+            const char *colon = memchr(p, ':', len);
+            if (colon && len < 500 && (p[0] == 'X' || p[0] == 'x') && p[1] == '-' && !memchr(p, '\r', len)) {
+                size_t nlen = (size_t)(colon - p), vlen = len - nlen - 1;
+                const char *v = colon + 1;
+                while (vlen && *v == ' ') { v++; vlen--; }
+                if (nlen < 255 && vlen < 255) {
+                    pj_str_t hn, hv;
+                    memcpy(storage[nh][0], p, nlen); storage[nh][0][nlen] = '\0';
+                    memcpy(storage[nh][1], v, vlen); storage[nh][1][vlen] = '\0';
+                    hn = pj_str(storage[nh][0]); hv = pj_str(storage[nh][1]);
+                    pjsip_generic_string_hdr_init2(&hdrs[nh], &hn, &hv);
+                    pj_list_push_back(&md.hdr_list, &hdrs[nh]);
+                    nh++;
+                }
+            }
+            if (!eol) break;
+            p = eol + 1;
+        }
+    }
+
+    uri = S(dest_uri);
+    st = pjsua_call_make_call(acc_id, &uri, &opt, NULL, &md, &cid);
+    if (st == PJ_SUCCESS) reset_call_extra(cid);
+    *out_call_id = (int)cid;
+    return st;
+}
+
+IVR_API int IVR_CALL ivr_call_answer(int call_id, int code)
+{
+    pjsua_call_setting opt;
+    ENTER();
+    if (!pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    pjsua_call_setting_default(&opt);
+    opt.aud_cnt = 1;
+    opt.vid_cnt = 0;
+    return pjsua_call_answer2(call_id, &opt, (unsigned)(code > 0 ? code : 200), NULL, NULL);
+}
+
+IVR_API int IVR_CALL ivr_call_hangup(int call_id, int code, const char *reason)
+{
+    pj_str_t r;
+    ENTER();
+    if (!pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    r = S(reason);
+    return pjsua_call_hangup(call_id, (unsigned)(code > 0 ? code : 0), has_text(reason) ? &r : NULL, NULL);
+}
+
+IVR_API int IVR_CALL ivr_call_redirect(int call_id, const char *target_uri)
+{
+    pjsua_msg_data md;
+    pjsip_generic_string_hdr contact;
+    pj_str_t hn = pj_str("Contact"), hv, reason = pj_str("Moved Temporarily");
+    char buf[300];
+    ENTER();
+    if (!pjsua_call_is_active(call_id) || !has_text(target_uri)) return PJ_EINVAL;
+    if (pjsua_verify_url(target_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+    snprintf(buf, sizeof(buf), "<%s>", target_uri);
+    hv = pj_str(buf);
+    pjsua_msg_data_init(&md);
+    pjsip_generic_string_hdr_init2(&contact, &hn, &hv);
+    pj_list_push_back(&md.hdr_list, &contact);
+    return pjsua_call_hangup(call_id, 302, &reason, &md);
+}
+
+IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
+{
+    ENTER();
+    if (!pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    if (hold) return pjsua_call_set_hold(call_id, NULL);
+    return pjsua_call_reinvite(call_id, PJSUA_CALL_UNHOLD, NULL);
+}
+
+static pj_status_t send_inband(int call_id, const char *digits)
+{
+    call_extra *x = &g_calls[call_id];
+    pjsua_conf_port_id cslot = call_audio_slot(call_id);
+    pjmedia_tone_digit d[32];
+    unsigned n = 0;
+    pj_status_t st;
+
+    if (cslot == PJSUA_INVALID_ID) return PJ_EINVALIDOP;
+    if (!x->tone_port) {
+        x->tone_pool = pjsua_pool_create("ivr-tone", 512, 512);
+        st = pjmedia_tonegen_create(x->tone_pool, g_clock_rate, 1, g_clock_rate * 20 / 1000, 16, 0, &x->tone_port);
+        if (st != PJ_SUCCESS) { reset_call_extra(call_id); return st; }
+        st = pjsua_conf_add_port(x->tone_pool, x->tone_port, &x->tone_slot);
+        if (st != PJ_SUCCESS) { reset_call_extra(call_id); return st; }
+        pjsua_conf_connect(x->tone_slot, cslot);
+    }
+    for (; *digits && n < PJ_ARRAY_SIZE(d); ++digits) {
+        d[n].digit = *digits;
+        d[n].on_msec = 120;
+        d[n].off_msec = 80;
+        d[n].volume = 0;
+        n++;
+    }
+    return pjmedia_tonegen_play_digits(x->tone_port, n, d, 0);
+}
+
+IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int method)
+{
+    pjsua_call_send_dtmf_param p;
+    const char *c;
+    ENTER();
+    if (!VALID_CALL(call_id) || !pjsua_call_is_active(call_id) || !has_text(digits)) return PJ_EINVAL;
+    for (c = digits; *c; ++c)
+        if (!((*c >= '0' && *c <= '9') || *c == '*' || *c == '#' || (*c >= 'A' && *c <= 'D'))) return PJ_EINVAL;
+
+    if (method == IVR_DTMF_INBAND) return send_inband(call_id, digits);
+
+    pjsua_call_send_dtmf_param_default(&p);
+    p.method = method == IVR_DTMF_SIP_INFO ? PJSUA_DTMF_METHOD_SIP_INFO : PJSUA_DTMF_METHOD_RFC2833;
+    p.digits = S(digits);
+    p.duration = PJSUA_CALL_SEND_DTMF_DURATION_DEFAULT;
+    return pjsua_call_send_dtmf(call_id, &p);
+}
+
+IVR_API int IVR_CALL ivr_call_transfer(int call_id, const char *dest_uri)
+{
+    pj_str_t d;
+    ENTER();
+    if (!pjsua_call_is_active(call_id) || !has_text(dest_uri)) return PJ_EINVAL;
+    if (pjsua_verify_url(dest_uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+    d = S(dest_uri);
+    return pjsua_call_xfer(call_id, &d, NULL);
+}
+
+IVR_API int IVR_CALL ivr_call_transfer_replaces(int call_id, int dest_call_id)
+{
+    ENTER();
+    if (!pjsua_call_is_active(call_id) || !pjsua_call_is_active(dest_call_id)) return PJ_EINVAL;
+    return pjsua_call_xfer_replaces(call_id, dest_call_id, 0, NULL);
+}
+
+IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)
+{
+    pjsua_conf_port_id slot;
+    ENTER();
+    if (!VALID_CALL(call_id)) return PJ_EINVAL;
+    g_calls[call_id].muted = mute ? 1 : 0;
+    slot = call_audio_slot(call_id);
+    if (slot == PJSUA_INVALID_ID) return PJ_SUCCESS; /* applied when media becomes active */
+    return mute ? pjsua_conf_disconnect(0, slot) : pjsua_conf_connect(0, slot);
+}
+
+IVR_API int IVR_CALL ivr_call_conference(const int *call_ids, int count, int join)
+{
+    int i, j;
+    ENTER();
+    if (!call_ids || count < 2 || count > (int)PJSUA_MAX_CALLS) return PJ_EINVAL;
+    for (i = 0; i < count; ++i) {
+        pjsua_conf_port_id a = call_audio_slot(call_ids[i]);
+        if (a == PJSUA_INVALID_ID) continue;
+        for (j = 0; j < count; ++j) {
+            pjsua_conf_port_id b;
+            if (i == j) continue;
+            b = call_audio_slot(call_ids[j]);
+            if (b == PJSUA_INVALID_ID) continue;
+            if (join) pjsua_conf_connect(a, b); else pjsua_conf_disconnect(a, b);
+        }
+    }
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out)
+{
+    pjsua_stream_info si;
+    pjsua_stream_stat ss;
+    pjmedia_transport_info ti;
+    int idx;
+    ENTER();
+    if (!out) return PJ_EINVAL;
+    memset(out, 0, sizeof(*out));
+    if (!pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    idx = first_audio_media_index(call_id);
+    if (idx < 0) return PJ_ENOTFOUND;
+
+    if (pjsua_call_get_stream_info(call_id, (unsigned)idx, &si) == PJ_SUCCESS && si.type == PJMEDIA_TYPE_AUDIO) {
+        copy_pjstr(out->codec, sizeof(out->codec), &si.info.aud.fmt.encoding_name);
+        out->clock_rate = (int)si.info.aud.fmt.clock_rate;
+    }
+    if (pjsua_call_get_stream_stat(call_id, (unsigned)idx, &ss) == PJ_SUCCESS) {
+        out->rtt_ms = ss.rtcp.rtt.mean / 1000.0;
+        out->jitter_ms = ss.rtcp.rx.jitter.mean / 1000.0;
+        out->rx_packets = ss.rtcp.rx.pkt;
+        out->rx_lost = ss.rtcp.rx.loss;
+        out->tx_bytes = ss.rtcp.tx.bytes;
+        out->rx_bytes = ss.rtcp.rx.bytes;
+    }
+    pjmedia_transport_info_init(&ti);
+    if (pjsua_call_get_med_transport_info(call_id, (unsigned)idx, &ti) == PJ_SUCCESS) {
+        pjmedia_srtp_info *srtp = (pjmedia_srtp_info *)pjmedia_transport_info_get_spc_info(&ti, PJMEDIA_TRANSPORT_TYPE_SRTP);
+        out->srtp_active = (srtp && srtp->active) ? 1 : 0;
+    }
+    out->valid = 1;
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path)
+{
+    call_extra *x;
+    pj_str_t fn;
+    pjsua_conf_port_id rs, cs;
+    pj_status_t st;
+    ENTER();
+    if (!VALID_CALL(call_id) || !has_text(wav_path)) return PJ_EINVAL;
+    x = &g_calls[call_id];
+    if (x->recorder != PJSUA_INVALID_ID) return PJ_EEXISTS;
+    fn = S(wav_path);
+    st = pjsua_recorder_create(&fn, 0, NULL, -1, 0, &x->recorder);
+    if (st != PJ_SUCCESS) { x->recorder = PJSUA_INVALID_ID; return st; }
+    rs = pjsua_recorder_get_conf_port(x->recorder);
+    cs = call_audio_slot(call_id);
+    if (cs != PJSUA_INVALID_ID) pjsua_conf_connect(cs, rs); /* remote party */
+    pjsua_conf_connect(0, rs);                              /* local microphone */
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_call_record_stop(int call_id)
+{
+    ENTER();
+    if (!VALID_CALL(call_id)) return PJ_EINVAL;
+    if (g_calls[call_id].recorder == PJSUA_INVALID_ID) return PJ_SUCCESS;
+    pjsua_recorder_destroy(g_calls[call_id].recorder);
+    g_calls[call_id].recorder = PJSUA_INVALID_ID;
+    return PJ_SUCCESS;
+}
+
+/* ---------------- audio ---------------- */
+IVR_API int IVR_CALL ivr_audio_refresh(void) { ENTER(); return pjmedia_aud_dev_refresh(); }
+
+IVR_API int IVR_CALL ivr_audio_dev_count(void)
+{
+    if (!g_running) return 0;
+    register_thread();
+    return (int)pjmedia_aud_dev_count();
+}
+
+IVR_API int IVR_CALL ivr_audio_dev_info(int index, ivr_audio_device *out)
+{
+    pjmedia_aud_dev_info info;
+    pj_status_t st;
+    ENTER();
+    if (!out) return PJ_EINVAL;
+    st = pjmedia_aud_dev_get_info(index, &info);
+    if (st != PJ_SUCCESS) return st;
+    memset(out, 0, sizeof(*out));
+    out->index = index;
+    strncpy(out->name, info.name, sizeof(out->name) - 1);
+    strncpy(out->driver, info.driver, sizeof(out->driver) - 1);
+    out->input_count = (int)info.input_count;
+    out->output_count = (int)info.output_count;
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index)
+{
+    pjsua_snd_dev_param prm;
+    ENTER();
+    /* pjsua_set_snd_dev() opens the microphone right away, even with no call. The app re-applies the devices on
+       every Windows device event, so the mic-in-use indicator kept flashing. With NO_IMMEDIATE_OPEN pjsua only
+       stores the choice while the device is closed; it opens on the first call, and is reopened at once when a
+       call is already active (device switch mid-call). */
+    pjsua_snd_dev_param_default(&prm);
+    prm.capture_dev = capture_index;
+    prm.playback_dev = playback_index;
+    prm.mode = PJSUA_SND_DEV_NO_IMMEDIATE_OPEN;
+    return pjsua_set_snd_dev2(&prm);
+}
+
+IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms)
+{
+    ENTER();
+    if (!(audio_flags & IVR_AUDIO_EC)) return pjsua_set_ec(0, 0);
+    return pjsua_set_ec((unsigned)(ec_tail_ms > 0 ? ec_tail_ms : 200), build_ec_options(audio_flags));
+}
+
+IVR_API int IVR_CALL ivr_audio_capture_level(void)
+{
+    unsigned tx = 0, rx = 0;
+    if (!g_running) return 0;
+    register_thread();
+    /* For the sound-device port (slot 0) rx_level is the level received FROM the microphone. */
+    if (pjsua_conf_get_signal_level(0, &tx, &rx) != PJ_SUCCESS) return 0;
+    return (int)rx;
+}
+
+IVR_API int IVR_CALL ivr_audio_echo_test(int enable)
+{
+    ENTER();
+    return enable ? pjsua_conf_connect(0, 0) : pjsua_conf_disconnect(0, 0);
+}
+
+IVR_API int IVR_CALL ivr_codec_set_priority(const char *codec_id, int priority)
+{
+    pj_str_t id;
+    ENTER();
+    if (!has_text(codec_id)) return PJ_EINVAL;
+    id = S(codec_id);
+    if (priority < 0) priority = 0;
+    if (priority > 255) priority = 255;
+    return pjsua_codec_set_priority(&id, (pj_uint8_t)priority);
+}
+
+/* ---------------- presence / BLF ---------------- */
+IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id)
+{
+    pjsua_buddy_config bc;
+    pjsua_buddy_id id = PJSUA_INVALID_ID;
+    pj_status_t st;
+    ENTER();
+    if (!has_text(uri) || !out_buddy_id) return PJ_EINVAL;
+    if (pjsua_verify_url(uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
+    pjsua_buddy_config_default(&bc);
+    bc.uri = S(uri);
+    bc.subscribe = PJ_TRUE;
+    st = pjsua_buddy_add(&bc, &id);
+    *out_buddy_id = (int)id;
+    return st;
+}
+
+IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id)
+{
+    ENTER();
+    if (!pjsua_buddy_is_valid(buddy_id)) return PJ_ENOTFOUND;
+    return pjsua_buddy_del(buddy_id);
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(IvrWinTfm)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Platforms>x64;ARM64</Platforms>
+    <RootNamespace>IVRTOP.Dialer.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IVRTOP.Dialer.Domain\IVRTOP.Dialer.Domain.csproj" />
+    <ProjectReference Include="..\..\src\IVRTOP.Dialer.Core\IVRTOP.Dialer.Core.csproj" />
+    <ProjectReference Include="..\..\src\IVRTOP.Dialer.Security\IVRTOP.Dialer.Security.csproj" />
+    <ProjectReference Include="..\..\src\IVRTOP.Dialer.Infrastructure\IVRTOP.Dialer.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\IVRTOP.Dialer.Sip\IVRTOP.Dialer.Sip.csproj" />
+  </ItemGroup>
+</Project>

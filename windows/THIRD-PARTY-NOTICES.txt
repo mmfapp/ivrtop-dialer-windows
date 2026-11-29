@@ -1,0 +1,32 @@
+IVRTOP Dialer – Third-party software notices
+=============================================
+
+This product includes the following third-party components. Full license texts are available at the
+listed project sites and are reproduced in the installation package where the license requires it.
+
+1. PJSIP / pjproject (SIP, media and NAT traversal stack)
+   https://www.pjsip.org - Copyright (C) Teluu Inc. and contributors
+   Licensed under the GNU GPL version 2 or (at your option) any later version; used here under GPL v3.
+   IVRTOP Dialer itself is free software under GPL-3.0-or-later (see LICENSE.txt). Source code:
+   the public IVRTOP Dialer repository (see windows/docs/LICENSING.md).
+   Bundled pjproject third-party code: libsrtp (BSD-3-Clause, Cisco), WebRTC AEC (BSD-3-Clause, Google),
+   Speex DSP (BSD-3-Clause, Xiph.Org), resample (LGPL-2.1, Julius O. Smith – used under the pjproject license grant).
+
+2. Opus audio codec (libopus) - https://opus-codec.org - BSD-3-Clause, Xiph.Org Foundation and contributors.
+
+3. Microsoft .NET runtime and libraries - MIT License, .NET Foundation.
+
+4. Windows App SDK / WinUI 3 - MIT License, Microsoft Corporation.
+
+5. CommunityToolkit.Mvvm, CommunityToolkit.WinUI - MIT License, .NET Foundation and contributors.
+
+6. Microsoft.Data.Sqlite / SQLitePCLRaw / SQLite - MIT License (Microsoft); Apache-2.0 (SQLitePCLRaw); SQLite is public domain.
+
+7. Microsoft.Extensions.* - MIT License, .NET Foundation.
+
+8. Velopack (installer & updates) - MIT License, Velopack Ltd and contributors.
+
+9. Segoe Fluent Icons / Segoe UI Variable - provided by Windows, not redistributed.
+
+Brand assets ("אהבת ישראל – פתרונות תקשורת ואוטומציות" logo and marks) are the property of Ahavat Israel
+and are NOT licensed for reuse.

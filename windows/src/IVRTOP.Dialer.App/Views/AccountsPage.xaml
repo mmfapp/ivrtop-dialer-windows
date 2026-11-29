@@ -1,0 +1,74 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.AccountsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:IVRTOP.Dialer.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" Spacing="12" MaxWidth="900" HorizontalAlignment="Stretch">
+            <Grid>
+                <TextBlock x:Uid="Accounts_Title" Style="{StaticResource PageTitleTextStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button x:Uid="Accounts_SetupLink" Click="OnSetupLinkClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE71B;" FontSize="14" /><TextBlock x:Uid="Accounts_SetupLinkText" /></StackPanel>
+                    </Button>
+                    <Button x:Uid="Accounts_Add" Style="{StaticResource AccentButtonStyle}" Click="OnAddClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock x:Uid="Accounts_AddText" /></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Shell.AccountStatuses}">
+                <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AccountStatusItem">
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <Grid ColumnSpacing="14">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Border Width="6" CornerRadius="3" Background="{x:Bind ColorHex, Mode=OneWay, Converter={StaticResource HexToBrush}}" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Border Style="{StaticResource PillBorderStyle}" Padding="8,1" Visibility="{x:Bind IsDefault, Mode=OneWay}">
+                                            <TextBlock x:Uid="Accounts_DefaultBadge" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{x:Bind Number, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" Fill="{x:Bind State, Mode=OneWay, Converter={StaticResource RegistrationBrush}}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind StateText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Tag="{x:Bind}" Click="OnReconnect" x:Uid="Accounts_Reconnect"><FontIcon Glyph="&#xE72C;" FontSize="14" /></Button>
+                                    <Button Tag="{x:Bind}" Click="OnEdit" x:Uid="Accounts_Edit"><FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
+                                    <Button x:Uid="Accounts_More">
+                                        <FontIcon Glyph="&#xE712;" FontSize="14" />
+                                        <Button.Flyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem x:Uid="Accounts_MakeDefault" Tag="{x:Bind}" Click="OnMakeDefault" />
+                                                <MenuFlyoutItem x:Uid="Accounts_ToggleEnabled" Tag="{x:Bind}" Click="OnToggleEnabled" />
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem x:Uid="Accounts_Delete" Tag="{x:Bind}" Click="OnDelete" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <StackPanel Spacing="8" HorizontalAlignment="Center" Margin="0,40,0,0" Visibility="{x:Bind NoAccounts(ViewModel.Shell.HasAccounts), Mode=OneWay}">
+                <Border Width="320" Height="196" CornerRadius="12" Background="White" HorizontalAlignment="Center">
+                    <!-- Original brand file AS IS (byte-identical copy). Only scaled for display; the white margin of the square file is trimmed by the frame. -->
+                    <Image Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="אהבת ישראל – פתרונות תקשורת ואוטומציות">
+                        <Image.Source><BitmapImage UriSource="ms-appx:///Assets/BrandLogo.png" DecodePixelWidth="640" /></Image.Source>
+                    </Image>
+                </Border>
+                <TextBlock x:Uid="Accounts_Empty" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

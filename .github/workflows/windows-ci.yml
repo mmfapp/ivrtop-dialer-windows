@@ -1,0 +1,59 @@
+name: windows-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows-ci.yml']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows-ci.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, ARM64]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: windows/global.json
+
+      - name: Cache pjproject build
+        id: pjcache
+        uses: actions/cache@v4
+        with:
+          path: windows/build/pjproject/out/${{ matrix.arch }}
+          key: pjsip-2.15.1-opus-1.5.2-${{ matrix.arch }}-${{ hashFiles('windows/src/IVRTOP.Dialer.Native/native/config_site.h', 'windows/scripts/build-pjsip.ps1') }}
+
+      - name: Build pjproject (native SIP engine)
+        if: steps.pjcache.outputs.cache-hit != 'true'
+        run: ./scripts/build-pjsip.ps1 -Arch ${{ matrix.arch }}
+
+      - name: Build + test
+        run: ./scripts/build.ps1 -Arch ${{ matrix.arch }} -Configuration Release -Channel Debug
+
+      - name: Vulnerable / deprecated dependency check
+        run: |
+          dotnet list IVRTOP.Dialer.sln package --vulnerable --include-transitive 2>&1 | Tee-Object vuln.txt
+          if (Select-String -Path vuln.txt -Pattern 'has the following vulnerable packages') { throw 'Vulnerable NuGet packages found' }
+
+      - name: Upload test results
+        if: always() && matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: windows/tests/**/TestResults/*.trx

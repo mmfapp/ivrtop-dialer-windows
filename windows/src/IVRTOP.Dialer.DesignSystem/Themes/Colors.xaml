@@ -1,0 +1,105 @@
+<!--
+  IVRTOP / Ahavat Israel brand palette - sampled from the original logo gradient
+  (teal → ocean blue → indigo → magenta). See windows/docs/DESIGN_SYSTEM.md.
+  Text-on-colour pairs meet WCAG 2.1 AA (4.5:1 for body text, 3:1 for large text / UI glyphs).
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Raw brand colours (theme independent) -->
+    <Color x:Key="BrandTeal">#10B2B4</Color>
+    <Color x:Key="BrandTealDeep">#0B8A8C</Color>
+    <Color x:Key="BrandOcean">#0A78A6</Color>
+    <Color x:Key="BrandBlue">#1170A3</Color>
+    <Color x:Key="BrandIndigo">#5762A8</Color>
+    <Color x:Key="BrandViolet">#7C58A0</Color>
+    <Color x:Key="BrandMagenta">#A1418F</Color>
+
+    <Color x:Key="CallGreen">#0E9F6E</Color>
+    <Color x:Key="CallGreenHover">#0B8A5F</Color>
+    <Color x:Key="HangupRed">#D92D3A</Color>
+    <Color x:Key="HangupRedHover">#B9222E</Color>
+    <Color x:Key="StatusOnline">#10B26A</Color>
+    <Color x:Key="StatusConnecting">#EAB308</Color>
+    <Color x:Key="StatusOffline">#8C8C8C</Color>
+    <Color x:Key="StatusError">#DC2626</Color>
+
+    <SolidColorBrush x:Key="CallGreenBrush" Color="{StaticResource CallGreen}" />
+    <SolidColorBrush x:Key="CallGreenHoverBrush" Color="{StaticResource CallGreenHover}" />
+    <SolidColorBrush x:Key="HangupRedBrush" Color="{StaticResource HangupRed}" />
+    <SolidColorBrush x:Key="HangupRedHoverBrush" Color="{StaticResource HangupRedHover}" />
+    <SolidColorBrush x:Key="StatusOnlineBrush" Color="{StaticResource StatusOnline}" />
+    <SolidColorBrush x:Key="StatusConnectingBrush" Color="{StaticResource StatusConnecting}" />
+    <SolidColorBrush x:Key="StatusOfflineBrush" Color="{StaticResource StatusOffline}" />
+    <SolidColorBrush x:Key="StatusErrorBrush" Color="{StaticResource StatusError}" />
+
+    <!-- Signature brand gradient (logo direction: top-left teal → bottom-right magenta) -->
+    <LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="{StaticResource BrandTeal}" />
+        <GradientStop Offset="0.38" Color="{StaticResource BrandOcean}" />
+        <GradientStop Offset="0.72" Color="{StaticResource BrandIndigo}" />
+        <GradientStop Offset="1" Color="{StaticResource BrandMagenta}" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrandGradientHorizontalBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Offset="0" Color="{StaticResource BrandTeal}" />
+        <GradientStop Offset="0.5" Color="{StaticResource BrandOcean}" />
+        <GradientStop Offset="1" Color="{StaticResource BrandMagenta}" />
+    </LinearGradientBrush>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- Brand the Fluent accent so every standard control (toggles, sliders, focus) matches. -->
+            <Color x:Key="SystemAccentColor">#0A78A6</Color>
+            <Color x:Key="SystemAccentColorLight1">#1A8EBE</Color>
+            <Color x:Key="SystemAccentColorLight2">#3FA9D2</Color>
+            <Color x:Key="SystemAccentColorLight3">#7CC7E4</Color>
+            <Color x:Key="SystemAccentColorDark1">#086891</Color>
+            <Color x:Key="SystemAccentColorDark2">#06567A</Color>
+            <Color x:Key="SystemAccentColorDark3">#044460</Color>
+
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#0A78A6" />
+            <SolidColorBrush x:Key="BrandAccentSubtleBrush" Color="#140A78A6" />
+            <SolidColorBrush x:Key="BrandTealTextBrush" Color="#08787A" />
+            <SolidColorBrush x:Key="DialPadKeyBrush" Color="#F7FFFFFF" />
+            <SolidColorBrush x:Key="DialPadKeyHoverBrush" Color="#FFF1F6FA" />
+            <SolidColorBrush x:Key="DialPadKeyPressedBrush" Color="#FFE3EEF5" />
+            <SolidColorBrush x:Key="DialPadKeyBorderBrush" Color="#14000000" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="CallSurfaceBrush" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF5B6573" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <Color x:Key="SystemAccentColor">#3FB8D9</Color>
+            <Color x:Key="SystemAccentColorLight1">#5CC7E3</Color>
+            <Color x:Key="SystemAccentColorLight2">#7FD5EC</Color>
+            <Color x:Key="SystemAccentColorLight3">#A8E4F3</Color>
+            <Color x:Key="SystemAccentColorDark1">#2A9FC2</Color>
+            <Color x:Key="SystemAccentColorDark2">#1C86A8</Color>
+            <Color x:Key="SystemAccentColorDark3">#126D8B</Color>
+
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#3FB8D9" />
+            <SolidColorBrush x:Key="BrandAccentSubtleBrush" Color="#1F3FB8D9" />
+            <SolidColorBrush x:Key="BrandTealTextBrush" Color="#4FD3D5" />
+            <SolidColorBrush x:Key="DialPadKeyBrush" Color="#0DFFFFFF" />
+            <SolidColorBrush x:Key="DialPadKeyHoverBrush" Color="#17FFFFFF" />
+            <SolidColorBrush x:Key="DialPadKeyPressedBrush" Color="#22FFFFFF" />
+            <SolidColorBrush x:Key="DialPadKeyBorderBrush" Color="#19FFFFFF" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="CallSurfaceBrush" Color="#CC1C1F26" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FFA9B1BD" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BrandAccentSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BrandTealTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DialPadKeyBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="DialPadKeyHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DialPadKeyPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DialPadKeyBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CallSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

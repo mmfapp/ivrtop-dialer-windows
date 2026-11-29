@@ -1,0 +1,131 @@
+<UserControl
+    x:Class="IVRTOP.Dialer.App.Controls.ActiveCallPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:IVRTOP.Dialer.App.ViewModels"
+    xmlns:local="using:IVRTOP.Dialer.App.Controls">
+
+    <Border Background="{ThemeResource CallSurfaceBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+            CornerRadius="16" Padding="20">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16">
+
+                <!-- Other calls (call waiting / held / conference) -->
+                <ItemsRepeater ItemsSource="{x:Bind Vm.Calls}" Visibility="{x:Bind Vm.HasMultipleCalls, Mode=OneWay}">
+                    <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CallViewModel">
+                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{x:Bind SwapToCommand}" CornerRadius="10" Padding="10,6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse Width="8" Height="8" Fill="{x:Bind AccountColor, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind StateText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <!-- Focused call -->
+                <StackPanel Spacing="6" HorizontalAlignment="Center">
+                    <PersonPicture Width="96" Height="96" Initials="{x:Bind Vm.Focused.Initials, Mode=OneWay}"
+                                   DisplayName="{x:Bind Vm.Focused.Title, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Vm.Focused.Title, Mode=OneWay}" Style="{StaticResource CallTitleTextStyle}" />
+                    <TextBlock Text="{x:Bind Vm.Focused.Number, Mode=OneWay}" Style="{StaticResource LtrTextStyle}" HorizontalAlignment="Center" Opacity="0.8" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Fill="{x:Bind Vm.Focused.AccountColor, Mode=OneWay, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind Vm.Focused.AccountName, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind Vm.Focused.DurationText, Mode=OneWay}" FontSize="20" FontFamily="{StaticResource NumberFontFamily}"
+                               HorizontalAlignment="Center" FlowDirection="LeftToRight" AutomationProperties.LiveSetting="Off" />
+                    <TextBlock Text="{x:Bind Vm.Focused.StateText, Mode=OneWay}" HorizontalAlignment="Center" Foreground="{ThemeResource BrandTealTextBrush}"
+                               AutomationProperties.LiveSetting="Assertive" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Visibility="{x:Bind Vm.Focused.IsLive, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE72E;" FontSize="12" Visibility="{x:Bind Vm.Focused.IsSecure, Mode=OneWay}" x:Uid="Call_SecureIcon" />
+                        <local:SignalBars Bars="{x:Bind Vm.Focused.QualityBars, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Vm.Focused.QualityText, Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Incoming: answer / decline -->
+                <Grid ColumnSpacing="12" Visibility="{x:Bind Vm.Focused.IsRinging, Mode=OneWay}">
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel Spacing="6">
+                        <Button x:Uid="Call_Decline" Style="{StaticResource HangupButtonStyle}" Command="{x:Bind Vm.Focused.DeclineCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE778;" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <Button x:Uid="Call_Silence" Style="{StaticResource CallActionButtonStyle}" Command="{x:Bind Vm.Focused.SilenceCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE74F;" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="6">
+                        <Button x:Uid="Call_Answer" Style="{StaticResource CallButtonStyle}" Command="{x:Bind Vm.Focused.AnswerCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE717;" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- In-call controls -->
+                <StackPanel Spacing="14" Visibility="{x:Bind Vm.Focused.IsLive, Mode=OneWay}">
+                    <Grid ColumnSpacing="10" RowSpacing="10">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                        <ToggleButton x:Uid="Call_Mute" Style="{StaticResource CallActionToggleStyle}" IsChecked="{x:Bind Vm.Focused.IsMuted, Mode=OneWay}" Command="{x:Bind Vm.Focused.ToggleMuteCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xF781;" />
+                        </ToggleButton>
+                        <ToggleButton x:Uid="Call_Hold" Grid.Column="1" Style="{StaticResource CallActionToggleStyle}" IsChecked="{x:Bind Vm.Focused.IsOnHold, Mode=OneWay}" Command="{x:Bind Vm.Focused.ToggleHoldCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE769;" />
+                        </ToggleButton>
+                        <ToggleButton x:Uid="Call_Keypad" Grid.Column="2" Style="{StaticResource CallActionToggleStyle}" IsChecked="{x:Bind Vm.Focused.ShowKeypad, Mode=OneWay}" Command="{x:Bind Vm.Focused.ToggleKeypadCommand, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE75F;" />
+                        </ToggleButton>
+                        <Button x:Uid="Call_Transfer" Grid.Row="1" Style="{StaticResource CallActionButtonStyle}" Visibility="{x:Bind Vm.Focused.Features.BlindTransfer, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE8AB;" />
+                            <Button.Flyout>
+                                <Flyout Placement="Top">
+                                    <StackPanel Width="260" Spacing="8">
+                                        <TextBox x:Uid="Call_TransferTarget" Text="{x:Bind Vm.Focused.TransferTarget, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" InputScope="TelephoneNumber" />
+                                        <Button x:Uid="Call_BlindTransfer" HorizontalAlignment="Stretch" Command="{x:Bind Vm.Focused.BlindTransferCommand, Mode=OneWay}" />
+                                        <Button x:Uid="Call_Consult" HorizontalAlignment="Stretch" Command="{x:Bind Vm.Focused.ConsultCommand, Mode=OneWay}" Visibility="{x:Bind Vm.Focused.Features.AttendedTransfer, Mode=OneWay}" />
+                                        <Button x:Uid="Call_CompleteTransfer" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind Vm.Focused.CompleteAttendedTransferCommand, Mode=OneWay}" Visibility="{x:Bind Vm.HasMultipleCalls, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button x:Uid="Call_AddCall" Grid.Row="1" Grid.Column="1" Style="{StaticResource CallActionButtonStyle}" Click="OnAddCallClick">
+                            <FontIcon Glyph="&#xE8FA;" />
+                        </Button>
+                        <Button x:Uid="Call_Merge" Grid.Row="1" Grid.Column="2" Style="{StaticResource CallActionButtonStyle}" Command="{x:Bind Vm.MergeAllCommand}"
+                                Visibility="{x:Bind Vm.HasMultipleCalls, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE8C8;" />
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Visibility="{x:Bind Vm.Focused.ShowKeypad, Mode=OneWay}" Spacing="8">
+                        <TextBlock Text="{x:Bind Vm.Focused.DtmfSent, Mode=OneWay}" Style="{StaticResource DisplayNumberTextStyle}" FontSize="22" />
+                        <local:DialPad IsCompact="True" KeyPressed="OnDtmfKey" />
+                    </StackPanel>
+
+                    <ToggleButton x:Uid="Call_Record" HorizontalAlignment="Center" IsChecked="{x:Bind Vm.Focused.IsRecording, Mode=OneWay}"
+                                  Command="{x:Bind Vm.Focused.ToggleRecordCommand, Mode=OneWay}" Visibility="{x:Bind Vm.Focused.CanRecord, Mode=OneWay}" CornerRadius="14">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE7C8;" FontSize="12" Foreground="{StaticResource HangupRedBrush}" />
+                            <TextBlock x:Uid="Call_RecordLabel" />
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+
+                <Button x:Uid="Call_Hangup" Style="{StaticResource HangupButtonStyle}" Command="{x:Bind Vm.Focused.HangupCommand, Mode=OneWay}"
+                        Visibility="{x:Bind IsNotRinging(Vm.Focused.IsRinging), Mode=OneWay}">
+                    <FontIcon Glyph="&#xE778;" />
+                </Button>
+
+                <InfoBar IsOpen="{x:Bind HasError(Vm.LastError), Mode=OneWay}" Message="{x:Bind Vm.LastError, Mode=OneWay}" Severity="Warning" IsClosable="True" />
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

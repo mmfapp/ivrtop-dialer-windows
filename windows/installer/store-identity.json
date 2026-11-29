@@ -1,0 +1,6 @@
+{
+  "_comment": "Microsoft Store identity from Partner Center > Product Identity (not secret). Used only by scripts/store-package.ps1. Package Family Name: mmfApps.2865553CD0DDE_add6z9g3pthbw",
+  "name": "mmfApps.2865553CD0DDE",
+  "publisher": "CN=FAC4F342-31F8-4C8A-83A8-B0969864D848",
+  "publisherDisplayName": "mmfApps"
+}

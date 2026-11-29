@@ -1,0 +1,10 @@
+<!-- Merge this single dictionary from App.xaml -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///IVRTOP.Dialer.DesignSystem/Themes/Colors.xaml" />
+        <ResourceDictionary Source="ms-appx:///IVRTOP.Dialer.DesignSystem/Themes/Typography.xaml" />
+        <ResourceDictionary Source="ms-appx:///IVRTOP.Dialer.DesignSystem/Themes/Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

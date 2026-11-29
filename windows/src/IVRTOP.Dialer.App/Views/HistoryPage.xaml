@@ -1,0 +1,77 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.HistoryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:IVRTOP.Dialer.App.ViewModels">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid>
+            <TextBlock x:Uid="History_Title" Style="{StaticResource PageTitleTextStyle}" />
+            <CommandBar HorizontalAlignment="Right" DefaultLabelPosition="Right" Background="Transparent">
+                <AppBarButton x:Uid="History_DeleteSelected" Icon="Delete" Command="{x:Bind ViewModel.DeleteSelectedCommand}" />
+                <AppBarButton x:Uid="History_Export" Icon="Save" Click="OnExportClick" />
+            </CommandBar>
+        </Grid>
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <AutoSuggestBox x:Uid="History_Search" Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" QueryIcon="Find" />
+            <SelectorBar Grid.Column="1" SelectionChanged="OnFilterChanged">
+                <SelectorBarItem x:Uid="History_All" Tag="All" IsSelected="True" />
+                <SelectorBarItem x:Uid="History_Missed" Tag="Missed" />
+                <SelectorBarItem x:Uid="History_Incoming" Tag="Incoming" />
+                <SelectorBarItem x:Uid="History_Outgoing" Tag="Outgoing" />
+                <SelectorBarItem x:Uid="History_Blocked" Tag="Blocked" />
+            </SelectorBar>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <ListView ItemsSource="{x:Bind ViewModel.Items}" SelectionMode="Multiple" SelectionChanged="OnSelectionChanged" IsMultiSelectCheckBoxEnabled="True">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HistoryItem">
+                        <Grid ColumnSpacing="12" Padding="0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="{x:Bind Outcome, Converter={StaticResource OutcomeGlyph}}" Foreground="{x:Bind Outcome, Converter={StaticResource OutcomeBrush}}" FontSize="16" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{x:Bind Outcome, Converter={StaticResource OutcomeBrush}}" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{x:Bind Number}" Style="{StaticResource SecondaryTextStyle}" FlowDirection="LeftToRight" />
+                                    <Ellipse Width="6" Height="6" Fill="{x:Bind AccountColor, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Bind AccountName}" Style="{StaticResource SecondaryTextStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                <TextBlock Text="{x:Bind When, Converter={StaticResource IsraeliDateTime}}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" />
+                                <TextBlock Text="{x:Bind Duration, Converter={StaticResource Duration}}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                <Button Tag="{x:Bind}" Click="OnRedial" x:Uid="History_Redial" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE717;" Foreground="{StaticResource CallGreenBrush}" />
+                                </Button>
+                                <Button x:Uid="History_More" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE712;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem x:Uid="History_Copy" Tag="{x:Bind}" Click="OnCopy" />
+                                            <MenuFlyoutItem x:Uid="History_CreateContact" Tag="{x:Bind}" Click="OnCreateContact" />
+                                            <MenuFlyoutItem x:Uid="History_Details" Tag="{x:Bind}" Click="OnDetails" />
+                                            <MenuFlyoutItem x:Uid="History_Block" Tag="{x:Bind}" Click="OnBlock" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem x:Uid="History_Delete" Tag="{x:Bind}" Click="OnDelete" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
+                <FontIcon Glyph="&#xE81C;" FontSize="48" Opacity="0.4" />
+                <TextBlock x:Uid="History_Empty" Style="{StaticResource SecondaryTextStyle}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

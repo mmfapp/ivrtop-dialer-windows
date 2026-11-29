@@ -1,0 +1,111 @@
+﻿# Project status – IVRTOP Dialer for Windows
+
+**Updated:** 2026-11-27 · **Version:** 1.0.0-beta.3 · **Stage:** **builds and runs** on Windows x64. Not yet tested against a real PBX
+
+## Summary
+- The first build ran on 2026-11-26 on a Windows 11 x64 machine (VS Build Tools 2022 v143, .NET SDK 10).
+- **PJSIP 2.15.1 + Opus 1.5.2 built**, as did `ivrtop_sip.dll` (Debug and Release) and the whole solution: **0 errors**.
+- **111/111 unit tests passed** (`dotnet test`).
+- **The app launches:** the SIP engine comes up ("SIP engine started: pjsip 2.15.1"), and the main window and setup screen render correctly in Hebrew/RTL.
+  A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
+- **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
+
+## 2026-11-29 – Microsoft Store preparation
+- Product reserved in Partner Center as an **MSIX or PWA app** (the Store re-signs MSIX, so no own certificate is needed for the Store channel).
+- Added the privacy policy page `web1/dialer/privacy/index.html` (he + en, not uploaded yet, `SUPPORT_EMAIL` placeholder) and the Store listing text
+  `windows/docs/STORE_LISTING.md`. No build, package or submission was made.
+- **License decision:** the project is open source under **GPL-3.0-or-later** (owner approved). Added `LICENSE` (official GNU text),
+  updated LICENSING.md, THIRD-PARTY-NOTICES and README; `release.ps1` now ships `LICENSE.txt`. `.gitignore` also ignores `*.crt`, `*.cer`,
+  `*password*.txt`. Secret scan of non-ignored files: only placeholders (`pass=SECRET`, test data) found.
+- **Store packaging:** `scripts/store-package.ps1` generates a Store manifest (identity `mmfApps.2865553CD0DDE`, publisher
+  `CN=FAC4F342-…`, display publisher `mmfApps`, version `X.Y.Z.0`, VCLibs UWPDesktop dependency) and builds an unsigned MSIX through
+  `-p:IvrAppxManifest`. Only the manifest step was run (output checked); the package build itself has not run yet.
+  LICENSE.txt and THIRD-PARTY-NOTICES.txt are now Content of the App project (in every build). Store PFN: `mmfApps.2865553CD0DDE_add6z9g3pthbw`.
+- **Fix (owner report: the app keeps using the microphone):** `ivr_audio_set_devices` called `pjsua_set_snd_dev`, which opens the mic
+  immediately; `AudioDeviceManager` called it on every DeviceWatcher event (Updated fires often). Now `pjsua_set_snd_dev2` with
+  `PJSUA_SND_DEV_NO_IMMEDIATE_OPEN` (stores the choice while idle, reopens at once during a call; checked in pjsua_aud.c), and the
+  managed side skips re-selection when the device list is unchanged. No ABI change. **Not built or verified yet** (needs a native rebuild).
+
+## 2026-11-27 – owner fixes (1.0.0-beta.3)
+| Fix | Change | Verified |
+|---|---|---|
+| Two notifications for one incoming call | `IncomingCallCoordinator`: only the Windows toast (Answer/Decline); the branded popup window is now a fallback only when toasts are off in settings or Focus Assist/DND is on | ✅ builds · ❌ not yet seen on a real incoming call |
+| App icon | `generate-assets.ps1`: exe/window/tray/MSIX icons = original `monitor-on-gradient.png` AS IS (full square, resized only). Tray icons keep the small status dot | ✅ assets regenerated, icon checked visually |
+| In-app logo | `Assets/BrandLogo.png` = byte-identical copy of `logo-on-white.png` (no background removal/cropping). Shown on Setup, Accounts and at the bottom of the expanded side menu (white 12px card; the frame trims only the file's white margin) | ✅ builds · ⚠️ not yet seen running |
+| Tray left-click did not open the app | With NOTIFYICON_VERSION_4 one click sends both `WM_LBUTTONUP` and `NIN_SELECT` → `ToggleMain` ran twice (open + close). Now debounced to one "open" and "open" always shows the window | ✅ builds · ❌ not yet clicked by hand |
+
+Build: `release.ps1 -Version 1.0.0-beta.3 -Channel beta -SkipMsix`, **unsigned** (owner: no signing until a real certificate) →
+`windows/artifacts/IVRTOP-Dialer-Setup-x64.exe` (114.5 MB, `Get-AuthenticodeSignature` = NotSigned, SHA-256 `0663e121…a96144`) + delta from beta.2.
+Unit tests 111/111 passed. Note: `build.ps1` fails under the `dotnet` CLI on the native `.vcxproj` in the solution (MSB4278); the C# projects compile and `release.ps1` (MSBuild for native) works.
+`IVRTOP-Dialer-Setup-x64_signed.exe` in artifacts is the old beta.2 build.
+
+## Findings from the initial investigation
+| Item | Finding |
+|---|---|
+| Existing Android app | **Not present in the folder.** No access to its code |
+| Shared backend | Did not exist. **By owner decision (2026-11-26) there is no backend**: setup through `ivr.top/dialer/windows?user=&pass=` + a static page |
+| Logo / branding | 5 original files. Copied to `windows/assets/brand/`. Icons are derived by resizing only |
+| Colour palette | Sampled from the logo: `#10B2B4` → `#0A78A6` → `#5762A8` → `#A1418F` |
+
+## Status by area
+| Area | Code | Verified | Notes |
+|---|---|---|---|
+| Solution build (all projects) | ✅ | ✅ 0 errors (x64) | ARM64: no C++ ARM64 tools on the build machine |
+| PJSIP 2.15.1 + Opus (x64) | ✅ | ✅ built | `scripts/build-pjsip.ps1` |
+| Native SIP wrapper `ivrtop_sip.dll` | ✅ | ✅ built + loads (ABI check passed, engine initialises) | |
+| C# unit tests | ✅ 111 | ✅ 111/111 passed | |
+| App startup, DI, single instance, link redirection | ✅ | ✅ manual run | |
+| UI: main window, nav, keypad, setup screen, confirmation card (Hebrew/RTL) | ✅ | ✅ screenshots | Compact window: letters fixed, check again visually |
+| Setup link, several accounts, confirmation before saving | ✅ | ✅ parsing + card. ❌ real save/registration | SIP domain `sip.ivr.top` (confirmed), page `ivr.top/dialer/windows` |
+| Registration, backoff, Fail2Ban protection | ✅ | ❌ | Needs a test extension on the PBX |
+| Incoming/outgoing calls, audio, DTMF, transfer, conference | ✅ | ❌ | |
+| Audio devices / ringer | ✅ | ❌ | |
+| Tray + hotkeys | ✅ | ⚠️ starts without errors; not exercised by hand | |
+| Contacts, history, DND, blocking | ✅ | ⚠️ unit tests only | |
+| Local API, CRM, HID headsets, notifications | ✅ | ❌ | |
+| Installer (Velopack, unsigned beta) | ✅ | ✅ built: `windows/artifacts/IVRTOP-Dialer-Setup-x64.exe` (108.8 MB, 1.0.0-beta.2, update feed `ivr.top/dialer/windows/releases`) + feed + portable ZIP. Rebuilt unsigned 2026-11-27 (`release.ps1 -Version 1.0.0-beta.2 -Channel beta -SkipMsix`, no signing env vars; `Get-AuthenticodeSignature` = NotSigned for Setup.exe, IVRTOP.Dialer.exe, ivrtop_sip.dll; SHA-256 `e8bdf6d2…318c1`). This replaces an earlier copy that had been signed by hand with a self-signed `CN=www.ivr.top` certificate. ❌ not yet installed/tested | VC++ runtime included app-local |
+| CI GitHub Actions | ✅ | ❌ has not run | |
+
+## Fixes made during the first build (lessons)
+| Problem | Fix |
+|---|---|
+| `vswhere` doesn't find Build Tools | `-products *` + `-requires …VC.Tools.x86.x64` in the scripts |
+| Windows PowerShell 5.1 stops on git/cmake stderr | `Invoke-Native` in `build-pjsip.ps1`, judging by exit code only |
+| pjmedia looks for `<opus/opus.h>` and `libopus.a` | Headers copied into `pjmedia/include/opus`, `libopus.a` = copy of `opus.lib`, build only `/t:libpjproject` |
+| pjproject is built `/MD` | `ivrtop_sip` with `MultiThreadedDLL` (the release CRT in both configurations). **The VC++ runtime (vcruntime140) must ship in the installer**, see TODO |
+| `/ZI` conflicts with `/guard:cf` | `DebugInformationFormat=ProgramDatabase` |
+| Field name `rtcp_mux` | `enable_rtcp_mux` in pjsua 2.15 |
+| `unsafe class` + `async` | `unsafe { }` blocks only around pointers |
+| `[ObservableProperty]` partial properties are not generated | `LangVersion=preview` (CommunityToolkit.Mvvm 8.4) |
+| `x:Bind` with `Converter` inside a `Window` | Static functions `conv:…BrushFor(...)` instead of a converter |
+| `x:Bind` to static helper functions / bool→Visibility | Instance functions, returning `Visibility` directly |
+| `Incoming_Header` both a resource and a scope (PRI) | Plain key removed |
+| **T9 static initialisation order (would crash the app)** | `Lazy<>`. Found by the unit tests |
+| The exe path was parsed as a URI (`c:`) | `IsFileSystemPath` + test |
+| The dialer opened instead of setup when there was no account | Removed the hard-coded `IsSelected` from the menu |
+| Hebrew title in `release.ps1` garbled under PowerShell 5.1 | Scripts are ASCII-only; the title is read from `installer/pack-title.txt` (UTF-8) |
+| `$PSScriptRoot` empty in `param` defaults (PS 5.1 `-File`) | Defaults computed in the script body |
+| `vpk` 0.0.1298 requires .NET 9 | `DOTNET_ROLL_FORWARD=Major` (runs on .NET 10) |
+| **SQLitePCLRaw 2.1.11: high vulnerability GHSA-2m69-gcr7-jv3q** | Explicit pin to 2.1.14. `dotnet list package --vulnerable`: clean |
+| Setup link and SIP domain (owner correction) | `ivr.top/dialer/windows` + default domain `sip.ivr.top` |
+
+## Known blockers
+1. **PJSIP commercial license** (Teluu) before any closed-source distribution. See LICENSING.md.
+2. **Code-signing certificate**. Until then the installers are unsigned (SmartScreen will warn).
+   2026-11-26: a self-signed test certificate was created (`certs/`, Subject `CN=Ahavat Israel, O=Ahavat Israel, L=Zefat, C=IL`)
+   and MSIX `Publisher` was updated to match it. No build has been signed with it yet.
+   2026-11-27: on the owner's request the installer was rebuilt **without any signature**. `windows/artifacts/` has no signed files.
+   2026-11-27 (later): `IVRTOP-Dialer-Setup-x64.exe` and `IVRTOP-Dialer-Setup-x64_signed.exe` in `windows/artifacts/` were then signed by hand
+   with a self-signed `CN=MyAppCertificate` (`Get-AuthenticodeSignature`: "root certificate which is not trusted"). SmartScreen still blocks
+   them, and no self-signed certificate can change that. The Setup.exe SHA-256 is now `ddda0771…b8b675`, so `SHA256SUMS.txt` is stale.
+   The root-level `certificate.crt`/`.pfx` (self-signed, CA:TRUE, no codeSigning EKU) can't be used for release either.
+   2026-11-27: an Azure Artifact Signing identity validation for the Israeli organisation was accepted by the portal and is In Progress
+   (Microsoft's docs still list only USA/Canada/EU/UK). If it's rejected, the fallback is an OV certificate from a CA.
+3. **Test extension on sip.ivr.top** (separate from production) to check registration, calls and audio without risking a Fail2Ban block.
+4. **ARM64 build:** requires the VS component "MSVC ARM64 build tools".
+
+## Next steps
+1. Test extension → first real registration → outgoing/incoming call with two-way audio.
+2. Upload `web/` to ivr.top/dialer/windows → full flow from link to call.
+3. Signing, install/update/uninstall tests.
+4. Performance measurements (memory and CPU at idle, over time). First reading: ~110 MB private memory after 15 s, Debug build.

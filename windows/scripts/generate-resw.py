@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""
+Generates Strings/he-IL/Resources.resw and Strings/en-US/Resources.resw for the WinUI app.
+Single source of truth for UI text: edit the tables below, re-run:  python windows/scripts/generate-resw.py
+Hebrew is the default language. Keys:
+  - x:Uid entries use "<Uid>.<Property>" (attached properties use the [using:...] syntax)
+  - code entries (ILocalizer["Key"]) use the plain key
+"""
+import os
+from xml.sax.saxutils import escape
+
+ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'IVRTOP.Dialer.App', 'Strings')
+AN = '.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name'
+TT = '.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip'
+
+E = []  # (key, he, en)
+
+def S(key, he, en): E.append((key, he, en))
+def text(uid, he, en): S(uid + '.Text', he, en)
+def content(uid, he, en): S(uid + '.Content', he, en)
+def header(uid, he, en, ph_he=None, ph_en=None):
+    S(uid + '.Header', he, en)
+    if ph_he: S(uid + '.PlaceholderText', ph_he, ph_en)
+def icon(uid, he, en):  # icon-only button: Narrator name + tooltip
+    S(uid + AN, he, en); S(uid + TT, he, en)
+def card(uid, he, en, d_he=None, d_en=None):
+    S(uid + '.Header', he, en)
+    if d_he: S(uid + '.Description', d_he, d_en)
+
+# ---------------------------------------------------------------- shell / title bar
+S('AppName', 'חייגן אהבת ישראל', 'IVRTOP Dialer')
+text('AppTitle', 'חייגן השיחות של אהבת ישראל', 'IVRTOP Dialer')
+icon('DndToggle', 'נא לא להפריע', 'Do not disturb')
+text('DndLabel', 'נא לא להפריע', 'Do not disturb')
+icon('CompactModeButton', 'מעבר לחלון קומפקטי', 'Switch to compact window')
+S('EngineProblemBar.Title', 'מנוע השיחות לא הופעל', 'Calling engine not started')
+for uid, he, en in [('Nav_Dialer', 'חייגן', 'Dialer'), ('Nav_Contacts', 'אנשי קשר', 'Contacts'), ('Nav_Favorites', 'מועדפים', 'Favorites'),
+                    ('Nav_History', 'שיחות אחרונות', 'Recent calls'), ('Nav_Voicemail', 'תא קולי', 'Voicemail'), ('Nav_Extensions', 'שלוחות', 'Extensions'),
+                    ('Nav_Accounts', 'חשבונות', 'Accounts'), ('Nav_Diagnostics', 'אבחון', 'Diagnostics')]:
+    content(uid, he, en)
+S('Status_NoAccounts', 'לא הוגדר חשבון', 'No account set up')
+for st, he, en in [('Disabled', 'מושבת', 'Disabled'), ('Unregistered', 'מנותק', 'Disconnected'), ('Resolving', 'מאתר את המרכזייה…', 'Locating the PBX…'),
+                   ('Registering', 'מתחבר…', 'Connecting…'), ('Registered', 'מחובר ומוכן לשיחות', 'Connected and ready'),
+                   ('AuthFailed', 'פרטי ההתחברות אינם תקינים', 'Invalid sign-in details'), ('Failed', 'לא ניתן להתחבר', 'Cannot connect'),
+                   ('Unreachable', 'המרכזייה אינה זמינה – מנסה שוב', 'PBX unreachable – retrying'), ('Revoked', 'הגישה בוטלה', 'Access revoked')]:
+    S('Reg_' + st, he, en)
+S('Reg_MissingPassword', 'חסרה סיסמה', 'Password missing')
+
+# ---------------------------------------------------------------- dialer
+header('Dialer_AccountPicker', 'חיוג באמצעות', 'Call using')
+S('Dialer_NumberBox' + AN, 'מספר לחיוג', 'Number to dial')
+S('Dialer_NumberBox.PlaceholderText', 'מספר או שלוחה', 'Number or extension')
+icon('Dialer_Backspace', 'מחיקה', 'Delete')
+icon('Dialer_Call', 'חיוג', 'Call')
+text('Dialer_EmergencyNote', 'אין להסתמך על התוכנה לחיוג לשירותי חירום. בחירום חייגו מטלפון רגיל.', 'Do not rely on this app for emergency calls. In an emergency use a regular phone.')
+text('Dialer_SuggestionsHeader', 'הצעות', 'Suggestions')
+S('Dialer_FromHistory', 'מהשיחות האחרונות', 'From recent calls')
+S('Dialer_InvalidPaste', 'הטקסט שהודבק אינו מספר טלפון תקין', 'The pasted text is not a valid phone number')
+icon('Compact_Pin', 'תמיד מעל חלונות אחרים', 'Always on top')
+icon('Compact_Expand', 'מעבר לחלון מלא', 'Open full window')
+
+# ---------------------------------------------------------------- calls
+for k, he, en in [('Calling', 'מחייג…', 'Calling…'), ('Ringing', 'מצלצל…', 'Ringing…'), ('Progress', 'מתקשר…', 'Connecting…'),
+                  ('Incoming', 'שיחה נכנסת', 'Incoming call'), ('Connecting', 'מתחבר…', 'Connecting…'), ('OnHold', 'בהמתנה', 'On hold'),
+                  ('RemoteHold', 'הצד השני העביר להמתנה', 'Held by the other party'), ('Transferring', 'מעביר…', 'Transferring…'), ('Ending', 'מסיים…', 'Ending…')]:
+    S('Call_' + k, he, en)
+S('Call_SecureIcon' + AN, 'שיחה מוצפנת', 'Encrypted call')
+icon('Call_Decline', 'דחייה', 'Decline'); icon('Call_Silence', 'השתקת צלצול', 'Silence ringer'); icon('Call_Answer', 'מענה', 'Answer')
+icon('Call_Mute', 'השתקת מיקרופון', 'Mute microphone'); icon('Call_Hold', 'המתנה', 'Hold'); icon('Call_Keypad', 'מקלדת', 'Keypad')
+icon('Call_Transfer', 'העברת שיחה', 'Transfer'); icon('Call_AddCall', 'הוספת שיחה', 'Add call'); icon('Call_Merge', 'מיזוג לשיחת ועידה', 'Merge into conference')
+icon('Call_Record', 'הקלטה', 'Record'); icon('Call_Hangup', 'סיום שיחה', 'End call')
+text('Call_RecordLabel', 'הקלטה', 'Record')
+header('Call_TransferTarget', 'העברה אל', 'Transfer to', 'מספר או שלוחה', 'Number or extension')
+content('Call_BlindTransfer', 'העברה ישירה', 'Blind transfer')
+content('Call_Consult', 'התייעצות לפני העברה', 'Consult first')
+content('Call_CompleteTransfer', 'השלמת ההעברה', 'Complete transfer')
+for k, he, en in [('invalid-number', 'המספר אינו תקין', 'Invalid number'), ('no-account', 'לא הוגדר חשבון לחיוג', 'No account configured'),
+                  ('outgoing-disabled', 'שיחות יוצאות מושבתות בחשבון זה', 'Outgoing calls are disabled for this account'),
+                  ('account-not-ready', 'החשבון עדיין לא מחובר', 'The account is not connected yet'),
+                  ('call-not-found', 'השיחה כבר הסתיימה', 'The call has already ended')]:
+    S('Error_' + k, he, en)
+S('Error_CallAction', 'הפעולה נכשלה', 'Action failed')
+S('Error_DialFailed', 'החיוג נכשל', 'Dialing failed')
+
+# ---------------------------------------------------------------- incoming popup
+text('Incoming_Header', 'שיחה נכנסת', 'Incoming call')
+icon('Incoming_Silence', 'השתקת צלצול', 'Silence'); icon('Incoming_Voicemail', 'הפניה לתא קולי', 'Send to voicemail')
+icon('Incoming_Decline', 'דחייה', 'Decline'); icon('Incoming_Answer', 'מענה', 'Answer')
+text('Incoming_DeclineText', 'דחייה', 'Decline'); text('Incoming_AnswerText', 'מענה', 'Answer')
+S('Incoming_Announcement', 'שיחה נכנסת מ{0} לחשבון {1}', 'Incoming call from {0} on {1}')
+
+# ---------------------------------------------------------------- toasts / tray / notifications
+for k, he, en in [('Answer', 'מענה', 'Answer'), ('Decline', 'דחייה', 'Decline'), ('CallBack', 'חיוג חוזר', 'Call back'), ('OpenHistory', 'שיחות אחרונות', 'Recent calls'),
+                  ('OpenVoicemail', 'פתיחת התא הקולי', 'Open voicemail'), ('OpenSettings', 'הגדרות חשבון', 'Account settings'), ('Update', 'עדכון', 'Update')]:
+    S('Toast_' + k, he, en)
+for k, he, en in [('OpenDialer', 'פתיחת החייגן', 'Open dialer'), ('NewCall', 'שיחה חדשה', 'New call'), ('Recent', 'שיחות אחרונות', 'Recent calls'),
+                  ('Contacts', 'אנשי קשר', 'Contacts'), ('Accounts', 'חשבונות', 'Accounts'), ('Dnd', 'נא לא להפריע', 'Do not disturb'),
+                  ('Reconnect', 'התחברות מחדש', 'Reconnect'), ('Settings', 'הגדרות', 'Settings'), ('Exit', 'יציאה', 'Exit'),
+                  ('StillRunning', 'החייגן ממשיך לפעול ברקע ויקבל שיחות.', 'The dialer keeps running in the background and will receive calls.'),
+                  ('TipActive', 'בשיחה', 'In a call'), ('TipConnected', 'מחובר', 'Connected'), ('TipConnecting', 'מתחבר…', 'Connecting…'),
+                  ('TipDisconnected', 'מנותק', 'Disconnected'), ('TipDnd', 'נא לא להפריע', 'Do not disturb'), ('TipEngineError', 'שגיאת מנוע שיחות', 'Calling engine error'),
+                  ('TipIncoming', 'שיחה נכנסת', 'Incoming call'), ('TipMissed', '{0} שיחות שלא נענו', '{0} missed calls')]:
+    S('Tray_' + k, he, en)
+for k, he, en in [('AccountDisconnected', 'החשבון התנתק', 'Account disconnected'), ('MissedCall', 'שיחה שלא נענתה', 'Missed call'),
+                  ('Voicemail', 'הודעה חדשה בתא הקולי', 'New voicemail'), ('VoicemailBody', '{0} הודעות חדשות', '{0} new messages'),
+                  ('UpdateAvailable', 'גרסה חדשה זמינה', 'A new version is available')]:
+    S('Notify_' + k, he, en)
+S('Dnd_Until', 'עד {0}', 'until {0}')
+
+# ---------------------------------------------------------------- accounts
+text('Accounts_Title', 'חשבונות', 'Accounts')
+icon('Accounts_SetupLink', 'הגדרה באמצעות קישור או קוד', 'Set up with a link or code')
+text('Accounts_SetupLinkText', 'הגדרה עם קישור', 'Set up with link')
+icon('Accounts_Add', 'הוספת חשבון', 'Add account'); text('Accounts_AddText', 'הוספת חשבון', 'Add account')
+text('Accounts_DefaultBadge', 'ברירת מחדל', 'Default')
+icon('Accounts_Reconnect', 'התחברות מחדש', 'Reconnect'); icon('Accounts_Edit', 'עריכה', 'Edit'); icon('Accounts_More', 'אפשרויות נוספות', 'More options')
+S('Accounts_MakeDefault.Text', 'הגדרה כברירת מחדל', 'Make default')
+S('Accounts_ToggleEnabled.Text', 'השבתה / הפעלה', 'Disable / enable')
+S('Accounts_Delete.Text', 'מחיקת החשבון', 'Delete account')
+text('Accounts_Empty', 'עוד לא הוגדר חשבון. אפשר להתחיל עם קישור ההגדרה שקיבלתם.', 'No account yet. Start with the setup link you received.')
+S('Accounts_DeleteConfirmTitle', 'למחוק את החשבון?', 'Delete this account?')
+
+S('AccountEditor.Title', 'חשבון SIP', 'SIP account')
+S('AccountEditor.PrimaryButtonText', 'שמירה', 'Save')
+S('AccountEditor.CloseButtonText', 'ביטול', 'Cancel')
+S('AccountEditor_ManagedInfo.Title', 'חשבון מנוהל', 'Managed account')
+S('AccountEditor_ManagedInfo.Message', 'החשבון הוגדר על ידי אהבת ישראל.', 'This account was set up by your provider.')
+header('AccountEditor_DisplayName', 'שם תצוגה', 'Display name', 'לדוגמה: הקו של המשרד', 'e.g. Office line')
+header('AccountEditor_Domain', 'מרכזייה (דומיין או כתובת שרת)', 'PBX (domain or server address)', 'sip.example.com', 'sip.example.com')
+header('AccountEditor_Username', 'שם משתמש / שלוחה', 'Username / extension')
+header('AccountEditor_Password', 'סיסמה', 'Password')
+content('AccountEditor_Detect', 'בדיקה וזיהוי אוטומטי', 'Test & auto-detect')
+S('AccountEditor_DetectLog.Header', 'פרטים טכניים', 'Technical details')
+header('AccountEditor_ShowAdvanced', 'הגדרות מתקדמות', 'Advanced settings')
+header('AccountEditor_PhoneNumber', 'מספר טלפון', 'Phone number')
+header('AccountEditor_AuthUsername', 'שם משתמש לאימות (Auth ID)', 'Authentication username')
+header('AccountEditor_Registrar', 'Registrar', 'Registrar')
+header('AccountEditor_Port', 'פורט', 'Port')
+header('AccountEditor_Proxy', 'Outbound Proxy', 'Outbound proxy')
+header('AccountEditor_Realm', 'Realm', 'Realm')
+header('AccountEditor_Transport', 'פרוטוקול תעבורה', 'Transport')
+header('AccountEditor_Srtp', 'הצפנת שמע (SRTP)', 'Media encryption (SRTP)')
+content('AccountEditor_RequireTls', 'לחייב TLS (ללא מעבר לחיבור לא מוצפן)', 'Require TLS (never fall back to unencrypted)')
+header('AccountEditor_Expires', 'תוקף רישום (שניות)', 'Registration expiry (s)')
+header('AccountEditor_KeepAlive', 'Keep-Alive (שניות)', 'Keep-alive (s)')
+header('AccountEditor_Nat', 'NAT', 'NAT')
+header('AccountEditor_Dtmf', 'DTMF', 'DTMF')
+header('AccountEditor_Ice', 'ICE', 'ICE')
+header('AccountEditor_Stun', 'שרתי STUN', 'STUN servers', 'stun.example.com:3478', 'stun.example.com:3478')
+header('AccountEditor_Turn', 'שרת TURN', 'TURN server')
+header('AccountEditor_TurnUser', 'משתמש TURN', 'TURN username')
+header('AccountEditor_TurnPassword', 'סיסמת TURN', 'TURN password')
+header('AccountEditor_Voicemail', 'מספר תא קולי', 'Voicemail number', '*97', '*97')
+header('AccountEditor_DialFormat', 'פורמט חיוג', 'Dial format')
+header('AccountEditor_Color', 'צבע מזהה', 'Colour')
+header('AccountEditor_AcceptIncoming', 'קבלת שיחות נכנסות', 'Accept incoming calls')
+header('AccountEditor_AllowOutgoing', 'ביצוע שיחות יוצאות', 'Allow outgoing calls')
+content('AccountEditor_IsDefault', 'חשבון ברירת מחדל', 'Default account')
+S('Account_FillRequired', 'יש למלא מרכזייה, שם משתמש וסיסמה', 'Please fill in PBX, username and password')
+S('Account_PasswordRequired', 'יש להזין סיסמה', 'Password is required')
+S('Account_TlsRequired', 'כאשר נדרש TLS יש לבחור תעבורת TLS', 'Select TLS transport when TLS is required')
+for k, he, en in [('username-required', 'שם משתמש חובה', 'Username is required'), ('domain-required', 'כתובת מרכזייה חובה', 'PBX address is required'),
+                  ('domain-invalid', 'כתובת המרכזייה אינה תקינה', 'Invalid PBX address'), ('username-invalid', 'שם המשתמש אינו תקין', 'Invalid username'),
+                  ('tls-required', 'נדרשת תעבורת TLS', 'TLS transport is required')]:
+    S('Account_' + k, he, en)
+for k, he, en in [('LocatingServer', 'מאתר את המרכזייה…', 'Locating the PBX…'), ('CheckingConnection', 'בודק את הגדרות החיבור…', 'Checking connection settings…'),
+                  ('SigningIn', 'מתחבר לחשבון…', 'Signing in…'), ('Connected', 'החשבון מחובר ומוכן לשיחות', 'Account connected and ready'),
+                  ('ServerNotFound', 'המרכזייה לא נמצאה', 'PBX not found'), ('Unreachable', 'לא ניתן להתחבר', 'Cannot connect'),
+                  ('BadCredentials', 'פרטי ההתחברות אינם תקינים', 'Invalid sign-in details'),
+                  ('TlsRequiredButUnavailable', 'המרכזייה אינה תומכת ב-TLS תקין', 'The PBX does not offer valid TLS'),
+                  ('Failed', 'לא ניתן להתחבר', 'Cannot connect')]:
+    S('Detect_' + k, he, en)
+
+# ---------------------------------------------------------------- setup with a link
+text('Setup_Title', 'ברוכים הבאים לחייגן של אהבת ישראל', 'Welcome to the Ahavat Israel dialer')
+text('Setup_Subtitle', 'לחצו על קישור ההגדרה שקיבלתם, או הדביקו אותו כאן. אפשר להוסיף כמה חשבונות לאותו מחשב.', 'Click the setup link you received, or paste it here. You can add several accounts to the same computer.')
+header('Setup_CodeBox', 'קישור הגדרה', 'Setup link', 'https://ivr.top/dialer/windows?user=…&pass=…', 'https://ivr.top/dialer/windows?user=…&pass=…')
+content('Setup_Submit', 'המשך', 'Continue')
+text('Setup_ConfirmTitle', 'להוסיף את החשבונות הבאים למחשב זה?', 'Add these accounts to this computer?')
+text('Setup_UpdateBadge', 'עדכון חשבון קיים', 'Updates existing account')
+content('Setup_Confirm', 'אישור והתחברות', 'Confirm and connect')
+content('Setup_Cancel', 'ביטול', 'Cancel')
+S('Setup_SuccessBar.Title', 'הכול מוכן!', 'All set!')
+S('Setup_SuccessBar.Message', 'החשבון מחובר. אפשר להתחיל לחייג.', 'Your account is connected. You can start calling.')
+content('Setup_ManualAccount', 'הגדרה ידנית', 'Manual setup')
+content('Setup_Website', 'ivr.top', 'ivr.top')
+for k, he, en in [('TestingConnection', 'בודק חיבור למרכזייה…', 'Testing the connection…'),
+                  ('Ready', 'החשבון מחובר ומוכן לשיחות', 'Account connected and ready'),
+                  ('SavingAccount', 'מגדיר את {0}…', 'Setting up {0}…'),
+                  ('PartiallyConnected', '{0} מתוך {1} חשבונות התחברו. השאר נשמרו ונמשיך לנסות ברקע.', '{0} of {1} accounts connected. The rest were saved and we will keep trying.'),
+                  ('SavedButNotConnected', 'החשבון נשמר אך עדיין לא התחבר. נבדוק שוב ברקע.', 'The account was saved but has not connected yet. We will keep trying.'),
+                  ('InvalidLink', 'הקישור אינו תקין. ודאו שהעתקתם אותו במלואו.', 'The link is not valid. Make sure you copied all of it.')]:
+    S('Setup_' + k, he, en)
+
+# ---------------------------------------------------------------- contacts
+text('Contacts_Title', 'אנשי קשר', 'Contacts')
+S('Contacts_Add.Label', 'איש קשר חדש', 'New contact'); S('Contacts_Import.Label', 'ייבוא', 'Import'); S('Contacts_Export.Label', 'ייצוא', 'Export')
+S('Contacts_Search.PlaceholderText', 'חיפוש לפי שם, מספר, חברה או תגית', 'Search by name, number, company or tag')
+icon('Contacts_Call', 'חיוג', 'Call'); icon('Contacts_Edit', 'עריכה', 'Edit'); icon('Contacts_More', 'אפשרויות נוספות', 'More options')
+S('Contacts_ToggleFavorite.Text', 'הוספה/הסרה ממועדפים', 'Add/remove favorite'); S('Contacts_Block.Text', 'חסימה', 'Block'); S('Contacts_Delete.Text', 'מחיקה', 'Delete')
+text('Contacts_Empty', 'אין אנשי קשר עדיין', 'No contacts yet')
+S('Contacts_DeleteConfirmTitle', 'למחוק את איש הקשר?', 'Delete this contact?')
+S('Contacts_Imported', 'יובאו {0} אנשי קשר', '{0} contacts imported')
+S('Contacts_Exported', 'יוצאו {0} אנשי קשר', '{0} contacts exported')
+S('ContactEditor.Title', 'איש קשר', 'Contact'); S('ContactEditor.PrimaryButtonText', 'שמירה', 'Save'); S('ContactEditor.CloseButtonText', 'ביטול', 'Cancel')
+header('ContactEditor_FirstName', 'שם פרטי', 'First name'); header('ContactEditor_LastName', 'שם משפחה', 'Last name')
+header('ContactEditor_Company', 'חברה', 'Company'); header('ContactEditor_JobTitle', 'תפקיד', 'Job title')
+text('ContactEditor_Phones', 'מספרי טלפון', 'Phone numbers'); content('ContactEditor_AddPhone', 'הוספת מספר', 'Add number')
+header('ContactEditor_Email', 'דואר אלקטרוני', 'Email'); header('ContactEditor_Sip', 'כתובת SIP', 'SIP address', 'sip:100@pbx.example.com', 'sip:100@pbx.example.com')
+header('ContactEditor_Groups', 'קבוצות (מופרדות בפסיק)', 'Groups (comma separated)'); header('ContactEditor_Tags', 'תגיות (מופרדות בפסיק)', 'Tags (comma separated)')
+header('ContactEditor_Notes', 'הערות', 'Notes'); content('ContactEditor_Favorite', 'מועדף', 'Favorite')
+for k, he, en in [('Mobile', 'נייד', 'Mobile'), ('Work', 'עבודה', 'Work'), ('Home', 'בית', 'Home'), ('Extension', 'שלוחה', 'Extension'), ('Fax', 'פקס', 'Fax'), ('Other', 'אחר', 'Other')]:
+    S('PhoneLabel_' + k, he, en)
+text('Favorites_Title', 'מועדפים', 'Favorites'); text('Favorites_Empty', 'סמנו אנשי קשר כמועדפים כדי לחייג אליהם בלחיצה', 'Mark contacts as favorites to call them with one click')
+
+# ---------------------------------------------------------------- history
+text('History_Title', 'שיחות אחרונות', 'Recent calls')
+S('History_DeleteSelected.Label', 'מחיקת הנבחרים', 'Delete selected'); S('History_Export.Label', 'ייצוא CSV', 'Export CSV')
+S('History_Search.PlaceholderText', 'חיפוש לפי שם או מספר', 'Search by name or number')
+for k, he, en in [('All', 'הכול', 'All'), ('Missed', 'שלא נענו', 'Missed'), ('Incoming', 'נכנסות', 'Incoming'), ('Outgoing', 'יוצאות', 'Outgoing'), ('Blocked', 'חסומות', 'Blocked')]:
+    S(f'History_{k}.Text', he, en)
+icon('History_Redial', 'חיוג חוזר', 'Call back'); icon('History_More', 'אפשרויות נוספות', 'More options')
+for k, he, en in [('Copy', 'העתקת המספר', 'Copy number'), ('CreateContact', 'יצירת איש קשר', 'Create contact'), ('Details', 'פרטי שיחה', 'Call details'),
+                  ('Block', 'חסימת המספר', 'Block number'), ('Delete', 'מחיקה', 'Delete')]:
+    S(f'History_{k}.Text', he, en)
+text('History_Empty', 'אין שיחות להצגה', 'No calls to show')
+S('History_Exported', 'יוצאו {0} שיחות', '{0} calls exported')
+for k, he, en in [('Direction', 'כיוון', 'Direction'), ('Outcome', 'תוצאה', 'Outcome'), ('Started', 'התחלה', 'Started'), ('Duration', 'משך', 'Duration'), ('SipStatus', 'קוד SIP', 'SIP status')]:
+    S('History_Detail' + k, he, en)
+S('Direction_Incoming', 'נכנסת', 'Incoming'); S('Direction_Outgoing', 'יוצאת', 'Outgoing')
+for k, he, en in [('Unknown', 'לא ידוע', 'Unknown'), ('Answered', 'נענתה', 'Answered'), ('Missed', 'לא נענתה', 'Missed'), ('Rejected', 'נדחתה', 'Rejected'),
+                  ('Cancelled', 'בוטלה', 'Cancelled'), ('Failed', 'נכשלה', 'Failed'), ('Busy', 'תפוס', 'Busy'), ('Blocked', 'נחסמה', 'Blocked'),
+                  ('AnsweredElsewhere', 'נענתה במכשיר אחר', 'Answered on another device'), ('Transferred', 'הועברה', 'Transferred'), ('NoAnswer', 'אין מענה', 'No answer')]:
+    S('Outcome_' + k, he, en)
+S('Block_Added', 'המספר נחסם', 'Number blocked')
+
+# ---------------------------------------------------------------- voicemail / extensions / diagnostics
+text('Voicemail_Title', 'תא קולי', 'Voicemail'); text('Voicemail_Mailboxes', 'תיבות קוליות', 'Mailboxes')
+text('Voicemail_NewMessages', 'הודעות חדשות', 'new messages'); content('Voicemail_Call', 'חיוג לתא הקולי', 'Call voicemail')
+S('Voicemail_ProviderHint.Title', 'האזנה ישירה להודעות', 'Listen in the app')
+S('Voicemail_ProviderHint.Message', 'רשימת הודעות והאזנה בתוך התוכנה זמינות בחשבונות IVRTOP מנוהלים. בכל מרכזייה אפשר לחייג לתא הקולי.', 'Message list and playback are available for managed IVRTOP accounts. With any PBX you can call your voicemail.')
+icon('Voicemail_CallBack', 'חיוג חוזר', 'Call back'); icon('Voicemail_Delete', 'מחיקה', 'Delete')
+text('Extensions_Title', 'שלוחות', 'Extensions')
+header('Extensions_Manual', 'שלוחות למעקב (BLF)', 'Extensions to monitor (BLF)', '101, 102, 103', '101, 102, 103')
+content('Extensions_Subscribe', 'מעקב', 'Monitor')
+icon('Extensions_Call', 'חיוג', 'Call'); icon('Extensions_Transfer', 'העברת השיחה הנוכחית', 'Transfer current call')
+text('Extensions_Empty', 'הזינו מספרי שלוחות כדי לראות מי זמין, תפוס או מצלצל. נדרשת תמיכת BLF במרכזייה.', 'Enter extension numbers to see who is available, busy or ringing. Requires BLF support on the PBX.')
+for k, he, en in [('Unknown', 'לא ידוע', 'Unknown'), ('Available', 'זמין', 'Available'), ('Busy', 'תפוס', 'Busy'), ('Ringing', 'מצלצל', 'Ringing'), ('Offline', 'לא מחובר', 'Offline'), ('OnHold', 'בהמתנה', 'On hold')]:
+    S('Blf_' + k, he, en)
+text('Diagnostics_Title', 'אבחון', 'Diagnostics'); content('Diagnostics_Refresh', 'רענון', 'Refresh')
+content('Diagnostics_SupportBundle', 'יצירת דוח לתמיכה', 'Create support report')
+
+# ---------------------------------------------------------------- settings
+text('Settings_Title', 'הגדרות', 'Settings')
+for uid, he, en in [('Settings_General', 'כללי', 'General'), ('Settings_Calls', 'שיחות', 'Calls'), ('Settings_Audio', 'שמע', 'Audio'),
+                    ('Settings_Integrations', 'אינטגרציות', 'Integrations'), ('Settings_Privacy', 'פרטיות ואבטחה', 'Privacy & security'), ('Settings_About', 'אודות ותמיכה', 'About & support')]:
+    text(uid, he, en)
+card('Settings_Language', 'שפה', 'Language', 'השינוי ייכנס לתוקף לאחר הפעלה מחדש', 'Takes effect after restart')
+card('Settings_Theme', 'ערכת נושא', 'Theme')
+content('Settings_ThemeSystem', 'לפי Windows', 'Use Windows setting'); content('Settings_ThemeLight', 'בהירה', 'Light'); content('Settings_ThemeDark', 'כהה', 'Dark')
+card('Settings_StartWithWindows', 'הפעלה עם Windows', 'Start with Windows')
+card('Settings_StartMinimized', 'הפעלה ברקע (באזור ההתראות)', 'Start in the background (tray)')
+card('Settings_CloseBehavior', 'בלחיצה על X', 'When closing the window')
+content('Settings_CloseHide', 'להמשיך לפעול ברקע', 'Keep running in the background'); content('Settings_CloseMinimize', 'למזער', 'Minimize'); content('Settings_CloseExit', 'לצאת מהתוכנה', 'Exit the app')
+card('Settings_CompactOnTop', 'החלון הקומפקטי תמיד מעל', 'Compact window always on top')
+card('Settings_CallWaiting', 'שיחה ממתינה', 'Call waiting')
+card('Settings_IncomingToast', 'התראת Windows לשיחה נכנסת', 'Windows notification for incoming calls')
+card('Settings_PopupPosition', 'מיקום חלון שיחה נכנסת', 'Incoming call popup position')
+for k, he, en in [('BottomRight', 'למטה מימין', 'Bottom right'), ('BottomLeft', 'למטה משמאל', 'Bottom left'), ('TopRight', 'למעלה מימין', 'Top right'), ('TopLeft', 'למעלה משמאל', 'Top left'), ('Center', 'במרכז', 'Center')]:
+    content('Pos_' + k, he, en)
+card('Settings_Dnd', 'נא לא להפריע', 'Do not disturb', 'DND מקומי בתוכנה (נפרד מ-DND של Windows ושל המרכזייה)', 'Local in-app DND (separate from Windows and PBX DND)')
+card('Settings_DndAction', 'מה לעשות עם שיחות נכנסות', 'What to do with incoming calls')
+content('Dnd_Silence', 'השתקת הצלצול', 'Silence the ringer'); content('Dnd_Reject', 'דחיית השיחה', 'Reject the call')
+content('Dnd_Voicemail', 'הפניה לתא קולי', 'Send to voicemail'); content('Dnd_Forward', 'הפניה ליעד אחר', 'Forward elsewhere')
+card('Settings_DndFavorites', 'לאפשר שיחות ממועדפים', 'Allow calls from favorites')
+card('Settings_DndSchedule', 'תזמון שבועי', 'Weekly schedule')
+card('Settings_Blocking', 'חסימת מספרים', 'Number blocking')
+card('Settings_BlockAnonymous', 'חסימת מספרים חסויים', 'Block anonymous callers')
+card('Settings_AllowListOnly', 'לקבל שיחות רק מרשימת המורשים', 'Only accept calls from the allow list')
+header('Settings_BlockNumber', 'מספר או קידומת', 'Number or prefix')
+content('Settings_BlockPrefix', 'קידומת', 'Prefix'); content('Settings_BlockAdd', 'הוספה', 'Add')
+card('Settings_Hotkeys', 'קיצורי מקלדת', 'Keyboard shortcuts')
+card('Settings_Microphone', 'מיקרופון', 'Microphone'); S('Settings_MicLevel' + AN, 'עוצמת המיקרופון', 'Microphone level')
+card('Settings_Speaker', 'רמקול / אוזניות לשיחה', 'Call speaker / headset')
+card('Settings_Ringer', 'התקן צלצול', 'Ringing device', 'לדוגמה: צלצול ברמקולים, שיחה באוזניות', 'e.g. ring on speakers, talk on the headset')
+card('Settings_RingBoth', 'צלצול גם באוזניות', 'Also ring on the headset')
+card('Settings_RingerVolume', 'עוצמת צלצול', 'Ringer volume')
+card('Settings_EchoCancel', 'ביטול הד', 'Echo cancellation')
+card('Settings_NoiseSuppression', 'סינון רעשים', 'Noise suppression')
+card('Settings_Agc', 'כיוון עוצמה אוטומטי', 'Automatic gain control')
+card('Settings_KeypadTones', 'צלילי מקשים', 'Keypad tones')
+card('Settings_AudioTest', 'בדיקת שמע', 'Audio test')
+content('Settings_TestRinger', 'בדיקת צלצול', 'Test ringer'); content('Settings_TestEcho', 'בדיקת מיקרופון ורמקול (הד)', 'Mic & speaker echo test')
+card('Settings_ClickToCall', 'חיוג בלחיצה (tel:, sip:, callto:)', 'Click to call (tel:, sip:, callto:)', 'בחרו את החייגן כאפליקציית ברירת המחדל בהגדרות Windows', 'Choose the dialer as default app in Windows Settings')
+content('Settings_OpenDefaultApps', 'פתיחת אפליקציות ברירת מחדל', 'Open default apps')
+card('Settings_Crm', 'CRM ו-Webhooks', 'CRM & webhooks')
+header('Settings_CrmTrigger', 'פתיחת כרטיס לקוח', 'Open customer card')
+content('Crm_Never', 'לעולם לא', 'Never'); content('Crm_OnRinging', 'בזמן צלצול', 'While ringing'); content('Crm_OnAnswer', 'במענה', 'On answer')
+header('Settings_CrmUrl', 'תבנית כתובת', 'URL template', 'https://crm.example.com/search?phone={caller}', 'https://crm.example.com/search?phone={caller}')
+header('Settings_CrmHosts', 'דומיינים מורשים', 'Allowed hosts', 'crm.example.com, *.example.org', 'crm.example.com, *.example.org')
+header('Settings_WebhookUrl', 'כתובת Webhook', 'Webhook URL'); header('Settings_WebhookSecret', 'סוד חתימה (HMAC)', 'Signing secret (HMAC)')
+content('Settings_WebhookStart', 'בתחילת שיחה', 'On call start'); content('Settings_WebhookEnd', 'בסיום שיחה', 'On call end')
+content('Common_SaveButton', 'שמירה', 'Save')
+for k, he, en in [('unknown-variable', 'משתנה לא מוכר בתבנית', 'Unknown variable in template'), ('malformed', 'הכתובת אינה תקינה', 'Malformed URL'),
+                  ('https-required', 'נדרשת כתובת https', 'https is required'), ('userinfo-not-allowed', 'אין לכלול שם משתמש/סיסמה בכתובת', 'Credentials in the URL are not allowed'),
+                  ('host-not-allowed', 'הדומיין אינו ברשימת המורשים', 'Host is not in the allowed list')]:
+    S('Crm_' + k, he, en)
+card('Settings_LocalApi', 'API מקומי לתוכנות אחרות', 'Local API for other apps', 'Named Pipe למשתמש הנוכחי בלבד. כל תוכנה דורשת את אישורכם.', 'Named pipe, current user only. Every app needs your approval.')
+content('Settings_RevokeClient', 'ביטול הרשאה', 'Revoke')
+card('Settings_Headsets', 'שליטה מהאוזניות (מענה, ניתוק, השתקה)', 'Headset call control (answer, hang up, mute)')
+card('Settings_ClearHistory', 'מחיקת היסטוריית שיחות', 'Clear call history'); content('Settings_ClearHistoryButton', 'מחיקה', 'Clear')
+card('Settings_DeleteAll', 'מחיקת כל הנתונים שלי', 'Delete all my data', 'חשבונות, סיסמאות, אנשי קשר, היסטוריה והגדרות', 'Accounts, passwords, contacts, history and settings')
+content('Settings_DeleteAllButton', 'מחיקה מלאה', 'Delete everything')
+S('Settings_DeleteAllConfirmTitle', 'למחוק את כל הנתונים?', 'Delete all data?')
+S('Settings_DeleteAllConfirmBody', 'כל החשבונות, הסיסמאות, אנשי הקשר וההיסטוריה יימחקו מהמחשב והתוכנה תיסגר. לא ניתן לבטל פעולה זו.', 'All accounts, passwords, contacts and history will be removed from this PC and the app will close. This cannot be undone.')
+card('Settings_AboutCard', 'חייגן השיחות של אהבת ישראל', 'IVRTOP Dialer')
+card('Settings_Updates', 'עדכוני תוכנה', 'Software updates')
+content('Settings_CheckUpdates', 'בדיקת עדכונים', 'Check for updates'); content('Settings_InstallUpdate', 'התקנה', 'Install')
+card('Settings_BetaChannel', 'ערוץ בטא', 'Beta channel'); card('Settings_AutoUpdate', 'התקנת עדכונים אוטומטית', 'Install updates automatically')
+card('Settings_Logs', 'קובצי יומן', 'Log files'); content('Settings_OpenLogs', 'פתיחת התיקייה', 'Open folder')
+card('Settings_Licenses', 'רישיונות צד שלישי', 'Third-party licenses')
+card('Settings_Website', 'אתר אהבת ישראל – ivr.top', 'Ahavat Israel website – ivr.top', 'תמיכה טכנית ופתרונות תקשורת', 'Support and communication solutions')
+S('Settings_RestartForLanguage', 'שינוי השפה ייכנס לתוקף לאחר הפעלה מחדש של התוכנה', 'The language change takes effect after restarting the app')
+S('Audio_SystemDefault', 'ברירת המחדל של Windows', 'Windows default')
+for k, he, en in [('NotSupported', 'העדכונים מנוהלים על ידי Microsoft Store / App Installer', 'Updates are managed by the Store / App Installer'),
+                  ('Checking', 'בודק…', 'Checking…'), ('UpToDate', 'התוכנה מעודכנת', 'You are up to date'), ('Available', 'גרסה {0} זמינה', 'Version {0} is available'),
+                  ('Downloading', 'מוריד…', 'Downloading…'), ('DeferredActiveCall', 'העדכון יותקן לאחר סיום השיחה', 'The update will install after the call ends')]:
+    S('Update_' + k, he, en)
+
+# ---------------------------------------------------------------- local api / common
+S('LocalApi_ApproveTitle', 'תוכנה מבקשת גישה לחייגן', 'An app requests access to the dialer')
+S('LocalApi_ApproveBody', '"{0}" מבקשת להתחבר לחייגן כדי לחייג ולקבל אירועי שיחות. לאשר?', '"{0}" wants to connect to the dialer to place calls and receive call events. Allow?')
+S('LocalApi_AllowAutoDial', 'לאפשר חיוג אוטומטי ללא אישור נוסף', 'Allow automatic dialing without further confirmation')
+for k, he, en in [('Allow', 'אישור', 'Allow'), ('Deny', 'דחייה', 'Deny'), ('Cancel', 'ביטול', 'Cancel'), ('Close', 'סגירה', 'Close'), ('Delete', 'מחיקה', 'Delete'),
+                  ('Copied', 'הועתק', 'Copied'), ('Saved', 'נשמר', 'Saved'), ('Done', 'בוצע', 'Done')]:
+    S('Common_' + k, he, en)
+
+
+def write(lang, idx):
+    seen = {}
+    for e in E:
+        seen[e[0]] = e  # last definition wins (allows deliberate overrides)
+    os.makedirs(os.path.join(ROOT, lang), exist_ok=True)
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<!-- GENERATED by windows/scripts/generate-resw.py - edit the script, not this file. -->',
+           '<root>',
+           '  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>',
+           '  <resheader name="version"><value>2.0</value></resheader>',
+           '  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>',
+           '  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>']
+    for key in sorted(seen):
+        out.append(f'  <data name="{escape(key, {chr(34): "&quot;"})}" xml:space="preserve"><value>{escape(seen[key][idx])}</value></data>')
+    out.append('</root>')
+    with open(os.path.join(ROOT, lang, 'Resources.resw'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(out) + '\n')
+    return len(seen)
+
+
+if __name__ == '__main__':
+    n = write('he-IL', 1)
+    write('en-US', 2)
+    print(f'{n} strings written for he-IL and en-US')

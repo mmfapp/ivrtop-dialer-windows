@@ -1,0 +1,95 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Two distribution flavours from one project:
+      EXE / Velopack (default):  unpackaged, Windows App SDK self-contained, per-user install, no admin.
+      MSIX:                      dotnet build -p:IvrPackaged=true  (Package.appxmanifest, Store-ready)
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(IvrWinTfm)</TargetFramework>
+    <RootNamespace>IVRTOP.Dialer.App</RootNamespace>
+    <AssemblyName>IVRTOP.Dialer</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SelfContained>true</SelfContained>
+    <!-- Custom Main (single instance + Velopack hooks) -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefaultLanguage>he-IL</DefaultLanguage>
+    <SatelliteResourceLanguages>he-IL;en-US</SatelliteResourceLanguages>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- CommunityToolkit.Mvvm 8.4 generates [ObservableProperty] partial properties only with LangVersion=preview. -->
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IvrPackaged)' != 'true'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <DefineConstants>$(DefineConstants);UNPACKAGED</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IvrPackaged)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+    <AppxBundle>Never</AppxBundle>
+    <DefineConstants>$(DefineConstants);PACKAGED</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IVRTOP.Dialer.Domain\IVRTOP.Dialer.Domain.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Core\IVRTOP.Dialer.Core.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Infrastructure\IVRTOP.Dialer.Infrastructure.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Security\IVRTOP.Dialer.Security.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Native\IVRTOP.Dialer.Native.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Sip\IVRTOP.Dialer.Sip.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Audio\IVRTOP.Dialer.Audio.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Notifications\IVRTOP.Dialer.Notifications.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.Integrations\IVRTOP.Dialer.Integrations.csproj" />
+    <ProjectReference Include="..\IVRTOP.Dialer.DesignSystem\IVRTOP.Dialer.DesignSystem.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
+    <PackageReference Include="CommunityToolkit.WinUI.Converters" />
+    <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Velopack" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!-- License texts ship with every build (GPL-3.0-or-later); Settings > About reads THIRD-PARTY-NOTICES.txt from the app folder. -->
+  <ItemGroup>
+    <Content Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- IvrAppxManifest: scripts/store-package.ps1 passes a generated manifest with the Microsoft Store identity. -->
+  <PropertyGroup>
+    <IvrAppxManifest Condition="'$(IvrAppxManifest)' == ''">Package.appxmanifest</IvrAppxManifest>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IvrPackaged)' == 'true'">
+    <AppxManifest Include="$(IvrAppxManifest)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IvrPackaged)' != 'true'">
+    <None Include="Package.appxmanifest" />
+  </ItemGroup>
+</Project>

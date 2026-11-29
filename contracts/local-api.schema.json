@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ivr.top/dialer/windows/contracts/local-api.schema.json",
+  "title": "IVRTOP Dialer Local API (Windows named pipe)",
+  "description": "Line-delimited UTF-8 JSON over \\\\.\\pipe\\ivrtop-dialer-<user SID>. See windows/docs/LOCAL_API.md.",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["method"],
+      "properties": {
+        "id": { "type": ["integer", "string"] },
+        "method": {
+          "enum": ["hello", "dialer.open", "dialer.prefill", "call.make", "call.hangup", "accounts.status", "calls.list", "contact.show", "events.subscribe"]
+        },
+        "params": { "type": "object" }
+      }
+    },
+    "helloParams": {
+      "type": "object",
+      "required": ["clientId"],
+      "properties": {
+        "clientId": { "type": "string", "pattern": "^[A-Za-z0-9._-]{3,64}$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "token": { "type": "string", "description": "Returned once after the user approved this client" }
+      }
+    },
+    "numberParams": {
+      "type": "object",
+      "required": ["number"],
+      "properties": { "number": { "type": "string" }, "accountId": { "type": "string", "format": "uuid" } }
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {},
+        "result": {},
+        "error": { "type": "object", "properties": { "code": { "enum": ["unauthorized", "forbidden", "denied", "pairing_limit", "bad_json", "bad_client_id", "bad_number", "bad_call_id", "unknown_method", "rate_limited", "internal_error"] } } }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["event", "at", "data"],
+      "properties": {
+        "event": { "enum": ["call.incoming", "call.ringing", "call.answered", "call.ended", "call.missed", "call.failed", "account.registered", "account.disconnected", "dnd.changed"] },
+        "at": { "type": "string", "format": "date-time" },
+        "data": {
+          "type": "object",
+          "description": "Never contains passwords, tokens or SRTP keys.",
+          "properties": {
+            "callId": { "type": "string" }, "sipCallId": { "type": "string" }, "direction": { "enum": ["in", "out"] },
+            "remote": { "type": "string" }, "name": { "type": "string" }, "accountId": { "type": "string" },
+            "account": { "type": "string" }, "accountUser": { "type": "string" }, "outcome": { "type": "string" }, "durationSec": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

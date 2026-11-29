@@ -1,0 +1,69 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.SetupPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:IVRTOP.Dialer.App.ViewModels">
+
+    <!-- First-run / "set up with a link" experience -->
+    <Grid>
+        <Rectangle Fill="{StaticResource BrandGradientBrush}" Opacity="0.10" />
+        <ScrollViewer>
+            <StackPanel MaxWidth="520" Padding="32" Spacing="18" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Width="360" Height="220" CornerRadius="12" Background="White" HorizontalAlignment="Center">
+                    <!-- Original brand file AS IS (byte-identical copy). Only scaled for display; the white margin of the square file is trimmed by the frame. -->
+                    <Image Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="אהבת ישראל – פתרונות תקשורת ואוטומציות">
+                        <Image.Source><BitmapImage UriSource="ms-appx:///Assets/BrandLogo.png" DecodePixelWidth="720" /></Image.Source>
+                    </Image>
+                </Border>
+                <TextBlock x:Uid="Setup_Title" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                <TextBlock x:Uid="Setup_Subtitle" Style="{StaticResource BodyTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Opacity="0.85" />
+
+                <!-- Step 1: paste the link (hidden while a confirmation is pending) -->
+                <Border Style="{StaticResource CardBorderStyle}" Padding="20" Visibility="{x:Bind Not(ViewModel.HasPending), Mode=OneWay}">
+                    <StackPanel Spacing="12">
+                        <TextBox x:Uid="Setup_CodeBox" Text="{x:Bind ViewModel.LinkText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight"
+                                 IsSpellCheckEnabled="False" KeyDown="OnCodeKeyDown" />
+                        <Button x:Uid="Setup_Submit" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.SubmitCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Step 2: explicit confirmation before anything is saved -->
+                <Border Style="{StaticResource CardBorderStyle}" Padding="20" Visibility="{x:Bind ViewModel.HasPending, Mode=OneWay}">
+                    <StackPanel Spacing="12">
+                        <TextBlock x:Uid="Setup_ConfirmTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.PendingAccounts}">
+                            <ItemsRepeater.Layout><StackLayout Spacing="10" /></ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PendingSetupAccount">
+                                    <StackPanel Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <Border Style="{StaticResource PillBorderStyle}" Padding="8,1" Visibility="{x:Bind IsUpdate}">
+                                                <TextBlock x:Uid="Setup_UpdateBadge" Style="{StaticResource CaptionTextBlockStyle}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Bind Address}" Style="{StaticResource LtrTextStyle}" HorizontalAlignment="Left" Opacity="0.8" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Uid="Setup_Confirm" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmCommand}" />
+                            <Button x:Uid="Setup_Cancel" Command="{x:Bind ViewModel.CancelCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="20" Height="20" />
+                    <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                </StackPanel>
+                <InfoBar x:Uid="Setup_SuccessBar" IsOpen="{x:Bind ViewModel.Succeeded, Mode=OneWay}" Severity="Success" IsClosable="False" />
+                <InfoBar IsOpen="{x:Bind ViewModel.Failed, Mode=OneWay}" Message="{x:Bind ViewModel.Status, Mode=OneWay}" Severity="Error" IsClosable="False" />
+
+                <HyperlinkButton x:Uid="Setup_ManualAccount" Click="OnManualClick" HorizontalAlignment="Center" />
+                <HyperlinkButton x:Uid="Setup_Website" NavigateUri="https://ivr.top" HorizontalAlignment="Center" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

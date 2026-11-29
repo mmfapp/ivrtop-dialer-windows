@@ -1,0 +1,60 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.ContactsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:domain="using:IVRTOP.Dialer.Domain">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock x:Uid="Contacts_Title" Style="{StaticResource PageTitleTextStyle}" />
+            <CommandBar Grid.Column="1" DefaultLabelPosition="Right" Background="Transparent">
+                <AppBarButton x:Uid="Contacts_Add" Icon="AddFriend" Click="OnAddClick" />
+                <AppBarButton x:Uid="Contacts_Import" Icon="Import" Click="OnImportClick" />
+                <AppBarButton x:Uid="Contacts_Export" Icon="Save" Click="OnExportClick" />
+            </CommandBar>
+        </Grid>
+        <AutoSuggestBox Grid.Row="1" x:Uid="Contacts_Search" Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" QueryIcon="Find" />
+
+        <Grid Grid.Row="2">
+            <ListView ItemsSource="{x:Bind ViewModel.Contacts}" SelectionMode="Single" SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="domain:Contact">
+                        <Grid ColumnSpacing="12" Padding="0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <PersonPicture Width="40" Height="40" Initials="{x:Bind Initials}" DisplayName="{x:Bind DisplayName}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind Company}" Style="{StaticResource SecondaryTextStyle}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                                <Button Tag="{x:Bind}" Click="OnCallFirstClick" x:Uid="Contacts_Call" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE717;" Foreground="{StaticResource CallGreenBrush}" />
+                                </Button>
+                                <Button Tag="{x:Bind}" Click="OnEditClick" x:Uid="Contacts_Edit" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE70F;" />
+                                </Button>
+                                <Button Tag="{x:Bind}" x:Uid="Contacts_More" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE712;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem x:Uid="Contacts_ToggleFavorite" Tag="{x:Bind}" Click="OnFavoriteClick" />
+                                            <MenuFlyoutItem x:Uid="Contacts_Block" Tag="{x:Bind}" Click="OnBlockClick" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem x:Uid="Contacts_Delete" Tag="{x:Bind}" Click="OnDeleteClick" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
+                <FontIcon Glyph="&#xE77B;" FontSize="48" Opacity="0.4" />
+                <TextBlock x:Uid="Contacts_Empty" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

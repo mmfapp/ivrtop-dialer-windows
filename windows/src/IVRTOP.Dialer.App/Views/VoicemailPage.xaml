@@ -1,0 +1,52 @@
+<Page
+    x:Class="IVRTOP.Dialer.App.Views.VoicemailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:domain="using:IVRTOP.Dialer.Domain"
+    xmlns:abs="using:IVRTOP.Dialer.Core.Abstractions">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" Spacing="12">
+            <TextBlock x:Uid="Voicemail_Title" Style="{StaticResource PageTitleTextStyle}" />
+
+            <TextBlock x:Uid="Voicemail_Mailboxes" Style="{StaticResource SectionHeaderTextStyle}" />
+            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Mailboxes}">
+                <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="abs:AccountStatus">
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <InfoBadge Value="{x:Bind UnreadVoicemails}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" x:Uid="Voicemail_NewMessages" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" x:Uid="Voicemail_Call" Tag="{x:Bind}" Click="OnCallMailbox" Style="{StaticResource AccentButtonStyle}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <InfoBar x:Uid="Voicemail_ProviderHint" IsOpen="True" IsClosable="False" Severity="Informational"
+                     Visibility="{x:Bind NotAvailable(ViewModel.ProviderAvailable), Mode=OneWay}" />
+
+            <ListView ItemsSource="{x:Bind ViewModel.Messages}" SelectionMode="None" Visibility="{x:Bind ViewModel.ProviderAvailable, Mode=OneWay}">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="domain:VoicemailMessage">
+                        <Grid ColumnSpacing="12" Padding="0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{x:Bind CallerName}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind CallerNumber}" Style="{StaticResource SecondaryTextStyle}" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
+                                <TextBlock Text="{x:Bind Transcript}" TextWrapping="Wrap" Opacity="0.8" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button Tag="{x:Bind}" Click="OnCallBack" x:Uid="Voicemail_CallBack"><FontIcon Glyph="&#xE717;" /></Button>
+                                <Button Tag="{x:Bind}" Click="OnDelete" x:Uid="Voicemail_Delete"><FontIcon Glyph="&#xE74D;" /></Button>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

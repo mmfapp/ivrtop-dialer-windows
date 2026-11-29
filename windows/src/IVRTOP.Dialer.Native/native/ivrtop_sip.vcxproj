@@ -1,0 +1,66 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ivrtop_sip.dll - C wrapper over PJSUA.
+  Requires pjproject built by windows/scripts/build-pjsip.ps1, which produces:
+    $(PjDir)\out\$(Platform)\include\...   (pjlib, pjlib-util, pjnath, pjmedia, pjsip headers)
+    $(PjDir)\out\$(Platform)\lib\pjproject.lib (+ opus.lib)
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64"><Configuration>Debug</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64"><Configuration>Release</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{6A0E5E31-8B0A-4C5E-9E5B-3C1D7B0B9A11}</ProjectGuid>
+    <RootNamespace>ivrtop_sip</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PjDir Condition="'$(PjDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\build\pjproject</PjDir>
+    <PjOut>$(PjDir)\out\$(Platform)</PjOut>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <WholeProgramOptimization Condition="'$(Configuration)' == 'Release'">true</WholeProgramOptimization>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>ivrtop_sip</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)obj\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <!-- pj/config.h derives PJ_WIN32/PJ_WIN64 and the CPU macros from _WIN32/_WIN64/_M_X64/_M_ARM64. -->
+      <PreprocessorDefinitions>IVRTOP_SIP_EXPORTS;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(PjOut)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- Always the release DLL CRT (/MD): pjproject + opus are built that way; mixing CRTs breaks the link. -->
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(PjOut)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>pjproject.lib;opus.lib;ws2_32.lib;iphlpapi.lib;winmm.lib;ole32.lib;dsound.lib;secur32.lib;crypt32.lib;ncrypt.lib;bcrypt.lib;avrt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <CETCompat Condition="'$(Platform)' == 'x64'">true</CETCompat>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="ivrtop_sip.h" />
+    <ClInclude Include="config_site.h" />
+    <ClCompile Include="ivrtop_sip.c" />
+    <ResourceCompile Include="ivrtop_sip.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
