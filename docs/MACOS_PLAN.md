@@ -128,10 +128,18 @@ the user taps the setup link again, or uses "Paste setup link". The clipboard is
 6. TestFlight for macOS, then submit.
 
 ## 7. Build and CI
-- A Mac is needed (Xcode). Cloud alternative: GitHub Actions `macos-latest` runners (free for public repos).
-- `mac/scripts/build-engine.sh` builds baresip/libre/OpenSSL/libsrtp/Opus into `IVRTOPSip.xcframework` (pinned versions + checksums).
-- `.github/workflows/macos-ci.yml`: build + unit tests on every push. `macos-release.yml`: signed archive and upload to App Store Connect
-  (`xcrun altool`/`notarytool` with secrets). Follow the build preference: low priority, limited parallelism on local machines.
+- CI for the Mac runs on **Codemagic** (owner's choice): `codemagic.yaml`, workflow `macos-engine`, Mac mini M2. The Windows app
+  stays on GitHub Actions.
+- `mac/scripts/build-engine.sh` builds, with pinned versions, OpenSSL 3.5 LTS and Opus (static, per arch + `lipo`), libre and
+  baresip (static, universal arm64 + x86_64), and `mac/spike` (engine dylib + `ivr_spike` CLI + the production static library without
+  the test hooks). It packs `mac/build/dist/IVRTOPSip.xcframework` (one static library, `ivrtop_sip.h`, a `module.modulemap` so Swift can
+  `import IVRTOPSip`). No libsrtp: libre has SRTP built in.
+- `mac/scripts/test-engine.sh` runs the engine tests on the Mac with no real PBX and no secrets: loopback calls (Opus + SRTP, DTMF,
+  hold, end codes 200 / 603 / 487), BLF and the Fail2Ban stop against `mac/spike/mock_pbx.py`.
+- Codemagic setup (owner): add the GitHub repo as an app in Codemagic and choose the `codemagic.yaml` configuration. Builds start on
+  every push that changes `mac/`, `ivrtop_sip.h` or `codemagic.yaml`. Artifacts: the xcframework zip and the test logs.
+- Later: a release workflow that signs the app and uploads it to App Store Connect (Codemagic's App Store Connect integration, keys
+  stay in Codemagic, never in Git).
 
 ## 8. Licence work (before the first Mac release)
 - Add a GPLv3 §7 additional permission to the repo for App Store distribution, only for code we own (wording modelled on Signal's,

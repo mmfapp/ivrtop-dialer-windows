@@ -10,6 +10,12 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-06 – macOS engine CI on Codemagic (written, not run yet)
+- `codemagic.yaml` (workflow `macos-engine`, Mac mini M2), `mac/scripts/build-engine.sh` (OpenSSL 3.5.10, Opus 1.5.2, libre + baresip
+  4.13.0, universal arm64 + x86_64, packs `IVRTOPSip.xcframework`) and `mac/scripts/test-engine.sh` (loopback calls, BLF and the Fail2Ban
+  check against the mock PBX, with pass/fail checks). Only checked locally for syntax and that the Windows build still works: **never run
+  on a Mac yet**. Needs the repo connected in Codemagic.
+
 ## 2026-12-06 – macOS engine: BLF, audio devices, Fail2Ban check
 - BLF over the presence package (PIDF), the same as the Windows build, plus audio device list/rescan/selection in `mac/native/ivrtop_sip_baresip.c`.
 - New `mac/spike/mock_pbx.py` (registrar + presence notifier). Against it: all 5 Asterisk BLF notes map correctly; with `--auth-fail`

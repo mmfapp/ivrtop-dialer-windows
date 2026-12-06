@@ -1,0 +1,4 @@
+# Scripts and CI config run on macOS/Linux: always LF, whatever core.autocrlf says on Windows.
+*.sh            text eol=lf
+*.py            text eol=lf
+codemagic.yaml  text eol=lf

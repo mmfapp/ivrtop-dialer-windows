@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# build-engine.sh - build the IVRTOP SIP engine for macOS (universal arm64 + x86_64).
+#
+# Builds OpenSSL (static), Opus (static), libre and baresip (static), then mac/spike (the engine as a dylib +
+# the ivr_spike test CLI, and the production static library), and packs IVRTOPSip.xcframework:
+#   mac/build/dist/IVRTOPSip.xcframework       one static library + ivrtop_sip.h + module.modulemap (Swift: import IVRTOPSip)
+#   mac/build/dist/IVRTOPSip.xcframework.zip
+#
+# Runs on a Mac with Xcode, CMake, Ninja, Perl and Git (Codemagic: codemagic.yaml, workflow macos-engine).
+# Versions are pinned below. Everything goes into mac/build (git-ignored); mac/build/deps is safe to cache.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+B="$ROOT/mac/build"
+SRC="$B/src"
+DEPS="$B/deps"
+DIST="$B/dist"
+
+RE_TAG="v4.13.0"
+BARESIP_TAG="v4.13.0"
+OPENSSL_TAG="openssl-3.5.10"   # 3.5 LTS, Apache-2.0
+OPUS_TAG="v1.5.2"
+
+ARCHS="${ARCHS:-arm64 x86_64}"
+CMAKE_ARCHS="$(echo "$ARCHS" | tr ' ' ';')"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
+MODULES="g711;opus;srtp;presence;coreaudio;stun;turn;ice;ausine;aufile"
+
+log() { printf '\n==> %s\n' "$*"; }
+
+clone() { # url tag dir
+  if [ ! -d "$3/.git" ]; then
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "$1" "$3"
+  fi
+}
+
+mkdir -p "$SRC" "$DEPS" "$DIST"
+
+log "Sources"
+clone https://github.com/openssl/openssl.git "$OPENSSL_TAG" "$SRC/openssl"
+clone https://github.com/xiph/opus.git       "$OPUS_TAG"    "$SRC/opus"
+clone https://github.com/baresip/re.git      "$RE_TAG"      "$B/re"
+clone https://github.com/baresip/baresip.git "$BARESIP_TAG" "$B/baresip"
+
+# ---------------------------------------------------------------- OpenSSL (static, per arch, then lipo)
+OSSL="$DEPS/openssl-$OPENSSL_TAG"
+if [ ! -f "$OSSL/lib/libssl.a" ]; then
+  log "OpenSSL $OPENSSL_TAG ($ARCHS)"
+  libs_ssl=(); libs_crypto=()
+  for arch in $ARCHS; do
+    bdir="$B/obj/openssl-$arch"
+    rm -rf "$bdir"; mkdir -p "$bdir"
+    ( cd "$bdir" && "$SRC/openssl/Configure" "darwin64-$arch-cc" no-shared no-tests no-docs no-apps \
+        --prefix="$DEPS/openssl-$arch" --openssldir="$DEPS/openssl-$arch/ssl" \
+        "-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" >/dev/null \
+      && make -j"$JOBS" >/dev/null && make install_sw >/dev/null )
+    libs_ssl+=("$DEPS/openssl-$arch/lib/libssl.a")
+    libs_crypto+=("$DEPS/openssl-$arch/lib/libcrypto.a")
+  done
+  mkdir -p "$OSSL/lib"
+  rm -rf "$OSSL/include"; cp -R "$DEPS/openssl-$(echo "$ARCHS" | cut -d' ' -f1)/include" "$OSSL/include"
+  lipo -create "${libs_ssl[@]}" -output "$OSSL/lib/libssl.a"
+  lipo -create "${libs_crypto[@]}" -output "$OSSL/lib/libcrypto.a"
+fi
+lipo -info "$OSSL/lib/libssl.a"
+
+# ---------------------------------------------------------------- Opus (static, per arch, then lipo)
+OPUS="$DEPS/opus-$OPUS_TAG"
+if [ ! -f "$OPUS/lib/libopus.a" ]; then
+  log "Opus $OPUS_TAG ($ARCHS)"
+  libs=()
+  for arch in $ARCHS; do
+    cmake -S "$SRC/opus" -B "$B/obj/opus-$arch" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES="$arch" -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DBUILD_TESTING=OFF \
+      -DCMAKE_INSTALL_PREFIX="$DEPS/opus-$arch" >/dev/null
+    cmake --build "$B/obj/opus-$arch" -j "$JOBS" >/dev/null
+    cmake --install "$B/obj/opus-$arch" >/dev/null
+    libs+=("$DEPS/opus-$arch/lib/libopus.a")
+  done
+  mkdir -p "$OPUS/lib"
+  rm -rf "$OPUS/include"; cp -R "$DEPS/opus-$(echo "$ARCHS" | cut -d' ' -f1)/include" "$OPUS/include"
+  lipo -create "${libs[@]}" -output "$OPUS/lib/libopus.a"
+fi
+lipo -info "$OPUS/lib/libopus.a"
+
+COMMON=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=$CMAKE_ARCHS"
+        "-DOPENSSL_ROOT_DIR=$OSSL" -DOPENSSL_USE_STATIC_LIBS=TRUE)
+
+# ---------------------------------------------------------------- libre
+log "libre $RE_TAG"
+cmake -S "$B/re" -B "$B/re/out" "${COMMON[@]}" -DLIBRE_BUILD_SHARED=OFF \
+  -DUSE_BFCP=OFF -DUSE_PCP=OFF -DUSE_RTMP=OFF >/dev/null
+cmake --build "$B/re/out" --target re -j "$JOBS"
+
+# ---------------------------------------------------------------- baresip
+log "baresip $BARESIP_TAG (modules: $MODULES)"
+cmake -S "$B/baresip" -B "$B/baresip/out" "${COMMON[@]}" -DSTATIC=ON \
+  "-DRE_LIBRARY=$B/re/out/libre.a" "-DRE_INCLUDE_DIR=$B/re/include" "-DMODULES=$MODULES" \
+  "-DOPUS_INCLUDE_DIR=$OPUS/include" "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" | grep -E "MODULES_DETECTED" || true
+cmake --build "$B/baresip/out" --target baresip -j "$JOBS"
+
+# ---------------------------------------------------------------- engine (dylib + CLI + production static lib)
+log "IVRTOP engine (mac/spike)"
+cmake -S "$ROOT/mac/spike" -B "$B/spike-out" "${COMMON[@]}" "-DBUILD_ROOT=$B" \
+  "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" >/dev/null
+cmake --build "$B/spike-out" -j "$JOBS"
+
+# ---------------------------------------------------------------- xcframework
+log "IVRTOPSip.xcframework"
+rm -rf "$DIST"/*; mkdir -p "$DIST/include"
+libtool -static -no_warning_for_no_symbols -o "$DIST/libivrtop_sip.a" \
+  "$B/spike-out/libivrtop_sip_static.a" "$B/baresip/out/libbaresip.a" "$B/re/out/libre.a" \
+  "$OPUS/lib/libopus.a" "$OSSL/lib/libssl.a" "$OSSL/lib/libcrypto.a"
+cp "$ROOT/windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.h" "$DIST/include/"
+cat > "$DIST/include/module.modulemap" <<'EOF'
+module IVRTOPSip {
+    header "ivrtop_sip.h"
+    link "z"
+    link framework "CoreFoundation"
+    link framework "CoreAudio"
+    link framework "AudioToolbox"
+    link framework "AudioUnit"
+    link framework "Security"
+    link framework "SystemConfiguration"
+    export *
+}
+EOF
+xcodebuild -create-xcframework -library "$DIST/libivrtop_sip.a" -headers "$DIST/include" \
+  -output "$DIST/IVRTOPSip.xcframework" >/dev/null
+( cd "$DIST" && ditto -c -k --keepParent IVRTOPSip.xcframework IVRTOPSip.xcframework.zip )
+
+log "Checks"
+lipo -info "$DIST/libivrtop_sip.a"
+missing=0
+for sym in ivr_abi_version ivr_init ivr_shutdown ivr_account_add ivr_call_make ivr_buddy_add ivr_audio_set_devices; do
+  if ! nm -gU "$DIST/libivrtop_sip.a" 2>/dev/null | grep -q " _$sym$"; then echo "missing symbol: $sym"; missing=1; fi
+done
+[ "$missing" = 0 ] || exit 1
+echo "engine: $(ls "$B/spike-out"/libivrtop_sip_bs.dylib) and $(ls "$B/spike-out/ivr_spike")"
+echo "xcframework: $DIST/IVRTOPSip.xcframework.zip ($(du -h "$DIST/IVRTOPSip.xcframework.zip" | cut -f1))"

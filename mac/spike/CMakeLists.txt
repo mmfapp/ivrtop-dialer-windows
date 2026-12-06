@@ -20,8 +20,17 @@ if(MSVC)
   endforeach()
   set(PLATFORM_SRC ../native/ivr_sysroots_win.c)
   set(PLATFORM_LIBS ws2_32 iphlpapi winmm gdi32 crypt32 strmiids ole32 oleaut32 dnsapi avrt ksuser)
+elseif(APPLE)
+  # Built by mac/scripts/build-engine.sh (Ninja, universal arm64 + x86_64). baresip's modules are OBJECT
+  # libraries in a STATIC build, so their objects are already inside libbaresip.a.
+  set(RE_LIB      "${BUILD_ROOT}/re/out/libre.a")
+  set(BARESIP_LIB "${BUILD_ROOT}/baresip/out/libbaresip.a")
+  set(MOD_LIBS "")
+  set(PLATFORM_SRC ../native/ivr_sysroots_apple.c)
+  set(PLATFORM_LIBS "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox"
+                    "-framework AudioUnit" "-framework Security" "-framework SystemConfiguration")
 else()
-  message(FATAL_ERROR "This spike CMake file is Windows-only for now; the macOS build comes with mac/scripts/build-engine.sh")
+  message(FATAL_ERROR "Unsupported platform for the engine spike")
 endif()
 
 add_library(ivrtop_sip_bs SHARED ../native/ivrtop_sip_baresip.c ${PLATFORM_SRC})
@@ -32,6 +41,16 @@ target_compile_definitions(ivrtop_sip_bs PRIVATE ${RE_DEFINITIONS} STATIC IVR_SP
 # modules first, then baresip, then re (static link order)
 target_link_libraries(ivrtop_sip_bs PRIVATE ${MOD_LIBS} "${BARESIP_LIB}" ${MOD_LIBS} "${RE_LIB}"
   "${OPUS_LIBRARY}" ${RE_LIBS} ${PLATFORM_LIBS})
+
+if(APPLE)
+  # Production flavour for the app (no spike test hooks): static, packed into IVRTOPSip.xcframework by
+  # mac/scripts/build-engine.sh together with baresip, libre, Opus and OpenSSL.
+  add_library(ivrtop_sip_static STATIC ../native/ivrtop_sip_baresip.c ${PLATFORM_SRC})
+  target_include_directories(ivrtop_sip_static PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/src/IVRTOP.Dialer.Native/native"
+    ${RE_INCLUDE_DIRS} "${BUILD_ROOT}/re/include" "${BUILD_ROOT}/baresip/include")
+  target_compile_definitions(ivrtop_sip_static PRIVATE ${RE_DEFINITIONS} STATIC)
+endif()
 
 add_executable(ivr_spike ivr_spike.c)
 target_include_directories(ivr_spike PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../windows/src/IVRTOP.Dialer.Native/native")

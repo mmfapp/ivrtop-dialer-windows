@@ -24,9 +24,14 @@
 #  define fileno _fileno
 #  define msleep(ms) Sleep(ms)
 #else
-#  define msleep(ms) usleep((ms) * 1000)
 #  include <termios.h>
 #  include <unistd.h>
+#  include <time.h>
+static void msleep(int ms)   /* usleep() is only defined below 1 s by POSIX; the tests wait up to 75 s */
+{
+    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
+    while (nanosleep(&ts, &ts) != 0) {}
+}
 #endif
 
 static int g_acc = -1, g_call = -1, g_hold = 0, g_mute = 0;

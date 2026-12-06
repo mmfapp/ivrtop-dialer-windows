@@ -1,0 +1,40 @@
+# Codemagic CI for the macOS app (the Windows app uses GitHub Actions: .github/workflows).
+# For now: build the baresip SIP engine as a universal xcframework and run the engine tests
+# (loopback calls and a mock PBX, no real PBX, no secrets). See docs/MACOS_PLAN.md.
+workflows:
+  macos-engine:
+    name: macOS SIP engine (baresip)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/mac/build/deps
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    when:
+      changeset:
+        includes:
+          - 'mac/'
+          - 'windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.h'
+          - 'codemagic.yaml'
+    scripts:
+      - name: Build tools
+        script: |
+          for t in cmake ninja; do command -v $t >/dev/null || brew install $t; done
+          cmake --version | head -1; ninja --version; xcodebuild -version | head -1
+      - name: Build engine (arm64 + x86_64)
+        script: bash mac/scripts/build-engine.sh
+      - name: Engine tests (loopback calls, BLF, Fail2Ban against a mock PBX)
+        script: bash mac/scripts/test-engine.sh
+    artifacts:
+      - mac/build/dist/IVRTOPSip.xcframework.zip
+      - mac/build/test-logs/*.log

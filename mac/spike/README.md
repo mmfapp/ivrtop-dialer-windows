@@ -4,6 +4,10 @@ Prototype of the macOS SIP engine: `mac/native/ivrtop_sip_baresip.c` implements 
 (`windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.h`, ABI 3) over baresip/libre 4.13.0 (BSD-3-Clause).
 It is built and tested on Windows first because SIP behaviour is the same on every platform. See `docs/MACOS_PLAN.md` §3.
 
+## Build on macOS
+`bash mac/scripts/build-engine.sh` (Xcode, CMake, Ninja), then `bash mac/scripts/test-engine.sh`. On CI: Codemagic, `codemagic.yaml`.
+Output: `mac/build/spike-out/ivr_spike`, `libivrtop_sip_bs.dylib` and `mac/build/dist/IVRTOPSip.xcframework.zip`.
+
 ## Build (Windows, VS 2022 Build Tools, CMake, OpenSSL in `C:\Program Files\OpenSSL-Win64`)
 Run from PowerShell, at low priority with 2 jobs (build preference). Sources and outputs go in `mac/build/` (git-ignored).
 ```powershell

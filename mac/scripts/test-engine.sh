@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# test-engine.sh - automated engine tests on macOS, without a real PBX.
+#
+#   mac/scripts/test-engine.sh [path/to/ivr_spike]
+#
+# Two engine instances call each other on the machine's LAN address (baresip ignores 127.0.0.1), with
+# IVR_TEST_AUDIO=1 (440 Hz tone instead of the microphone, received audio to a WAV file: no audio devices needed).
+# BLF and the Fail2Ban stop run against mac/spike/mock_pbx.py. Logs: mac/build/test-logs. Exit code 1 if any check fails.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SPIKE="${1:-$ROOT/mac/build/spike-out/ivr_spike}"
+LOGS="$ROOT/mac/build/test-logs"
+MOCK="$ROOT/mac/spike/mock_pbx.py"
+FAIL=0
+PASS=0
+
+[ -x "$SPIKE" ] || { echo "ivr_spike not found: $SPIKE (run mac/scripts/build-engine.sh first)"; exit 1; }
+
+IP="${TEST_IP:-$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)}"
+if [ -z "$IP" ]; then
+  IP="$(ifconfig | awk '/inet / && $2 != "127.0.0.1" {print $2; exit}')"
+fi
+[ -n "$IP" ] || { echo "no LAN IPv4 address found"; exit 1; }
+echo "engine tests on $IP with $SPIKE"
+
+rm -rf "$LOGS"; mkdir -p "$LOGS/alice" "$LOGS/bob"
+export IVR_TEST_AUDIO=1
+
+# run with a time limit (macOS has no GNU timeout)
+limit() { local s="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
+
+check() { # description, command...
+  if "${@:2}"; then echo "  PASS  $1"; PASS=$((PASS + 1)); else echo "  FAIL  $1"; FAIL=$((FAIL + 1)); fi
+}
+has() { grep -aq -- "$2" "$1"; }
+
+# call <name> <bob script> <alice script>: bob answers on 5092, alice calls from 5091
+call() {
+  local name="$1"
+  ( cd "$LOGS/bob" && printf "x\n$2" | limit 40 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/$name.bob.log" 2>&1 ) &
+  local bob=$!
+  sleep 1
+  ( cd "$LOGS/alice" && printf "x\nw 800\nc sip:bob@$IP:5092\n$3" | limit 40 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/$name.alice.log" 2>&1 )
+  wait "$bob" 2>/dev/null
+  sleep 1
+}
+
+echo "[1] answered call: Opus + SRTP, DTMF, hold, alice hangs up"
+call answered 'w 4000\na\nw 9000\nq\n' 'w 6000\nd 159#\nw 500\no\nw 1500\no\nw 1500\ns\nh\nw 1000\nq\n'
+A="$LOGS/answered.alice.log"; Bo="$LOGS/answered.bob.log"
+check "bob got the incoming call"            has "$Bo" "\[incoming\]"
+check "alice CONFIRMED"                     has "$A"  "CONFIRMED"
+check "codec opus, SRTP active"             has "$A"  "codec=opus/48000.*srtp=1"
+check "RTP sent (tx_bytes > 0)"             grep -aqE "tx_bytes=[1-9]" "$A"
+check "DTMF 1 5 9 # received"               bash -c "grep -aq \"'1'\" '$Bo' && grep -aq \"'5'\" '$Bo' && grep -aq \"'9'\" '$Bo' && grep -aq \"'#'\" '$Bo'"
+check "hold seen by peer"                   has "$Bo" "remote_hold=1"
+check "alice end code 200"                  has "$A"  "DISCONNECTED last=200"
+check "bob end code 200"                    has "$Bo" "DISCONNECTED last=200"
+check "received audio written"              test -s "$LOGS/bob/ivr_test_rx.wav"
+
+echo "[2] incoming call rejected"
+call rejected 'w 3500\nh\nw 3000\nq\n' 'w 6000\nq\n'
+check "alice 603 Decline"                   has "$LOGS/rejected.alice.log" "DISCONNECTED last=603"
+check "bob 603 Decline"                     has "$LOGS/rejected.bob.log"   "DISCONNECTED last=603"
+
+echo "[3] caller cancels before answer"
+call cancelled 'w 7000\nq\n' 'w 2500\nh\nw 1500\nq\n'
+check "alice 487"                           has "$LOGS/cancelled.alice.log" "DISCONNECTED last=487"
+check "bob 487"                             has "$LOGS/cancelled.bob.log"   "DISCONNECTED last=487"
+
+echo "[4] BLF against the mock PBX"
+python3 -I "$MOCK" "$IP" 5070 --seconds 16 > "$LOGS/blf.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 7000\nB 0\nw 1500\nq\n" | limit 30 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/blf.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+L="$LOGS/blf.alice.log"
+check "registered"                          has "$L" "\[reg\] acc=0 code=200"
+check "Ready -> AVAILABLE"                  has "$L" 'AVAILABLE "Ready"'
+check "On the phone -> BUSY"                has "$L" 'BUSY "On the phone"'
+check "Ringing -> RINGING"                  has "$L" 'RINGING "Ringing"'
+check "On hold -> HOLD"                     has "$L" 'HOLD "On hold"'
+check "Unavailable -> OFFLINE"              has "$L" 'OFFLINE "Unavailable"'
+check "un-SUBSCRIBE on remove"              has "$LOGS/blf.mock.log" "SUBSCRIBE #2 expires=0"
+
+echo "[5] Fail2Ban: wrong password -> one REGISTER pair, then silence for 75 s"
+python3 -I "$MOCK" "$IP" 5070 --auth-fail --seconds 80 > "$LOGS/fail2ban.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 75000\nq\n" | limit 90 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/fail2ban.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+M="$LOGS/fail2ban.mock.log"
+check "401 reported to the app"             has "$LOGS/fail2ban.alice.log" "code=401"
+check "exactly 2 REGISTERs (no retry)"      has "$M" "totals: {'REGISTER': 2}"
+check "no SUBSCRIBE with a failed account"  bash -c "! grep -aq SUBSCRIBE '$M'"
+
+echo
+echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
+[ "$FAIL" = 0 ]
