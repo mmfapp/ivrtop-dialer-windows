@@ -62,3 +62,12 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟢 Optional vendor SDKs (Jabra/Poly) behind `HidHeadsetService`.
 - 🟢 App lock (Windows Hello) – `AppLockEnabled` setting.
 - 🟢 Voicemail transcription (requires a server).
+
+## macOS (plan: `docs/MACOS_PLAN.md`)
+- ✅ Engine: owner chose baresip/libre (2026-12-06). Spike engine builds on Windows; loopback call with Opus + SRTP + hold works.
+- 🟠 Owner: approve the App Store licence permission + CLA, Bundle ID.
+- 🔴 Owner: a restricted test extension, to test REGISTER (incl. one wrong-password run for the Fail2Ban stop), calls, transfer, BLF against the PBX.
+- ✅ Spike: DTMF RFC 4733 works (loopback); end codes match pjsua (200 / 603 / 487, CANCEL Reason kept).
+- 🟠 Spike: BLF via the dialog event package; audio device list/selection; EC (VPIO vs webrtc_aec) on the Mac.
+- 🟠 Build the engine for macOS (xcframework, arm64 + x86_64) and `ivr_sysroots_apple.c`: needs a Mac or a macOS CI runner.
+- 🟢 Add `/dialer/mac` to `contracts/deep-links.md` and `web/dialer/mac/` together with the Swift `SetupLink` (after the engine decision).

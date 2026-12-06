@@ -10,6 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-06 – macOS engine spike (baresip)
+- Owner chose baresip/libre. Built libre + baresip 4.13.0 static on Windows x64 and `mac/native/ivrtop_sip_baresip.c` (the same
+  `ivrtop_sip.h` ABI) plus the `mac/spike/ivr_spike` CLI. Loopback call between two instances: answered, Opus 48 kHz, SRTP on,
+  hold/resume OK. Later the same day: DTMF works (`1 5 9 #` received), and the end codes match pjsua
+  (answered 200, reject 603, cancel 487 on both sides). The first DTMF failure was WASAPI capture delivering no audio, so no RTP went out.
+  Not tested against the PBX (needs a test extension). Details: docs/MACOS_PLAN.md.
+
+## 2026-12-06 – macOS plan (no code)
+- Wrote `docs/MACOS_PLAN.md`: native SwiftUI app for the Mac App Store, same deep links (`/dialer/mac`, `ivrtop-dialer://`, `tel:`/`sip:`),
+  Universal Links via `apple-app-site-association` (live site, needs approval). PJSIP (GPL, Teluu) cannot ship on the App Store without
+  a commercial licence, so the plan proposes baresip/libre (BSD-3) behind the same `ivrtop_sip.h` ABI, pending an engine spike.
+  Nothing built or tested.
+
 ## 2026-12-06 – Automatic setup after a Microsoft Store install
 - Owner approved the redeem server for this feature only (exception to CLAUDE.md rule 9). Flow and rules: AUTO_PROVISIONING.md.
 - New: `Core/Activation/StoreInstallCode.cs` (code check `^[A-Za-z0-9]{24}$`, request JSON, `customPolicyField1` from the

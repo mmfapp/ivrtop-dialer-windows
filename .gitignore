@@ -32,6 +32,7 @@ BundleArtifacts/
 windows/publish/
 windows/artifacts/
 windows/build/
+mac/build/
 windows/src/IVRTOP.Dialer.Native/native/bin/
 windows/src/IVRTOP.Dialer.Native/native/obj/
 *.ipch

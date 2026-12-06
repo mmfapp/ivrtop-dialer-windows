@@ -1,0 +1,862 @@
+/*
+ * ivrtop_sip_baresip.c - the IVRTOP flat C ABI (ivrtop_sip.h) implemented over baresip/libre (BSD-3-Clause).
+ *
+ * SPIKE STATUS (2026-12-06): engine prototype for the macOS app (docs/MACOS_PLAN.md). Built and run on Windows first,
+ * because SIP behaviour is the same on every platform. Not yet tested against the PBX.
+ *
+ * Threading
+ *  - One engine thread runs libre's re_main(). Every baresip object lives on that thread.
+ *  - API functions called from other threads take the loop lock with re_thread_enter()/re_thread_leave().
+ *  - Callbacks run on the engine thread while that lock is held. The caller must only ENQUEUE inside a callback and
+ *    never call back into this API synchronously (same rule as the PJSIP wrapper; re_thread_enter would deadlock).
+ *
+ * Fail2Ban (CLAUDE.md rule 6)
+ *  - libre's sipreg retries a failed REGISTER on its own (30 s .. 30 min backoff). We stop that: after every
+ *    REGISTER failure the account's registration client is destroyed (ua_stop_register). The destructor cancels the
+ *    retry timer and, because the account is not registered, sends nothing. RegistrationManager owns all retries,
+ *    exactly like reg_retry_interval = 0 in the PJSIP build.
+ *  - Successful registrations still refresh on their own (as PJSIP does).
+ *
+ * Secrets: the password never goes into the AOR string or any log. It is passed with account_set_auth_pass().
+ */
+#define IVRTOP_SIP_EXPORTS 1
+#include "ivrtop_sip.h"
+
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <re.h>
+#define DEBUG_MODULE "ivr"
+#define DEBUG_LEVEL 4
+#include <re_dbg.h>
+#include <baresip.h>
+
+#define IVR_MAX_ACCOUNTS 16
+#define IVR_MAX_CALLS    16
+#define IVR_AOR_MAX      2048
+
+/* error codes (positive errno values, like libre; 0 = success) */
+#define IVR_E_NOT_INIT   ENODEV
+#define IVR_E_NOTSUP     ENOSYS
+
+/* implemented per platform: ivr_sysroots_win.c / ivr_sysroots_apple.c */
+int ivr_load_system_roots(struct tls *tls);
+
+typedef struct ivr_acc {
+    int        used;
+    struct ua *ua;
+    int        regint;
+    int        unregistering;
+    struct tmr stop_tmr;
+} ivr_acc;
+
+typedef struct ivr_call {
+    int          used;
+    struct call *call;
+    int          acc_id;
+    int          state;        /* last reported pjsip_inv_state-compatible value */
+    int          local_hold;
+    int          muted;
+    int          early_media;  /* 183 seen */
+    int          hangup_code;  /* status we sent on a local hang-up, 0 = none */
+} ivr_call;
+
+/* call states, same numbers as pjsip_inv_state (the managed side maps them) */
+enum { ST_NULL = 0, ST_CALLING = 1, ST_INCOMING = 2, ST_EARLY = 3, ST_CONNECTING = 4, ST_CONFIRMED = 5, ST_DISCONNECTED = 6 };
+
+static ivr_callbacks g_cb;
+static ivr_acc       g_acc[IVR_MAX_ACCOUNTS];
+static ivr_call      g_call[IVR_MAX_CALLS];
+static thrd_t        g_thread;
+static mtx_t         g_start_mtx;
+static cnd_t         g_start_cnd;
+static int           g_started;     /* 0 = starting, 1 = running, -1 = failed */
+static int           g_start_err;
+static volatile int  g_running;
+static char          g_conf[2048];
+static char          g_ua_name[128];
+static struct log    g_log;
+
+/* ------------------------------------------------------------------ helpers */
+
+static void emit_log(int level, const char *msg)
+{
+    if (g_cb.on_log && msg) g_cb.on_log(level, msg);
+}
+
+static void log_handler(uint32_t level, const char *msg)
+{
+    /* baresip: 0 debug, 1 info, 2 warn, 3 error  ->  our 0..6 scale (1 error .. 5 trace) */
+    int lv = level >= 3 ? 1 : level == 2 ? 2 : level == 1 ? 4 : 5;
+    emit_log(lv, msg);
+}
+
+static void dbg_handler(int level, const char *p, size_t len, void *arg)
+{
+    char buf[1024];
+    (void)arg;
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    memcpy(buf, p, len);
+    buf[len] = 0;
+    emit_log(level <= DBG_WARNING ? 2 : 5, buf);
+}
+
+static int acc_index(const struct ua *ua)
+{
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++)
+        if (g_acc[i].used && g_acc[i].ua == ua) return i;
+    return -1;
+}
+
+static int call_index(const struct call *call)
+{
+    for (int i = 0; i < IVR_MAX_CALLS; i++)
+        if (g_call[i].used && g_call[i].call == call) return i;
+    return -1;
+}
+
+static int call_slot_new(struct call *call, int acc_id)
+{
+    for (int i = 0; i < IVR_MAX_CALLS; i++) {
+        if (!g_call[i].used) {
+            memset(&g_call[i], 0, sizeof(g_call[i]));
+            g_call[i].used = 1;
+            g_call[i].call = call;
+            g_call[i].acc_id = acc_id;
+            return i;
+        }
+    }
+    return -1;
+}
+
+static struct call *call_get(int call_id)
+{
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS || !g_call[call_id].used) return NULL;
+    return g_call[call_id].call;
+}
+
+/* "401 Unauthorized" -> 401; error text without a number -> 408 (transport failure, like PJSIP) */
+static int code_from_text(const char *txt)
+{
+    int code = 0;
+    if (txt && sscanf(txt, "%d", &code) == 1 && code >= 100 && code <= 699) return code;
+    return 408;
+}
+
+static const char *reason_from_text(const char *txt)
+{
+    if (!txt) return "";
+    while (*txt >= '0' && *txt <= '9') txt++;
+    while (*txt == ' ') txt++;
+    return txt;
+}
+
+static int engine_ready(void)
+{
+    return g_running && g_started == 1;
+}
+
+/* ------------------------------------------------------------------ registration */
+
+static void stop_reg_handler(void *arg)
+{
+    ivr_acc *a = arg;
+    if (a->used && a->ua) ua_stop_register(a->ua);
+}
+
+static void report_call_state(int id, int state, int code, const char *reason)
+{
+    struct call *c = g_call[id].call;
+    char remote[512] = "";
+    const char *peer = c ? call_peeruri(c) : NULL;
+    const char *name = c ? call_peername(c) : NULL;
+
+    g_call[id].state = state;
+    if (name && *name) snprintf(remote, sizeof(remote), "\"%s\" <%s>", name, peer ? peer : "");
+    else if (peer) snprintf(remote, sizeof(remote), "<%s>", peer);
+
+    if (g_cb.on_call_state)
+        g_cb.on_call_state(id, state, code, reason ? reason : "", g_call[id].early_media,
+                           c && call_id(c) ? call_id(c) : "", remote);
+}
+
+/*
+ * Status code + reason for DISCONNECTED, the way pjsua reports them (CallStateMachine maps 486/600 busy, 408/480 no answer,
+ * 603 rejected, 487 cancelled). baresip's CALL_CLOSED text is "486 Busy Here" for a final SIP response, or an errno text:
+ * libre reports a BYE from the peer as ECONNRESET ("connection reset"), which is a normal end of the call.
+ */
+static void closed_status(int id, const char *txt, int *code, const char **reason)
+{
+    int n = 0;
+    ivr_call *k = &g_call[id];
+
+    if (txt && sscanf(txt, "%d", &n) == 1 && n >= 300 && n <= 699) {   /* final SIP failure response */
+        *code = n;
+        *reason = reason_from_text(txt);
+    }
+    else if (k->hangup_code) {                                          /* we hung up */
+        *code = k->hangup_code;
+        *reason = k->hangup_code == 200 ? "Normal call clearing" : k->hangup_code == 487 ? "Request Terminated"
+                : (txt && *txt ? txt : "");
+    }
+    else if (k->call && !call_is_outgoing(k->call) && k->state != ST_CONFIRMED && k->state != ST_CONNECTING) {
+        /* unanswered incoming call ended by the caller's CANCEL (libre: ECONNRESET). baresip appends the CANCEL's
+           Reason header after a comma; keep it, CallStateMachine looks for "completed elsewhere" / "cause=200". */
+        const char *rh = txt ? strchr(txt, ',') : NULL;
+        *code = 487;
+        *reason = rh && rh[1] ? rh + 1 : "Request Terminated";
+    }
+    else if (k->state == ST_CONFIRMED || k->state == ST_CONNECTING) {    /* peer sent BYE (ECONNRESET) */
+        *code = 200;
+        *reason = "Normal call clearing";
+    }
+    else {                                                              /* timeout / transport error before answer */
+        *code = 408;
+        *reason = txt && *txt ? txt : "Request Timeout";
+    }
+}
+
+static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
+{
+    struct ua   *ua   = bevent_get_ua(event);
+    struct call *call = bevent_get_call(event);
+    const char  *txt  = bevent_get_text(event);
+    int a, id;
+    (void)arg;
+
+    if (!ua && call) ua = call_get_ua(call);
+    a = acc_index(ua);
+
+    switch (ev) {
+
+    case BEVENT_REGISTER_OK:
+        if (a < 0) break;
+        if (g_acc[a].unregistering || !ua_isregistered(ua)) {
+            g_acc[a].unregistering = 0;
+            if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), 0, 0);
+        }
+        else if (g_cb.on_reg_state) {
+            g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), g_acc[a].regint, 1);
+        }
+        break;
+
+    case BEVENT_REGISTER_FAIL:
+        if (a < 0) break;
+        g_acc[a].unregistering = 0;
+        if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), 0, 0);
+        /* Fail2Ban: no automatic retry. Stop after this handler returns (we are inside sipreg's response handler). */
+        tmr_start(&g_acc[a].stop_tmr, 0, stop_reg_handler, &g_acc[a]);
+        break;
+
+    case BEVENT_CALL_INCOMING:
+        if (!call) break;
+        id = call_slot_new(call, a);
+        if (id < 0) {               /* no free slot: busy */
+            ua_hangup(ua, call, 486, "Busy Here");
+            break;
+        }
+        g_call[id].state = ST_INCOMING;
+        if (g_cb.on_incoming_call) {
+            char remote[512];
+            const char *peer = call_peeruri(call), *name = call_peername(call);
+            if (name && *name) snprintf(remote, sizeof(remote), "\"%s\" <%s>", name, peer ? peer : "");
+            else snprintf(remote, sizeof(remote), "<%s>", peer ? peer : "");
+            /* TODO(spike): P-Asserted-Identity, Alert-Info and X- PBX call id from the INVITE */
+            g_cb.on_incoming_call(a, id, remote, call_id(call) ? call_id(call) : "", "", "", "");
+        }
+        break;
+
+    case BEVENT_CALL_OUTGOING:
+        id = call_index(call);
+        if (id >= 0) report_call_state(id, ST_CALLING, 0, "");
+        break;
+
+    case BEVENT_CALL_RINGING:
+        id = call_index(call);
+        if (id >= 0) report_call_state(id, ST_EARLY, 180, "Ringing");
+        break;
+
+    case BEVENT_CALL_PROGRESS:
+        id = call_index(call);
+        if (id >= 0) { g_call[id].early_media = 1; report_call_state(id, ST_EARLY, 183, "Session Progress"); }
+        break;
+
+    case BEVENT_CALL_ANSWERED:
+        id = call_index(call);
+        if (id >= 0) report_call_state(id, ST_CONNECTING, 200, "OK");
+        break;
+
+    case BEVENT_CALL_ESTABLISHED:
+        id = call_index(call);
+        if (id >= 0) {
+            report_call_state(id, ST_CONFIRMED, 200, "OK");
+            if (g_cb.on_call_media_state) g_cb.on_call_media_state(id, 1, g_call[id].local_hold, 0);
+        }
+        break;
+
+    case BEVENT_CALL_HOLD:
+    case BEVENT_CALL_RESUME:
+        id = call_index(call);
+        if (id >= 0 && g_cb.on_call_media_state)
+            g_cb.on_call_media_state(id, 1, g_call[id].local_hold, ev == BEVENT_CALL_HOLD);
+        break;
+
+    case BEVENT_CALL_DTMF_START:
+        id = call_index(call);
+        if (id >= 0 && g_cb.on_dtmf && txt && *txt) g_cb.on_dtmf(id, (unsigned char)txt[0]);
+        break;
+
+    case BEVENT_CALL_TRANSFER:
+        id = call_index(call);
+        if (id >= 0 && g_cb.on_transfer_status) g_cb.on_transfer_status(id, 100, 0);
+        break;
+
+    case BEVENT_CALL_TRANSFER_FAILED:
+        id = call_index(call);
+        if (id >= 0 && g_cb.on_transfer_status) g_cb.on_transfer_status(id, code_from_text(txt), 1);
+        break;
+
+    case BEVENT_CALL_CLOSED:
+        id = call_index(call);
+        if (id >= 0) {
+            int code;
+            const char *reason;
+            closed_status(id, txt, &code, &reason);
+            report_call_state(id, ST_DISCONNECTED, code, reason);
+            g_call[id].used = 0;    /* baresip frees the call right after this event */
+            g_call[id].call = NULL;
+        }
+        break;
+
+    case BEVENT_MWI_NOTIFY:
+        /* TODO(spike): parse "Messages-Waiting / Voice-Message: n/m" from txt */
+        break;
+
+    default:
+        break;
+    }
+}
+
+/* ------------------------------------------------------------------ engine thread */
+
+static int engine_thread(void *arg)
+{
+    struct config *cfg;
+    int err;
+    (void)arg;
+
+    err = libre_init();
+    if (err) goto out;
+
+    dbg_init(DBG_WARNING, DBG_NONE);
+    dbg_handler_set(dbg_handler, NULL);
+    g_log.h = log_handler;
+    log_register_handler(&g_log);
+    log_enable_stdout(false);
+
+    err = conf_configure_buf((const uint8_t *)g_conf, strlen(g_conf));
+    if (err) goto out;
+
+    cfg = conf_config();
+    err = baresip_init(cfg);
+    if (err) goto out;
+
+    err = ua_init(g_ua_name, true, true, true);
+    if (err) goto out;
+
+    if (uag_tls()) {
+        err = ivr_load_system_roots(uag_tls());
+        if (err) { emit_log(1, "ivr: could not load the system root certificates; TLS would fail verification"); goto out; }
+    }
+
+#ifdef IVR_SPIKE_TRACE
+    /* spike only: raw SIP to stdout (contains digest Authorization headers, never the password itself) */
+    if (getenv("IVR_SIP_TRACE")) uag_enable_sip_trace(true);
+#endif
+
+    err = bevent_register(event_handler, NULL);
+    if (err) goto out;
+
+    err = conf_modules();
+    if (err) goto out;
+
+ out:
+    if (!err) g_running = 1;   /* set before ivr_init returns, or API calls race with startup */
+    mtx_lock(&g_start_mtx);
+    g_start_err = err;
+    g_started = err ? -1 : 1;
+    cnd_signal(&g_start_cnd);
+    mtx_unlock(&g_start_mtx);
+
+    if (!err) {
+        re_main(NULL);
+        g_running = 0;
+    }
+
+    /* teardown, on the engine thread */
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++) {
+        tmr_cancel(&g_acc[i].stop_tmr);
+        g_acc[i].used = 0;
+        g_acc[i].ua = NULL;
+    }
+    memset(g_call, 0, sizeof(g_call));
+    bevent_unregister(event_handler);
+    ua_close();
+    module_app_unload();
+    conf_close();
+    baresip_close();
+    mod_close();
+    log_unregister_handler(&g_log);
+    libre_close();
+    return err;
+}
+
+/* ------------------------------------------------------------------ lifecycle */
+
+IVR_API int IVR_CALL ivr_abi_version(void) { return IVR_ABI_VERSION; }
+
+IVR_API const char* IVR_CALL ivr_engine_version(void) { return "baresip " BARESIP_VERSION; }
+
+IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *cb)
+{
+    int n;
+
+    if (g_running) return EALREADY;
+    if (!cfg || !cb) return EINVAL;
+
+    g_cb = *cb;
+    memset(g_acc, 0, sizeof(g_acc));
+    memset(g_call, 0, sizeof(g_call));
+    snprintf(g_ua_name, sizeof(g_ua_name), "%s", cfg->user_agent ? cfg->user_agent : "IVRTOP Dialer");
+
+    /* audio modules: the platform driver; spike only: IVR_TEST_AUDIO=1 -> 440 Hz tone instead of the microphone and
+       playback into a WAV file instead of the speakers (loopback tests without touching the user's audio devices) */
+#if defined(_WIN32)
+    const char *drv = "wasapi";
+#else
+    const char *drv = "coreaudio";
+#endif
+    char src[64], play[64], alert[64], extra[96] = "";
+    snprintf(src, sizeof(src), "%s,", drv);
+    snprintf(play, sizeof(play), "%s,", drv);
+    snprintf(alert, sizeof(alert), "%s,", drv);
+#ifdef IVR_SPIKE_TRACE
+    if (getenv("IVR_TEST_AUDIO")) {
+        snprintf(src, sizeof(src), "ausine,440");
+        snprintf(play, sizeof(play), "aufile,ivr_test_rx.wav");
+        snprintf(alert, sizeof(alert), "aufile,ivr_test_alert.wav");
+        snprintf(extra, sizeof(extra), "module\tausine\nmodule\taufile\n");
+    }
+#endif
+
+    /* baresip config: no config files on disk, no stdin UI, verified TLS, audio only. */
+    n = snprintf(g_conf, sizeof(g_conf),
+        "sip_listen\t0.0.0.0:%d\n"
+        "sip_verify_server\tyes\n"
+        "call_accept\tyes\n"       /* create the call on INVITE; CallManager decides answer/reject */
+        "audio_player\t%s\n"
+        "audio_source\t%s\n"
+        "audio_alert\t%s\n"
+        "audio_level\tno\n"
+        "rtp_stats\tyes\n"
+        "module\tg711\n"
+        "module\topus\n"
+        "module\tsrtp\n"
+        "module\tstun\n"
+        "module\tturn\n"
+        "module\tice\n"
+        "module\t%s\n"
+        "%s",
+        cfg->sip_port > 0 ? cfg->sip_port : 0, play, src, alert, drv, extra);
+    if (n <= 0 || n >= (int)sizeof(g_conf)) return EINVAL;
+    /* TODO(spike): nameservers -> dns_server, stun_servers, ipv6, audio_flags/EC */
+
+    mtx_init(&g_start_mtx, mtx_plain);
+    cnd_init(&g_start_cnd);
+    g_started = 0;
+
+    if (thread_create_name(&g_thread, "ivr-sip", engine_thread, NULL) != thrd_success)
+        return ENOMEM;
+
+    mtx_lock(&g_start_mtx);
+    while (g_started == 0) cnd_wait(&g_start_cnd, &g_start_mtx);
+    mtx_unlock(&g_start_mtx);
+
+    if (g_started < 0) {
+        thrd_join(g_thread, NULL);
+        return g_start_err ? g_start_err : EINVAL;
+    }
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_shutdown(void)
+{
+    if (!g_running) return 0;
+    re_thread_enter();
+    ua_stop_all(false);   /* hangs up calls and unregisters; re_main exits when done */
+    re_thread_leave();
+    /* re_main returns after ua_stop_all finishes (it calls re_cancel); force it after a short grace period */
+    for (int i = 0; i < 50 && g_running; i++)
+        sys_msleep(100);
+    if (g_running) {
+        re_thread_enter();
+        re_cancel();
+        re_thread_leave();
+    }
+    thrd_join(g_thread, NULL);
+    memset(&g_cb, 0, sizeof(g_cb));
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_strerror(int status, char *buf, int buf_len)
+{
+    if (!buf || buf_len <= 0) return EINVAL;
+    re_snprintf(buf, (size_t)buf_len, "%m", status);
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_handle_ip_change(void)
+{
+    int err;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    /* rebind transports and re-INVITE calls; do NOT re-REGISTER here: RegistrationManager decides (Fail2Ban) */
+    err = uag_reset_transp(false, true);
+    re_thread_leave();
+    return err;
+}
+
+/* ------------------------------------------------------------------ accounts */
+
+static int build_aor(const ivr_account_config *c, char *aor, size_t sz)
+{
+    const char *tp = c->transport == IVR_TP_TLS ? "tls" : c->transport == IVR_TP_TCP ? "tcp"
+                   : c->transport == IVR_TP_UDP ? "udp" : NULL;
+    const char *menc = c->srtp == IVR_SRTP_MANDATORY ? "srtp-mand" : c->srtp == IVR_SRTP_OPTIONAL ? "srtp" : NULL;
+    int n;
+    char uri[512];
+    const char *id = c->id_uri;
+    const char *lt, *gt;
+
+    /* id_uri is  "Display" <sip:user@domain>  or  sip:user@domain. Insert ;transport= into the URI. */
+    lt = strchr(id, '<');
+    gt = lt ? strchr(lt, '>') : NULL;
+    if (lt && gt) {
+        n = snprintf(uri, sizeof(uri), "%.*s%s%s>", (int)(gt - id), id, tp ? ";transport=" : "", tp ? tp : "");
+    }
+    else {
+        n = snprintf(uri, sizeof(uri), "<%s%s%s>", id, tp ? ";transport=" : "", tp ? tp : "");
+    }
+    if (n <= 0 || n >= (int)sizeof(uri)) return EINVAL;
+
+    n = snprintf(aor, sz, "%s;regint=%d;answermode=manual;dtmfmode=rtpevent;audio_codecs=opus/48000/2,PCMU,PCMA",
+                 uri, c->reg_expires > 0 ? c->reg_expires : 300);
+    if (n <= 0 || n >= (int)sz) return EINVAL;
+
+#define APPEND(...) do { int k = snprintf(aor + n, sz - (size_t)n, __VA_ARGS__); \
+                         if (k < 0 || k >= (int)(sz - (size_t)n)) return EINVAL; n += k; } while (0)
+    if (c->auth_username && *c->auth_username) APPEND(";auth_user=%s", c->auth_username);
+    if (c->proxy_uri && *c->proxy_uri) APPEND(";outbound=\"%s\"", c->proxy_uri);
+    if (menc) APPEND(";mediaenc=%s", menc);
+    if (c->ice) APPEND(";medianat=ice");
+    if (c->rtcp_mux) APPEND(";rtcp_mux=yes");
+    if (c->mwi) APPEND(";mwi=yes"); else APPEND(";mwi=no");
+    if (c->turn_server && *c->turn_server) {
+        APPEND(";medianat=turn;stunserver=\"turn:%s\"", c->turn_server);
+        if (c->turn_username && *c->turn_username) APPEND(";stunuser=%s", c->turn_username);
+        /* TODO(spike): TURN password via account API, never in the AOR (it is logged by baresip) */
+    }
+#undef APPEND
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_account_add(const ivr_account_config *cfg, int *out_acc_id)
+{
+    char *aor;
+    int slot = -1, err;
+    struct ua *ua = NULL;
+
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (!cfg || !cfg->id_uri || !out_acc_id) return EINVAL;
+
+    aor = malloc(IVR_AOR_MAX);
+    if (!aor) return ENOMEM;
+    err = build_aor(cfg, aor, IVR_AOR_MAX);
+    if (err) { free(aor); return err; }
+
+    re_thread_enter();
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++) if (!g_acc[i].used) { slot = i; break; }
+    if (slot < 0) { err = ENOSPC; goto out; }
+
+    err = ua_alloc(&ua, aor);
+    if (err) goto out;
+    if (cfg->password) {
+        err = account_set_auth_pass(ua_account(ua), cfg->password);
+        if (err) { mem_deref(ua); goto out; }
+    }
+
+    memset(&g_acc[slot], 0, sizeof(g_acc[slot]));
+    tmr_init(&g_acc[slot].stop_tmr);
+    g_acc[slot].used = 1;
+    g_acc[slot].ua = ua;
+    g_acc[slot].regint = cfg->reg_expires > 0 ? cfg->reg_expires : 300;
+    *out_acc_id = slot;
+
+    if (cfg->register_on_add) err = ua_register(ua);
+
+ out:
+    re_thread_leave();
+    memset(aor, 0, IVR_AOR_MAX);
+    free(aor);
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_account_modify(int acc_id, const ivr_account_config *cfg)
+{
+    (void)acc_id; (void)cfg;
+    return IVR_E_NOTSUP;   /* TODO(spike): remove + add, or account_set_* */
+}
+
+IVR_API int IVR_CALL ivr_account_remove(int acc_id)
+{
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (acc_id < 0 || acc_id >= IVR_MAX_ACCOUNTS || !g_acc[acc_id].used) return EINVAL;
+    re_thread_enter();
+    tmr_cancel(&g_acc[acc_id].stop_tmr);
+    mem_deref(g_acc[acc_id].ua);   /* destructor un-REGISTERs if registered */
+    g_acc[acc_id].used = 0;
+    g_acc[acc_id].ua = NULL;
+    re_thread_leave();
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_account_set_registration(int acc_id, int renew)
+{
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (acc_id < 0 || acc_id >= IVR_MAX_ACCOUNTS || !g_acc[acc_id].used) return EINVAL;
+    re_thread_enter();
+    tmr_cancel(&g_acc[acc_id].stop_tmr);
+    if (renew) {
+        g_acc[acc_id].unregistering = 0;
+        err = ua_register(g_acc[acc_id].ua);      /* one REGISTER (+ one auth retry on 401) */
+    }
+    else if (ua_isregistered(g_acc[acc_id].ua)) {
+        g_acc[acc_id].unregistering = 1;
+        ua_unregister(g_acc[acc_id].ua);
+    }
+    else {
+        ua_stop_register(g_acc[acc_id].ua);
+    }
+    re_thread_leave();
+    return err;
+}
+
+/* ------------------------------------------------------------------ calls */
+
+IVR_API int IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char *headers, int *out_call_id)
+{
+    struct call *call = NULL;
+    int err, id;
+    (void)headers; /* TODO(spike): X- headers via call_set_custom_hdrs */
+
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (acc_id < 0 || acc_id >= IVR_MAX_ACCOUNTS || !g_acc[acc_id].used || !dest_uri || !out_call_id) return EINVAL;
+
+    re_thread_enter();
+    err = ua_connect(g_acc[acc_id].ua, &call, NULL, dest_uri, VIDMODE_OFF);
+    if (!err) {
+        id = call_slot_new(call, acc_id);
+        if (id < 0) { ua_hangup(g_acc[acc_id].ua, call, 0, NULL); err = ENOSPC; }
+        else {
+            /* BEVENT_CALL_OUTGOING fired inside ua_connect, before the slot existed: report CALLING here */
+            *out_call_id = id;
+            report_call_state(id, ST_CALLING, 0, "");
+        }
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_answer(int call_id, int code)
+{
+    struct call *c;
+    int err;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c) err = EINVAL;
+    else if (code == 180 || code == 183) err = call_progress(c);
+    else err = ua_answer(call_get_ua(c), c, VIDMODE_OFF);
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_hangup(int call_id, int code, const char *reason)
+{
+    struct call *c;
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c) err = EINVAL;
+    else {
+        /* status codes as pjsua: answered -> BYE (200), unanswered outgoing -> CANCEL (487),
+           unanswered incoming -> reject with the given code, 603 Decline by default (baresip's own default is 486) */
+        int st = g_call[call_id].state;
+        int sc;
+        if (st == ST_CONFIRMED || st == ST_CONNECTING) sc = 200;
+        else if (!call_is_outgoing(c))
+            sc = code >= 300 ? code : 603;
+        else sc = 487;
+        g_call[call_id].hangup_code = sc;
+        if (sc >= 300 && sc != 487)
+            ua_hangup(call_get_ua(c), c, (uint16_t)sc, reason ? reason : (sc == 603 ? "Decline" : NULL));
+        else
+            ua_hangup(call_get_ua(c), c, 0, reason);   /* BYE or CANCEL */
+        /* ua_hangup emits CALL_CLOSED synchronously and frees the call */
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_redirect(int call_id, const char *target_uri)
+{
+    (void)call_id; (void)target_uri;
+    return IVR_E_NOTSUP;   /* TODO(spike): 302 with Contact */
+}
+
+IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
+{
+    struct call *c;
+    int err;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c) err = EINVAL;
+    else {
+        err = call_hold(c, hold != 0);
+        if (!err) {
+            g_call[call_id].local_hold = hold != 0;
+            if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, 1, g_call[call_id].local_hold, 0);
+        }
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int method)
+{
+    struct call *c;
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (!digits) return EINVAL;
+    if (method != IVR_DTMF_RFC4733) return IVR_E_NOTSUP;   /* TODO(spike): SIP INFO, in-band */
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c) err = EINVAL;
+    else {
+        for (const char *p = digits; *p && !err; p++) {
+            err = call_send_digit(c, *p);
+            if (!err) err = call_send_digit(c, KEYCODE_REL);
+        }
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_transfer(int call_id, const char *dest_uri)
+{
+    struct call *c;
+    int err;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (!dest_uri) return EINVAL;
+    re_thread_enter();
+    c = call_get(call_id);
+    err = c ? call_transfer(c, dest_uri) : EINVAL;
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_transfer_replaces(int call_id, int dest_call_id)
+{
+    struct call *c, *d;
+    int err;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    d = call_get(dest_call_id);
+    err = (c && d) ? call_replace_transfer(c, d) : EINVAL;
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)
+{
+    struct call *c;
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c || !call_audio(c)) err = EINVAL;
+    else { audio_mute(call_audio(c), mute != 0); g_call[call_id].muted = mute != 0; }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_conference(const int *call_ids, int count, int join)
+{
+    (void)call_ids; (void)count; (void)join;
+    return IVR_E_NOTSUP;   /* TODO(spike): mixminus / aubridge */
+}
+
+IVR_API int IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out)
+{
+    struct call *c;
+    int err = 0;
+    if (!out) return EINVAL;
+    memset(out, 0, sizeof(*out));
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c) err = EINVAL;
+    else {
+        const struct stream *s = audio_strm(call_audio(c));
+        const struct rtcp_stats *rs = s ? stream_rtcp_stats(s) : NULL;
+        const struct aucodec *ac = audio_codec(call_audio(c), true);
+        if (ac) { snprintf(out->codec, sizeof(out->codec), "%s", ac->name); out->clock_rate = (int)ac->srate; }
+        if (rs) {
+            out->rtt_ms = rs->rtt / 1000.0;
+            out->jitter_ms = rs->rx.jit / 1000.0;
+            out->rx_packets = rs->rx.sent;
+            out->rx_lost = rs->rx.lost > 0 ? (unsigned)rs->rx.lost : 0;
+        }
+        if (s) {
+            out->tx_bytes = stream_metric_get_tx_n_bytes(s);
+            out->rx_bytes = stream_metric_get_rx_n_bytes(s);
+            out->srtp_active = stream_is_secure(s);
+        }
+        out->valid = 1;
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path) { (void)call_id; (void)wav_path; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_call_record_stop(int call_id) { (void)call_id; return IVR_E_NOTSUP; }
+
+/* ------------------------------------------------------------------ audio (TODO(spike)) */
+
+IVR_API int IVR_CALL ivr_audio_refresh(void) { return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_audio_dev_count(void) { return 0; }
+IVR_API int IVR_CALL ivr_audio_dev_info(int index, ivr_audio_device *out) { (void)index; (void)out; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index) { (void)capture_index; (void)playback_index; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms) { (void)audio_flags; (void)ec_tail_ms; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_audio_capture_level(void) { return 0; }
+IVR_API int IVR_CALL ivr_audio_echo_test(int enable) { (void)enable; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_codec_set_priority(const char *codec_id, int priority) { (void)codec_id; (void)priority; return IVR_E_NOTSUP; }
+
+/* ------------------------------------------------------------------ presence / BLF (TODO(spike): dialog event package) */
+
+IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id) { (void)uri; (void)out_buddy_id; return IVR_E_NOTSUP; }
+IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id) { (void)buddy_id; return IVR_E_NOTSUP; }

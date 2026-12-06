@@ -1,0 +1,179 @@
+/*
+ * ivr_spike.c - interactive test harness for the baresip engine (ivrtop_sip.h). Spike only.
+ *
+ *   ivr_spike <user> <domain> [tls|tcp|udp] [srtp|srtp-mand|none] [local_sip_port]
+ *
+ * The password is read from the console without echo. It never appears on the command line (CLAUDE.md rule 3).
+ * Nothing is sent to the PBX until you type "r". Every REGISTER is one deliberate action (Fail2Ban, rule 6).
+ *
+ * Commands:  r register · u unregister · c <number> call · a answer · h hang up · o hold/resume
+ *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · s stats · q quit
+ */
+#include "ivrtop_sip.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(_WIN32)
+#  include <conio.h>
+#  include <io.h>
+#  include <windows.h>
+#  define isatty _isatty
+#  define fileno _fileno
+#  define msleep(ms) Sleep(ms)
+#else
+#  define msleep(ms) usleep((ms) * 1000)
+#  include <termios.h>
+#  include <unistd.h>
+#endif
+
+static int g_acc = -1, g_call = -1, g_hold = 0, g_mute = 0;
+static char g_domain[256], g_tp[8];
+
+static const char *st_name(int s)
+{
+    static const char *n[] = { "NULL", "CALLING", "INCOMING", "EARLY", "CONNECTING", "CONFIRMED", "DISCONNECTED" };
+    return s >= 0 && s <= 6 ? n[s] : "?";
+}
+
+/* callbacks: print only, never call back into the engine */
+static void IVR_CALL on_reg(int acc, int code, const char *reason, int expires, int active)
+{ printf("[reg] acc=%d code=%d %s expires=%d active=%d\n", acc, code, reason, expires, active); }
+
+static void IVR_CALL on_inc(int acc, int call, const char *remote, const char *cid, const char *pai, const char *ai, const char *pbx)
+{ (void)pai; (void)ai; (void)pbx; g_call = call; printf("[incoming] acc=%d call=%d from %s (Call-ID %s) - type a to answer\n", acc, call, remote, cid); }
+
+static void IVR_CALL on_state(int call, int st, int last, const char *reason, int early, const char *cid, const char *remote)
+{
+    (void)cid;
+    printf("[call] %d %s last=%d %s early=%d %s\n", call, st_name(st), last, reason, early, remote);
+    if (st == 6 && call == g_call) { g_call = -1; g_hold = g_mute = 0; }
+}
+
+static void IVR_CALL on_media(int call, int active, int lh, int rh)
+{ printf("[media] call=%d active=%d local_hold=%d remote_hold=%d\n", call, active, lh, rh); }
+
+static void IVR_CALL on_dtmf(int call, int d) { printf("[dtmf] call=%d '%c'\n", call, d); }
+static void IVR_CALL on_xfer(int call, int code, int fin) { printf("[transfer] call=%d code=%d final=%d\n", call, code, fin); }
+static void IVR_CALL on_log(int level, const char *msg) { if (level <= (getenv("IVR_VERBOSE") ? 5 : 3)) printf("[log%d] %s", level, msg); }
+
+static void read_password(char *buf, size_t sz)
+{
+    size_t n = 0;
+    if (!isatty(fileno(stdin))) {             /* scripted run: first line */
+        if (fgets(buf, (int)sz, stdin)) n = strcspn(buf, "\r\n");
+        buf[n] = 0;
+        return;
+    }
+    printf("SIP password (not shown): ");
+    fflush(stdout);
+#if defined(_WIN32)
+    for (;;) {
+        int ch = _getch();
+        if (ch == '\r' || ch == '\n') break;
+        if (ch == '\b') { if (n) n--; continue; }
+        if (n + 1 < sz) buf[n++] = (char)ch;
+    }
+#else
+    struct termios old, noecho;
+    tcgetattr(STDIN_FILENO, &old);
+    noecho = old; noecho.c_lflag &= ~(tcflag_t)ECHO;
+    tcsetattr(STDIN_FILENO, TCSANOW, &noecho);
+    if (fgets(buf, (int)sz, stdin)) n = strcspn(buf, "\r\n");
+    tcsetattr(STDIN_FILENO, TCSANOW, &old);
+#endif
+    buf[n] = 0;
+    printf("\n");
+}
+
+static void dest_uri(const char *number, char *out, size_t sz)
+{
+    if (strncmp(number, "sip:", 4) == 0 || strncmp(number, "sips:", 5) == 0) snprintf(out, sz, "%s", number);
+    else snprintf(out, sz, "sip:%s@%s;transport=%s", number, g_domain, g_tp);
+}
+
+static void check(const char *what, int err)
+{
+    char buf[128];
+    if (!err) return;
+    ivr_strerror(err, buf, sizeof(buf));
+    printf("! %s failed: %d %s\n", what, err, buf);
+}
+
+int main(int argc, char **argv)
+{
+    ivr_init_config ic;
+    ivr_callbacks cb;
+    ivr_account_config ac;
+    char id[512], reg[512], pass[256], line[512], uri[600];
+    const char *srtp = argc > 4 ? argv[4] : "srtp";
+    int err;
+
+    if (argc < 3) {
+        fprintf(stderr, "usage: %s <user> <domain> [tls|tcp|udp] [srtp|srtp-mand|none] [local_sip_port]\n", argv[0]);
+        return 2;
+    }
+    snprintf(g_domain, sizeof(g_domain), "%s", argv[2]);
+    snprintf(g_tp, sizeof(g_tp), "%s", argc > 3 ? argv[3] : "tls");
+
+    printf("engine: %s, ABI %d\n", ivr_engine_version(), ivr_abi_version());
+
+    setvbuf(stdout, NULL, _IONBF, 0);
+    memset(&ic, 0, sizeof(ic));
+    ic.user_agent = "IVRTOP Dialer spike";
+    ic.sip_port = argc > 5 ? atoi(argv[5]) : 0;
+    memset(&cb, 0, sizeof(cb));
+    cb.on_reg_state = on_reg; cb.on_incoming_call = on_inc; cb.on_call_state = on_state;
+    cb.on_call_media_state = on_media; cb.on_dtmf = on_dtmf; cb.on_transfer_status = on_xfer; cb.on_log = on_log;
+
+    err = ivr_init(&ic, &cb);
+    if (err) { check("ivr_init", err); return 1; }
+    printf("engine started\n");
+
+    read_password(pass, sizeof(pass));
+
+    snprintf(id, sizeof(id), "<sip:%s@%s>", argv[1], g_domain);
+    snprintf(reg, sizeof(reg), "sip:%s;transport=%s", g_domain, g_tp);
+    memset(&ac, 0, sizeof(ac));
+    ac.id_uri = id; ac.registrar_uri = reg; ac.auth_username = argv[1]; ac.realm = "*"; ac.password = pass;
+    ac.transport = strcmp(g_tp, "udp") == 0 ? IVR_TP_UDP : strcmp(g_tp, "tcp") == 0 ? IVR_TP_TCP : IVR_TP_TLS;
+    ac.reg_expires = 300;
+    ac.srtp = strcmp(srtp, "srtp-mand") == 0 ? IVR_SRTP_MANDATORY : strcmp(srtp, "none") == 0 ? IVR_SRTP_DISABLED : IVR_SRTP_OPTIONAL;
+    ac.register_on_add = 0;   /* never REGISTER without an explicit "r" */
+
+    err = ivr_account_add(&ac, &g_acc);
+    memset(pass, 0, sizeof(pass));
+    if (err) { check("ivr_account_add", err); ivr_shutdown(); return 1; }
+    printf("account %d ready (%s). Type r to REGISTER.\n", g_acc, g_tp);
+
+    while (fgets(line, sizeof(line), stdin)) {
+        char *arg = line + 1;
+        line[strcspn(line, "\r\n")] = 0;
+        while (*arg == ' ') arg++;
+        switch (line[0]) {
+        case 'r': check("register", ivr_account_set_registration(g_acc, 1)); break;
+        case 'u': check("unregister", ivr_account_set_registration(g_acc, 0)); break;
+        case 'c': dest_uri(arg, uri, sizeof(uri)); check("call", ivr_call_make(g_acc, uri, NULL, &g_call)); break;
+        case 'a': check("answer", ivr_call_answer(g_call, 200)); break;
+        case 'h': check("hangup", ivr_call_hangup(g_call, 0, NULL)); break;
+        case 'o': g_hold = !g_hold; check("hold", ivr_call_set_hold(g_call, g_hold)); break;
+        case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
+        case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
+        case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
+        case 's': {
+            ivr_call_stats s;
+            if (!ivr_call_get_stats(g_call, &s))
+                printf("codec=%s/%d rtt=%.1fms jitter=%.1fms rx=%u lost=%u tx_bytes=%llu rx_bytes=%llu srtp=%d\n",
+                       s.codec, s.clock_rate, s.rtt_ms, s.jitter_ms, s.rx_packets, s.rx_lost,
+                       s.tx_bytes, s.rx_bytes, s.srtp_active);
+            break;
+        }
+        case 'w': msleep(atoi(arg)); break;
+        case 'q': goto done;
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s q\n");
+        }
+    }
+done:
+    ivr_shutdown();
+    printf("bye\n");
+    return 0;
+}
