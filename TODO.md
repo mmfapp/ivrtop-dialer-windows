@@ -22,6 +22,12 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟢 After the Store release: upload `web1/.well-known/windows-app-web-link` (now holds the Store PFN `mmfApps.2865553CD0DDE_add6z9g3pthbw`).
 - 🔴 Create a restricted test extension on the PBX for Microsoft certification and fill it into `windows/docs/STORE_LISTING.md` (owner action: PBX).
 - 🟠 Screenshots (≥ 1366×768) from the real app; review the listing features against what was actually tested.
+- 🔴 Upload `windows/artifacts/store/IVRTOP-Dialer-Store-1.0.1-x64.msix` (built 2026-12-06, includes the Store install referrer) in Partner Center.
+- 🔴 Store install referrer: run the unit tests (`StoreInstallCodeTests`, not run yet), then test end to end
+  with a real Store install from a link with `&cid=` (new code → confirmation card; used/expired code → 404 → nothing; offline → retried next launch).
+- 🔴 Privacy policy (`web1/dialer/privacy/index.html`, he + en) and Store listing: mention that a fresh Store install sends the
+  one-time install code to `ivr.top` once (no other data). Owner to approve the wording.
+- 🟠 Setup page: add `&cid=<code>` to the Store link it sends to (owner / server side; not part of this repo's app code).
 
 ## Blockers before distribution
 - ✅ PJSIP license: resolved 2026-11-29. The app is open source under GPL-3.0-or-later (LICENSE, LICENSING.md); no Teluu license needed.

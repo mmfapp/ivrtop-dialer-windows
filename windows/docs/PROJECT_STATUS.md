@@ -1,6 +1,6 @@
 ﻿# Project status – IVRTOP Dialer for Windows
 
-**Updated:** 2026-11-27 · **Version:** 1.0.0-beta.3 · **Stage:** **builds and runs** on Windows x64. Not yet tested against a real PBX
+**Updated:** 2026-12-06 · **Version:** 1.0.0-beta.3 · **Stage:** **builds and runs** on Windows x64. Not yet tested against a real PBX
 
 ## Summary
 - The first build ran on 2026-11-26 on a Windows 11 x64 machine (VS Build Tools 2022 v143, .NET SDK 10).
@@ -9,6 +9,23 @@
 - **The app launches:** the SIP engine comes up ("SIP engine started: pjsip 2.15.1"), and the main window and setup screen render correctly in Hebrew/RTL.
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
+
+## 2026-12-06 – Automatic setup after a Microsoft Store install
+- Owner approved the redeem server for this feature only (exception to CLAUDE.md rule 9). Flow and rules: AUTO_PROVISIONING.md.
+- New: `Core/Activation/StoreInstallCode.cs` (code check `^[A-Za-z0-9]{24}$`, request JSON, `customPolicyField1` from the
+  license JSON, parsing `{"ok":true,"setup":…}` through `SetupLink.ReadParameters`/`TryParse`), `App/Services/StoreInstallSetup.cs`
+  (StoreContext + InitializeWithWindow, product SKU `CollectionData.CampaignId` → license fallback, POST to
+  `https://ivr.top/pbx/api/dialer-install/redeem`, own `HttpClient` "store-install" with a 15 s timeout, then
+  `ActivationRouter.HandleAsync(Setup, "store")`), `AppSettings.StoreInstallCodeHandled`, `WindowManager.Compact`.
+  Called from `App.OnLaunched` under `#if PACKAGED` for `OpenMain` launches only, after the window is shown.
+- Flag: true after any HTTP answer or when accounts already exist; unchanged after a network failure (retried next launch).
+  The code and the answer are never logged; `LogRedactor` also scrubs `cid=`.
+- Unit tests added (`StoreInstallCodeTests`: 8 tests, 24 cases incl. theory rows).
+- **Store package built 2026-12-06 (owner request):** `store-package.ps1 -Version 1.0.1 -Arch x64` → exit 0 (analyzer warnings only) →
+  `windows/artifacts/store/IVRTOP-Dialer-Store-1.0.1-x64.msix` (unsigned, SHA-256 `b94ef70f…de135e7`). Inspected: Identity
+  `mmfApps.2865553CD0DDE` 1.0.1.0 x64; `StoreInstallSetup` and the redeem URL are in the packaged DLLs. **Not installed or run.**
+- **Pending:** unit tests (not run), and an end-to-end test with a real Store install carrying a `cid`
+  (campaign ID retrieval cannot be tested from a sideloaded MSIX).
 
 ## 2026-11-29 – Microsoft Store preparation
 - Product reserved in Partner Center as an **MSIX or PWA app** (the Store re-signs MSIX, so no own certificate is needed for the Store channel).

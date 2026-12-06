@@ -341,3 +341,71 @@ public class SecurityHelpersTests
         Assert.True(CallQuality.EstimateMosX10(400, 40, 10) < 30);
     }
 }
+
+public class StoreInstallCodeTests
+{
+    [Theory]
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv12", true)]
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv1", false)]    // 23
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv123", false)]  // 25
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv1-", false)]
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv1 ", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Code_must_be_24_ascii_letters_or_digits(string? code, bool valid) =>
+        Assert.Equal(valid, StoreInstallCode.IsValidCode(code));
+
+    [Fact]
+    public void Code_rejects_non_ascii_letters_and_digits() =>
+        Assert.False(StoreInstallCode.IsValidCode("אבגדהוזחטיכלמנסעפצקרשתאב"));
+
+    [Fact]
+    public void Request_body_is_json_with_code() =>
+        Assert.Equal("{\"code\":\"AbCdEfGhIjKlMnOpQrStUv12\"}", StoreInstallCode.BuildRequestJson("AbCdEfGhIjKlMnOpQrStUv12"));
+
+    [Fact]
+    public void License_json_custom_policy_field()
+    {
+        Assert.Equal("AbCdEfGhIjKlMnOpQrStUv12", StoreInstallCode.ReadCampaignIdFromLicenseJson("{\"customPolicyField1\":\"AbCdEfGhIjKlMnOpQrStUv12\",\"other\":1}"));
+        Assert.Null(StoreInstallCode.ReadCampaignIdFromLicenseJson("{\"other\":1}"));
+        Assert.Null(StoreInstallCode.ReadCampaignIdFromLicenseJson("{\"customPolicyField1\":5}"));
+        Assert.Null(StoreInstallCode.ReadCampaignIdFromLicenseJson("not json"));
+        Assert.Null(StoreInstallCode.ReadCampaignIdFromLicenseJson(""));
+        Assert.Null(StoreInstallCode.ReadCampaignIdFromLicenseJson(null));
+    }
+
+    [Fact]
+    public void Redeem_answer_with_setup_parses_like_a_link()
+    {
+        Assert.True(StoreInstallCode.TryReadSetup("{\"ok\":true,\"setup\":\"u=101&p=S3cr%26t!&name=%D7%9E%D7%A9%D7%A8%D7%93\"}", out var p));
+        Assert.True(SetupLink.TryParse(p, out var list, out _));
+        var d = Assert.Single(list);
+        Assert.Equal(SetupLink.DefaultDomain, d.Domain);
+        Assert.Equal("101", d.Username);
+        Assert.Equal("S3cr&t!", d.Password);
+        Assert.Equal("משרד", d.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("{\"ok\":false,\"setup\":\"u=101&p=x\"}")]
+    [InlineData("{\"ok\":\"true\",\"setup\":\"u=101&p=x\"}")]
+    [InlineData("{\"ok\":true}")]
+    [InlineData("{\"ok\":true,\"setup\":\"\"}")]
+    [InlineData("{\"ok\":true,\"setup\":\"u=101\"}")]               // no password
+    [InlineData("{\"ok\":true,\"setup\":\"u=1 01&p=x\"}")]          // bad user
+    [InlineData("{\"ok\":true,\"setup\":\"u=101&p=x&d=bad_host!\"}")] // bad domain
+    [InlineData("[1,2]")]
+    [InlineData("not json")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Redeem_answer_without_valid_setup_is_rejected(string? json) =>
+        Assert.False(StoreInstallCode.TryReadSetup(json, out _));
+
+    [Fact]
+    public void Redeem_answer_with_oversized_setup_is_rejected() =>
+        Assert.False(StoreInstallCode.TryReadSetup("{\"ok\":true,\"setup\":\"u=101&p=x&name=" + new string('a', StoreInstallCode.MaxSetupLength) + "\"}", out _));
+
+    [Fact]
+    public void Store_link_cid_is_redacted_in_logs() =>
+        Assert.DoesNotContain("AbCdEfGhIjKlMnOpQrStUv12", LogRedactor.Redact("https://apps.microsoft.com/detail/x?cid=AbCdEfGhIjKlMnOpQrStUv12"));
+}

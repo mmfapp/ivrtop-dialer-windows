@@ -27,6 +27,32 @@ App: ActivationParser + SetupLink validate every field
 The customer can also paste the link into the setup screen ("Setup link" field). The https link, the `ivrtop-dialer://` link
 and a bare `user=…&pass=…` string all work.
 
+## Automatic setup after a Microsoft Store install (MSIX only)
+The Windows counterpart of Google Play's Install Referrer. The only server call in the setup flow; approved by the owner
+(2026-12-06) as an exception to CLAUDE.md rule 9 for this feature only.
+```
+Setup page sends the customer to the Store with &cid=<code>   (24 chars [A-Za-z0-9], single-use, valid 48 h, not a password)
+   → Store installs the MSIX → customer opens the app (normal launch = OpenMain)
+   → StoreInstallSetup (App/Services), after the window is shown, only when:
+        PACKAGED build · AppSettings.StoreInstallCodeHandled == false · no accounts
+        (accounts already exist → the flag is set to true and nothing else happens)
+   → campaign ID: StoreContext.GetDefault() + InitializeWithWindow
+        → GetStoreProductForCurrentAppAsync → SKU with IsInUserCollection → CollectionData.CampaignId
+        → otherwise GetAppLicenseAsync → ExtendedJsonData → "customPolicyField1"
+   → code must match ^[A-Za-z0-9]{24}$ (StoreInstallCode.IsValidCode), otherwise stop
+   → POST https://ivr.top/pbx/api/dialer-install/redeem  {"code":"…"}   (own HttpClient, 15 s timeout, 64 KB max answer)
+        200 → {"ok":true,"setup":"u=..&p=..&name=.."}     404 → invalid, already used or expired
+   → any HTTP answer: StoreInstallCodeHandled = true · network failure/timeout: unchanged, retried on the next launch
+   → setup → SetupLink.ReadParameters + TryParse → ActivationRouter.HandleAsync(Setup, source "store")
+   → the usual confirmation card: nothing is saved until the user confirms
+```
+- The code and the server's answer are never logged (only "redeemed" / "not redeemed" / exception type names).
+  `LogRedactor` also scrubs `cid=` from URLs.
+- Pure logic (code check, request body, license JSON, answer parsing) is in `Core/Activation/StoreInstallCode.cs`
+  with unit tests (`StoreInstallCodeTests`).
+- If the Store gives no code (sideloaded MSIX, Store link without `cid`), nothing happens and the flag stays false;
+  the Store is asked again on each launch until an account exists.
+
 ## Parameters
 | Parameter | Required | Notes |
 |---|---|---|

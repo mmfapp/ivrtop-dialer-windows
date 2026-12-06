@@ -27,6 +27,8 @@ Instructions for any AI or human developer continuing this project. Read this fi
    Never hardcode UI strings. Hebrew is the default. Phone numbers, IPs, domains and SIP URIs are always rendered LTR.
 9. **No backend.** The owner decided setup is a link with credentials (no Node or MongoDB). Don't add a server without explicit approval.
    If one is ever approved: Node.js + Express, CommonJS only, JavaScript only, `require` at the top, MongoDB/Mongoose, Docker Compose, Nginx.
+   **Approved exception (2026-12-06):** the Microsoft Store install-code redeem call (`POST https://ivr.top/pbx/api/dialer-install/redeem`,
+   `StoreInstallSetup`) for automatic setup after a Store install, this feature only. See `windows/docs/AUTO_PROVISIONING.md`.
    Setup links carry the password by owner decision. Never log them (`LogRedactor`) and always ask the user to confirm before saving.
 10. **Do not modify production systems** (PBX, DNS, live website) without explicit approval.
 11. Don't change existing Android/iOS apps. Coordinate through `contracts/`.

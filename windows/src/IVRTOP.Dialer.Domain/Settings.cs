@@ -87,6 +87,12 @@ public sealed class AppSettings
     public bool SyncHistoryWithIvrtop { get; set; }
     public bool AppLockEnabled { get; set; }
 
+    /// <summary>
+    /// MSIX only: the Microsoft Store install code (campaign ID) was redeemed, or no longer matters because accounts exist.
+    /// Stays false after a network failure so the next launch retries. See StoreInstallSetup.
+    /// </summary>
+    public bool StoreInstallCodeHandled { get; set; }
+
     public CrmSettings Crm { get; set; } = new();
 }
 

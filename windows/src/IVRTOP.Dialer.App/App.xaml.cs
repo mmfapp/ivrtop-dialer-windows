@@ -84,6 +84,13 @@ public partial class App : Application
 
         _ = Task.Run(StartBackgroundServicesAsync);
         await Services.GetRequiredService<ActivationRouter>().HandleAsync(activation);
+
+#if PACKAGED
+        // Microsoft Store install referrer: only a normal launch of the MSIX, after the window is shown.
+        // The service checks the "handled" flag and the accounts itself, and never throws.
+        if (activation.Kind == ActivationKind.OpenMain)
+            _ = Services.GetRequiredService<StoreInstallSetup>().RunAsync();
+#endif
     }
 
     private async Task StartBackgroundServicesAsync()
@@ -238,6 +245,16 @@ public partial class App : Application
             sp.GetRequiredService<ISettingsStore>(), sp.GetRequiredService<ICallManager>(),
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("updates"), sp.GetRequiredService<ILogger<VelopackUpdateService>>()));
         s.AddSingleton<IPbxIntegrationProvider, NullPbxProvider>();
+        // Own client for the Store install-code redeem call (15 s timeout, small answers only).
+        s.AddHttpClient("store-install", c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(15);
+            c.MaxResponseContentBufferSize = 64 * 1024;
+        });
+        s.AddSingleton(sp => new StoreInstallSetup(
+            sp.GetRequiredService<ISettingsStore>(), sp.GetRequiredService<ISipAccountManager>(),
+            sp.GetRequiredService<WindowManager>(), sp.GetRequiredService<ActivationRouter>(),
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient("store-install"), sp.GetRequiredService<ILogger<StoreInstallSetup>>()));
 
         // Integrations
         s.AddHttpClient<CrmIntegration>();

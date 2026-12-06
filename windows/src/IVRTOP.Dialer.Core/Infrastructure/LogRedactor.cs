@@ -21,7 +21,7 @@ public static partial class LogRedactor
     [GeneratedRegex(@"(Bearer\s+)[A-Za-z0-9._~+/=-]+", RegexOptions.IgnoreCase)]
     private static partial Regex Bearer();
 
-    [GeneratedRegex(@"([?&#](?:token|code|pass|p)=)[^&\s]+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"([?&#](?:token|code|pass|p|cid)=)[^&\s]+", RegexOptions.IgnoreCase)]
     private static partial Regex UrlToken();
 
     public static string Redact(string? text)

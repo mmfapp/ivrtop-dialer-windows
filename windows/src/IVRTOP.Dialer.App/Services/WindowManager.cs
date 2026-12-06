@@ -23,6 +23,7 @@ public sealed partial class WindowManager(ISettingsStore settings, ThemeService 
     private readonly Dictionary<Guid, IncomingCallWindow> _incoming = [];
 
     public MainWindow? Main => _main;
+    public CompactWindow? Compact => _compact;
     public bool IsMainVisible => _main?.AppWindow.IsVisible == true;
 
     public void Initialize()
