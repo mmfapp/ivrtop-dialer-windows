@@ -28,7 +28,8 @@ Run with the OpenSSL folder on `PATH` (`libcrypto-4-x64.dll`, `libssl-4-x64.dll`
 `ivr_spike <user> <domain> [tls|tcp|udp] [srtp|srtp-mand|none] [local_sip_port]`. The password is read from the console without echo.
 **Nothing is sent to the PBX until you type `r`** (one REGISTER per `r`, Fail2Ban rule 6).
 Commands: `r` register · `u` unregister · `c <num>` call · `a` answer · `h` hang up · `o` hold/resume · `m` mute ·
-`d <digits>` DTMF · `t <num>` blind transfer · `s` stats · `w <ms>` wait · `q` quit.
+`d <digits>` DTMF · `t <num>` blind transfer · `s` stats · `w <ms>` wait · `q` quit ·
+`l` list audio devices · `R` rescan · `v <cap> <play>` choose devices (-1/-2 = default) · `b <num>` watch BLF · `B <id>` stop.
 `IVR_VERBOSE=1` shows info logs. `IVR_SIP_TRACE=1` prints raw SIP. `IVR_TEST_AUDIO=1` uses a 440 Hz tone instead of the
 microphone and writes received audio to `ivr_test_rx.wav` in the current folder (all three: spike build only).
 Build note: the `ausine` and `aufile` modules must be in baresip's `-DMODULES` list for `IVR_TEST_AUDIO`.
@@ -39,5 +40,9 @@ set IVR_TEST_AUDIO=1
 ivr_spike bob   <lan-ip> udp srtp 5092     # then: a
 ivr_spike alice <lan-ip> udp srtp 5091     # then: c sip:bob@<lan-ip>:5092, d 123, o, s, h
 ```
+
+Mock PBX (registrar + presence notifier, no real PBX needed): `python -I mac/spike/mock_pbx.py <lan-ip> 5070 [--auth-fail]`,
+then `ivr_spike alice <lan-ip>:5070 udp none 5091` and `r`, `b 101`. It sends Asterisk-style PIDF NOTIFYs (Ready, On the phone,
+Ringing, On hold, Unavailable). `--auth-fail` answers 401 to everything: the mock log must show one REGISTER pair, then nothing.
 
 ## Results so far (2026-12-06, Windows x64): see docs/MACOS_PLAN.md "Spike results"

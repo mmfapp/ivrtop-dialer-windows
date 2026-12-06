@@ -64,16 +64,17 @@ Built: libre + baresip 4.13.0 static (OpenSSL 4.1, Opus 1.5.2), modules g711/opu
 | Item | Result |
 |---|---|
 | Licence | ✅ libre and baresip `LICENSE` files: BSD-3-Clause (checked in the source) |
-| Fail2Ban retry control | ✅ in code, ⏳ not tested: libre's `sipreg` retries failures by itself (30 s..30 min). The wrapper calls `ua_stop_register()` after every failure (deferred 0 ms timer). The destructor cancels the retry timer and sends nothing when not registered. Needs a check with a wrong password on a test extension (expect exactly 1 challenged REGISTER pair, then silence) |
+| Fail2Ban retry control | ✅ tested against `mac/spike/mock_pbx.py --auth-fail` (401 to everything): exactly one REGISTER pair (unauthenticated + authenticated), then 75 s of silence and no SUBSCRIBE. libre's `sipreg` would retry on its own (30 s..30 min); the wrapper calls `ua_stop_register()` after every failure. Still to repeat once against Asterisk with a test extension |
 | TLS verification | ✅ verification + hostname check are on by default; OpenSSL gets roots from the Windows ROOT store (`ivr_sysroots_win.c`). The macOS version (`ivr_sysroots_apple.c`, Keychain anchors) is written but not built |
 | SRTP | ✅ libre has SRTP built in (no libsrtp). Loopback call: `srtp=1` |
 | Call between two engine instances (LAN IP, UDP) | ✅ INVITE → incoming → answer → CONFIRMED on both sides, Opus 48 kHz, hold/resume seen by the peer (`remote_hold` 1 → 0) |
-| DTMF RFC 4733 | ✅ `1 5 9 #` received by the peer. The first failure was not DTMF: WASAPI capture delivered no samples, and baresip sends no RTP (and so no DTMF) until the source delivers audio. With the `ausine` test source: RTP both ways, 247 packets, 0 lost |
+| DTMF RFC 4733 | ✅ `1 5 9 #` received by the peer. The first failure was not DTMF: no RTP was sent at all (see the microphone row) |
 | Hang-up / end codes | ✅ BYE + 200 OK on the wire (SIP trace). Codes now match pjsua for CallStateMachine: answered → 200 "Normal call clearing" on both sides (whoever hangs up); reject → 603 Decline; caller cancels → 487 on both sides. The CANCEL's Reason header (Asterisk "Call completed elsewhere") is passed on in the reason text. libre reports a peer BYE/CANCEL as ECONNRESET, so the wrapper translates it |
-| WASAPI microphone capture (Windows spike only) | ⚠️ the source "started" but delivered no samples on this PC. Not relevant on the Mac (CoreAudio). Check only if baresip is ever used on Windows |
+| Microphone capture | ✅ root cause found: the config passed an empty device name; wasapi then calls `GetDevice("")` instead of the default endpoint and the capture thread exits, and baresip sends no RTP until the source delivers audio. Now the device is always `default` (coreaudio accepts it too). Real microphone → RTP confirmed |
 | REGISTER / calls / transfer / BLF against Asterisk 22 | ⏳ needs a test extension (owner) |
-| BLF | ⏳ baresip `presence` speaks PIDF presence, not the `dialog` event package. Asterisk hints may need dialog, so this may need its own small subscriber on libre `sipevent` |
-| Audio device list/selection, EC, recording, conference, SIP INFO DTMF, MWI parsing | ⏳ return `ENOSYS` for now |
+| BLF | ✅ against the mock: own subscriber on libre `sipevent`, "presence" package (PIDF), same as the PJSIP build (the Windows app also uses presence, not dialog). Asterisk notes Ready / On the phone / Ringing / On hold / Unavailable → AVAILABLE / BUSY / RINGING / HOLD / OFFLINE (same rules as `map_blf`). Subscribes only once an account is registered. After 401/403/407 no retry until the next successful REGISTER (Fail2Ban); other failures back off 1..30 min; removing sends Expires: 0. Still to check against Asterisk hints |
+| Audio devices | ✅ list (driver's capture + playback lists, one index table like pjmedia), rescan (reloads the driver module, only when no call is active), selection (stored for the next call: the microphone is never opened while idle; active calls switch at once). Mid-call switch confirmed (sending continued). wasapi names are endpoint ids; coreaudio gives real names |
+| EC, recording, conference, SIP INFO DTMF, MWI parsing, capture level | ⏳ return `ENOSYS` / 0 for now |
 
 Lessons: incoming INVITEs need `call_accept yes` (otherwise baresip waits for a UI module to accept). baresip ignores
 127.0.0.1, so loopback tests use the LAN IP. The Opus codec name must be `opus/48000/2`.

@@ -7,7 +7,10 @@
  * Nothing is sent to the PBX until you type "r". Every REGISTER is one deliberate action (Fail2Ban, rule 6).
  *
  * Commands:  r register · u unregister · c <number> call · a answer · h hang up · o hold/resume
- *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · s stats · q quit
+ *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · s stats · w <ms> wait · q quit
+ *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
+ *            b <number> watch an extension's BLF · B <id> stop watching
+ * When stdin is not a console (scripted test), the first stdin line is the password.
  */
 #include "ivrtop_sip.h"
 #include <stdio.h>
@@ -54,6 +57,21 @@ static void IVR_CALL on_media(int call, int active, int lh, int rh)
 
 static void IVR_CALL on_dtmf(int call, int d) { printf("[dtmf] call=%d '%c'\n", call, d); }
 static void IVR_CALL on_xfer(int call, int code, int fin) { printf("[transfer] call=%d code=%d final=%d\n", call, code, fin); }
+static void IVR_CALL on_buddy(int id, int st, const char *note)
+{
+    static const char *n[] = { "UNKNOWN", "AVAILABLE", "BUSY", "RINGING", "OFFLINE", "HOLD" };
+    printf("[blf] buddy=%d %s \"%s\"\n", id, st >= 0 && st <= 5 ? n[st] : "?", note);
+}
+
+static void list_devices(void)
+{
+    ivr_audio_device d;
+    int n = ivr_audio_dev_count();
+    printf("%d audio devices (-1 / -2 = system default):\n", n);
+    for (int i = 0; i < n; i++)
+        if (!ivr_audio_dev_info(i, &d))
+            printf("  %2d %s in=%d out=%d  %s\n", d.index, d.driver, d.input_count, d.output_count, d.name);
+}
 static void IVR_CALL on_log(int level, const char *msg) { if (level <= (getenv("IVR_VERBOSE") ? 5 : 3)) printf("[log%d] %s", level, msg); }
 
 static void read_password(char *buf, size_t sz)
@@ -124,6 +142,7 @@ int main(int argc, char **argv)
     memset(&cb, 0, sizeof(cb));
     cb.on_reg_state = on_reg; cb.on_incoming_call = on_inc; cb.on_call_state = on_state;
     cb.on_call_media_state = on_media; cb.on_dtmf = on_dtmf; cb.on_transfer_status = on_xfer; cb.on_log = on_log;
+    cb.on_buddy_state = on_buddy;
 
     err = ivr_init(&ic, &cb);
     if (err) { check("ivr_init", err); return 1; }
@@ -168,8 +187,24 @@ int main(int argc, char **argv)
             break;
         }
         case 'w': msleep(atoi(arg)); break;
+        case 'l': list_devices(); break;
+        case 'R': check("audio refresh", ivr_audio_refresh()); list_devices(); break;
+        case 'v': {
+            int cap = -1, play = -2;
+            sscanf(arg, "%d %d", &cap, &play);
+            check("set devices", ivr_audio_set_devices(cap, play));
+            break;
+        }
+        case 'b': {
+            int id = -1;
+            dest_uri(arg, uri, sizeof(uri));
+            check("buddy add", ivr_buddy_add(uri, &id));
+            printf("buddy %d = %s\n", id, uri);
+            break;
+        }
+        case 'B': check("buddy remove", ivr_buddy_remove(atoi(arg))); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s q\n");
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> w<ms> q\n");
         }
     }
 done:

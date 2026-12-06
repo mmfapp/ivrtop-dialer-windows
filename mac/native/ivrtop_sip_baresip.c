@@ -34,6 +34,14 @@
 #define IVR_MAX_ACCOUNTS 16
 #define IVR_MAX_CALLS    16
 #define IVR_AOR_MAX      2048
+#define IVR_MAX_BUDDIES  128
+#define IVR_MAX_DEVS     64
+
+#if defined(_WIN32)
+#  define IVR_AUDIO_DRIVER "wasapi"
+#else
+#  define IVR_AUDIO_DRIVER "coreaudio"
+#endif
 
 /* error codes (positive errno values, like libre; 0 = success) */
 #define IVR_E_NOT_INIT   ENODEV
@@ -61,12 +69,34 @@ typedef struct ivr_call {
     int          hangup_code;  /* status we sent on a local hang-up, 0 = none */
 } ivr_call;
 
+/* BLF over the SIP "presence" event package (PIDF), like the PJSIP build (Asterisk res_pjsip_exten_state). */
+typedef struct ivr_buddy {
+    int            used;
+    char           uri[256];
+    struct sipsub *sub;
+    struct tmr     tmr;          /* resubscribe timer */
+    int            failc;
+    int            auth_failed;  /* 401/403/407: no retry until the next successful REGISTER (Fail2Ban) */
+    int            state;        /* last reported ivr_blf */
+} ivr_buddy;
+
+/* one entry per input or output device of the platform driver (a snapshot; see ivr_audio_refresh) */
+typedef struct ivr_dev {
+    char name[128];              /* driver device name: what the driver module expects (wasapi: endpoint id) */
+    int  input;                  /* 1 = capture, 0 = playback */
+    int  channels;
+} ivr_dev;
+
 /* call states, same numbers as pjsip_inv_state (the managed side maps them) */
 enum { ST_NULL = 0, ST_CALLING = 1, ST_INCOMING = 2, ST_EARLY = 3, ST_CONNECTING = 4, ST_CONFIRMED = 5, ST_DISCONNECTED = 6 };
 
 static ivr_callbacks g_cb;
 static ivr_acc       g_acc[IVR_MAX_ACCOUNTS];
 static ivr_call      g_call[IVR_MAX_CALLS];
+static ivr_buddy     g_buddy[IVR_MAX_BUDDIES];
+static ivr_dev       g_dev[IVR_MAX_DEVS];
+static int           g_dev_count;
+static void          buddies_kick(void);
 static thrd_t        g_thread;
 static mtx_t         g_start_mtx;
 static cnd_t         g_start_cnd;
@@ -235,8 +265,9 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
             g_acc[a].unregistering = 0;
             if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), 0, 0);
         }
-        else if (g_cb.on_reg_state) {
-            g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), g_acc[a].regint, 1);
+        else {
+            if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), g_acc[a].regint, 1);
+            buddies_kick();   /* registered: start BLF subscriptions that are waiting (and clear auth stops) */
         }
         break;
 
@@ -400,6 +431,11 @@ static int engine_thread(void *arg)
         g_acc[i].ua = NULL;
     }
     memset(g_call, 0, sizeof(g_call));
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
+        tmr_cancel(&g_buddy[i].tmr);
+        g_buddy[i].sub = mem_deref(g_buddy[i].sub);
+        g_buddy[i].used = 0;
+    }
     bevent_unregister(event_handler);
     ua_close();
     module_app_unload();
@@ -427,19 +463,20 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     g_cb = *cb;
     memset(g_acc, 0, sizeof(g_acc));
     memset(g_call, 0, sizeof(g_call));
+    memset(g_buddy, 0, sizeof(g_buddy));
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) tmr_init(&g_buddy[i].tmr);
+    g_dev_count = 0;
     snprintf(g_ua_name, sizeof(g_ua_name), "%s", cfg->user_agent ? cfg->user_agent : "IVRTOP Dialer");
 
     /* audio modules: the platform driver; spike only: IVR_TEST_AUDIO=1 -> 440 Hz tone instead of the microphone and
        playback into a WAV file instead of the speakers (loopback tests without touching the user's audio devices) */
-#if defined(_WIN32)
-    const char *drv = "wasapi";
-#else
-    const char *drv = "coreaudio";
-#endif
+    /* device "default", never empty: wasapi treats "" as a device id, GetDevice("") fails and the capture thread exits,
+       so no RTP (and no DTMF) is ever sent. coreaudio accepts both. */
+    const char *drv = IVR_AUDIO_DRIVER;
     char src[64], play[64], alert[64], extra[96] = "";
-    snprintf(src, sizeof(src), "%s,", drv);
-    snprintf(play, sizeof(play), "%s,", drv);
-    snprintf(alert, sizeof(alert), "%s,", drv);
+    snprintf(src, sizeof(src), "%s,default", drv);
+    snprintf(play, sizeof(play), "%s,default", drv);
+    snprintf(alert, sizeof(alert), "%s,default", drv);
 #ifdef IVR_SPIKE_TRACE
     if (getenv("IVR_TEST_AUDIO")) {
         snprintf(src, sizeof(src), "ausine,440");
@@ -493,6 +530,11 @@ IVR_API int IVR_CALL ivr_shutdown(void)
 {
     if (!g_running) return 0;
     re_thread_enter();
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {        /* un-SUBSCRIBE (Expires: 0) while the loop still runs */
+        tmr_cancel(&g_buddy[i].tmr);
+        g_buddy[i].sub = mem_deref(g_buddy[i].sub);
+        g_buddy[i].used = 0;
+    }
     ua_stop_all(false);   /* hangs up calls and unregisters; re_main exits when done */
     re_thread_leave();
     /* re_main returns after ua_stop_all finishes (it calls re_cancel); force it after a short grace period */
@@ -845,18 +887,325 @@ IVR_API int IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out)
 IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path) { (void)call_id; (void)wav_path; return IVR_E_NOTSUP; }
 IVR_API int IVR_CALL ivr_call_record_stop(int call_id) { (void)call_id; return IVR_E_NOTSUP; }
 
-/* ------------------------------------------------------------------ audio (TODO(spike)) */
+/* ------------------------------------------------------------------ audio devices
+ *
+ * The driver module (wasapi / coreaudio) lists its devices in ausrc->dev_list and auplay->dev_list when it loads.
+ * We keep one snapshot table: capture devices first, then playback devices; an index is a position in it
+ * (like a pjmedia device index; each entry has input_count or output_count, not both).
+ * Choosing devices only stores them in the config: nothing opens the microphone while idle (same rule as the
+ * PJSIP build's PJSUA_SND_DEV_NO_IMMEDIATE_OPEN). Active calls switch at once.
+ */
 
-IVR_API int IVR_CALL ivr_audio_refresh(void) { return IVR_E_NOTSUP; }
-IVR_API int IVR_CALL ivr_audio_dev_count(void) { return 0; }
-IVR_API int IVR_CALL ivr_audio_dev_info(int index, ivr_audio_device *out) { (void)index; (void)out; return IVR_E_NOTSUP; }
-IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index) { (void)capture_index; (void)playback_index; return IVR_E_NOTSUP; }
+static int any_call_active(void)
+{
+    for (int i = 0; i < IVR_MAX_CALLS; i++) if (g_call[i].used) return 1;
+    return 0;
+}
+
+static void dev_snapshot(void)
+{
+    struct le *le, *de;
+    g_dev_count = 0;
+
+    for (le = list_head(baresip_ausrcl()); le; le = le->next) {
+        const struct ausrc *as = le->data;
+        if (!as->name || strcmp(as->name, IVR_AUDIO_DRIVER)) continue;
+        for (de = list_head(&as->dev_list); de && g_dev_count < IVR_MAX_DEVS; de = de->next) {
+            const struct mediadev *md = de->data;
+            ivr_dev *d = &g_dev[g_dev_count++];
+            snprintf(d->name, sizeof(d->name), "%s", md->name ? md->name : "");
+            d->input = 1;
+            d->channels = md->src.channels ? (int)md->src.channels : 1;
+        }
+    }
+    for (le = list_head(baresip_auplayl()); le; le = le->next) {
+        const struct auplay *ap = le->data;
+        if (!ap->name || strcmp(ap->name, IVR_AUDIO_DRIVER)) continue;
+        for (de = list_head(&ap->dev_list); de && g_dev_count < IVR_MAX_DEVS; de = de->next) {
+            const struct mediadev *md = de->data;
+            ivr_dev *d = &g_dev[g_dev_count++];
+            snprintf(d->name, sizeof(d->name), "%s", md->name ? md->name : "");
+            d->input = 0;
+            d->channels = md->play.channels ? (int)md->play.channels : 2;
+        }
+    }
+}
+
+IVR_API int IVR_CALL ivr_audio_refresh(void)
+{
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    /* the driver enumerates devices only when it loads: reload it to see plugged/unplugged devices.
+       Never while a call is active (its streams use the driver); then only the snapshot is rebuilt. */
+    if (!any_call_active()) {
+        module_unload(IVR_AUDIO_DRIVER);
+        err = module_load(".", IVR_AUDIO_DRIVER);
+    }
+    dev_snapshot();
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_audio_dev_count(void)
+{
+    int n;
+    if (!engine_ready()) return 0;
+    re_thread_enter();
+    if (g_dev_count == 0) dev_snapshot();
+    n = g_dev_count;
+    re_thread_leave();
+    return n;
+}
+
+IVR_API int IVR_CALL ivr_audio_dev_info(int index, ivr_audio_device *out)
+{
+    int err = 0;
+    if (!out) return EINVAL;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    if (g_dev_count == 0) dev_snapshot();
+    if (index < 0 || index >= g_dev_count) err = ENOENT;
+    else {
+        memset(out, 0, sizeof(*out));
+        out->index = index;
+        snprintf(out->name, sizeof(out->name), "%s", g_dev[index].name);
+        snprintf(out->driver, sizeof(out->driver), "%s", IVR_AUDIO_DRIVER);
+        out->input_count = g_dev[index].input ? g_dev[index].channels : 0;
+        out->output_count = g_dev[index].input ? 0 : g_dev[index].channels;
+    }
+    re_thread_leave();
+    return err;
+}
+
+/* -1 (capture) / -2 (playback), or any negative index = the system default device */
+IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index)
+{
+    struct config *cfg;
+    char cap[128], play[128];
+    int err = 0;
+
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    if (g_dev_count == 0) dev_snapshot();
+
+    if (capture_index < 0) snprintf(cap, sizeof(cap), "default");
+    else if (capture_index < g_dev_count && g_dev[capture_index].input) snprintf(cap, sizeof(cap), "%s", g_dev[capture_index].name);
+    else err = EINVAL;
+
+    if (playback_index < 0) snprintf(play, sizeof(play), "default");
+    else if (playback_index < g_dev_count && !g_dev[playback_index].input) snprintf(play, sizeof(play), "%s", g_dev[playback_index].name);
+    else err = EINVAL;
+
+    cfg = conf_config();
+    if (!err && cfg) {
+        /* new calls use these (audio_alloc reads the config) */
+        snprintf(cfg->audio.src_mod, sizeof(cfg->audio.src_mod), "%s", IVR_AUDIO_DRIVER);
+        snprintf(cfg->audio.src_dev, sizeof(cfg->audio.src_dev), "%s", cap);
+        snprintf(cfg->audio.play_mod, sizeof(cfg->audio.play_mod), "%s", IVR_AUDIO_DRIVER);
+        snprintf(cfg->audio.play_dev, sizeof(cfg->audio.play_dev), "%s", play);
+        snprintf(cfg->audio.alert_mod, sizeof(cfg->audio.alert_mod), "%s", IVR_AUDIO_DRIVER);
+        snprintf(cfg->audio.alert_dev, sizeof(cfg->audio.alert_dev), "%s", play);
+
+        /* active calls switch now (device change mid-call, e.g. a headset was plugged in) */
+        for (int i = 0; i < IVR_MAX_CALLS; i++) {
+            struct audio *au;
+            if (!g_call[i].used || !(au = call_audio(g_call[i].call))) continue;
+            if (g_call[i].state != ST_CONFIRMED && g_call[i].state != ST_CONNECTING) continue;
+            int e1 = audio_set_source(au, IVR_AUDIO_DRIVER, cap);
+            int e2 = audio_set_player(au, IVR_AUDIO_DRIVER, play);
+            if (!err) err = e1 ? e1 : e2;
+        }
+    }
+    re_thread_leave();
+    return err;
+}
+
 IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms) { (void)audio_flags; (void)ec_tail_ms; return IVR_E_NOTSUP; }
 IVR_API int IVR_CALL ivr_audio_capture_level(void) { return 0; }
 IVR_API int IVR_CALL ivr_audio_echo_test(int enable) { (void)enable; return IVR_E_NOTSUP; }
 IVR_API int IVR_CALL ivr_codec_set_priority(const char *codec_id, int priority) { (void)codec_id; (void)priority; return IVR_E_NOTSUP; }
 
-/* ------------------------------------------------------------------ presence / BLF (TODO(spike): dialog event package) */
+/* ------------------------------------------------------------------ presence / BLF
+ *
+ * SUBSCRIBE to the "presence" event package (PIDF) with the first registered account, like pjsua buddies in the
+ * Windows build. Asterisk (res_pjsip_exten_state) notes: Ready / On the phone / Ringing / On hold / Unavailable.
+ * Fail2Ban: a SUBSCRIBE authenticates with the account password too. After 401/403/407 a buddy is not retried
+ * until the account registers again; other failures retry with backoff (1 min .. 30 min).
+ */
 
-IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id) { (void)uri; (void)out_buddy_id; return IVR_E_NOTSUP; }
-IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id) { (void)buddy_id; return IVR_E_NOTSUP; }
+static void buddy_report(int id, int state, const char *note)
+{
+    g_buddy[id].state = state;
+    if (g_cb.on_buddy_state) g_cb.on_buddy_state(id, state, note ? note : "");
+}
+
+/* same rules as map_blf() in the PJSIP wrapper */
+static int pidf_to_blf(const char *body, char *note, size_t cap)
+{
+    const char *p, *q;
+    int open = 0;
+
+    note[0] = 0;
+    if ((p = strstr(body, "<note")) && (p = strchr(p, '>')) && (q = strstr(p + 1, "</"))) {
+        size_t n = (size_t)(q - (p + 1));
+        if (n >= cap) n = cap - 1;
+        memcpy(note, p + 1, n);
+        note[n] = 0;
+    }
+    if ((p = strstr(body, "<basic")) && (p = strchr(p, '>'))) {
+        while (*++p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {}
+        open = strncmp(p, "open", 4) == 0;
+    }
+
+    if (strstr(note, "Ringing") || strstr(note, "ringing")) return IVR_BLF_RINGING;
+    if (strstr(note, "hold") || strstr(note, "Hold")) return IVR_BLF_HOLD;
+    if (strstr(body, "on-the-phone") || strstr(body, ":busy") || strstr(note, "phone") || strstr(note, "Busy")
+        || strstr(note, "In use"))
+        return IVR_BLF_BUSY;
+    if (p) return open ? IVR_BLF_AVAILABLE : IVR_BLF_OFFLINE;
+    return IVR_BLF_UNKNOWN;
+}
+
+static int buddy_auth_handler(char **username, char **password, const char *realm, void *arg)
+{
+    return account_auth(arg, username, password, realm);
+}
+
+static void buddy_notify_handler(struct sip *sip, const struct sip_msg *msg, void *arg)
+{
+    ivr_buddy *b = arg;
+    int id = (int)(b - g_buddy);
+    const struct sip_hdr *ct = sip_msg_hdr(msg, SIP_HDR_CONTENT_TYPE);
+    char body[8192], note[128];
+    size_t n = mbuf_get_left(msg->mb);
+
+    if (ct && pl_strcasecmp(&ct->val, "application/pidf+xml")) {
+        sip_treplyf(NULL, NULL, sip, msg, false, 415, "Unsupported Media Type",
+                    "Accept: application/pidf+xml\r\nContent-Length: 0\r\n\r\n");
+        return;
+    }
+    (void)sip_treply(NULL, sip, msg, 200, "OK");
+    b->failc = 0;
+
+    if (!ct || n == 0) { buddy_report(id, IVR_BLF_UNKNOWN, ""); return; }   /* empty NOTIFY (pending) */
+    if (n >= sizeof(body)) n = sizeof(body) - 1;
+    memcpy(body, mbuf_buf(msg->mb), n);
+    body[n] = 0;
+    buddy_report(id, pidf_to_blf(body, note, sizeof(note)), note);
+}
+
+static void buddy_tmr_handler(void *arg);
+static void buddy_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg);
+
+static uint32_t buddy_backoff(ivr_buddy *b)
+{
+    uint32_t f = (uint32_t)(b->failc < 5 ? b->failc : 5);
+    uint32_t wait = 60u << f;                              /* 1, 2, 4 .. 30 min */
+    b->failc++;
+    return wait > 1800 ? 1800 : wait;
+}
+
+static int buddy_subscribe(ivr_buddy *b)
+{
+    struct ua *ua = NULL;
+    const char *routev[1];
+
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++)
+        if (g_acc[i].used && ua_isregistered(g_acc[i].ua)) { ua = g_acc[i].ua; break; }
+    if (!ua) return ENOENT;   /* waits; buddies_kick() runs on the next successful REGISTER */
+
+    routev[0] = ua_outbound(ua);
+    return sipevent_subscribe(&b->sub, uag_sipevent_sock(), b->uri, NULL, account_aor(ua_account(ua)),
+                              "presence", NULL, 600, ua_cuser(ua), routev, routev[0] ? 1 : 0,
+                              buddy_auth_handler, ua_account(ua), true, NULL,
+                              buddy_notify_handler, buddy_close_handler, b, "Accept: application/pidf+xml\r\n");
+}
+
+static void buddy_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg)
+{
+    ivr_buddy *b = arg;
+    int id = (int)(b - g_buddy);
+    uint32_t wait;
+
+    b->sub = mem_deref(b->sub);
+
+    if (msg && (msg->scode == 401 || msg->scode == 403 || msg->scode == 407)) {
+        b->auth_failed = 1;   /* Fail2Ban: stop; buddies_kick() clears it after the next successful REGISTER */
+        buddy_report(id, IVR_BLF_UNKNOWN, "");
+        return;
+    }
+    if (substate && substate->reason == SIPEVENT_DEACTIVATED) wait = 5;          /* resubscribe soon (RFC 6665) */
+    else if (substate && substate->reason == SIPEVENT_TIMEOUT) wait = 5;
+    else if (substate && pl_isset(&substate->retry_after)) wait = pl_u32(&substate->retry_after);
+    else wait = buddy_backoff(b);
+    (void)err;
+    buddy_report(id, IVR_BLF_UNKNOWN, "");
+    tmr_start(&b->tmr, (uint64_t)wait * 1000, buddy_tmr_handler, b);
+}
+
+static void buddy_tmr_handler(void *arg)
+{
+    ivr_buddy *b = arg;
+    int err;
+    if (!b->used || b->sub || b->auth_failed) return;
+    err = buddy_subscribe(b);
+    /* ENOENT = no registered account: wait for buddies_kick(); other errors: back off */
+    if (err && err != ENOENT) tmr_start(&b->tmr, (uint64_t)buddy_backoff(b) * 1000, buddy_tmr_handler, b);
+}
+
+/* engine thread, after a successful REGISTER */
+static void buddies_kick(void)
+{
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
+        ivr_buddy *b = &g_buddy[i];
+        if (!b->used || b->sub) continue;
+        b->auth_failed = 0;
+        b->failc = 0;
+        tmr_cancel(&b->tmr);
+        (void)buddy_subscribe(b);
+    }
+}
+
+IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id)
+{
+    int slot = -1, err = 0;
+    size_t len;
+
+    if (!uri || !out_buddy_id) return EINVAL;
+    len = strlen(uri);
+    if (len < 5 || len >= sizeof(g_buddy[0].uri) || (strncmp(uri, "sip:", 4) && strncmp(uri, "sips:", 5))
+        || strpbrk(uri, "<>\"\r\n "))
+        return EINVAL;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+
+    re_thread_enter();
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) if (!g_buddy[i].used) { slot = i; break; }
+    if (slot < 0) err = ENOSPC;
+    else {
+        ivr_buddy *b = &g_buddy[slot];
+        tmr_cancel(&b->tmr);
+        memset(b, 0, sizeof(*b));
+        tmr_init(&b->tmr);
+        b->used = 1;
+        snprintf(b->uri, sizeof(b->uri), "%s", uri);
+        *out_buddy_id = slot;
+        int e = buddy_subscribe(b);
+        if (e && e != ENOENT) err = e, b->used = 0;   /* ENOENT = no registered account yet: subscribes later */
+    }
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id)
+{
+    if (buddy_id < 0 || buddy_id >= IVR_MAX_BUDDIES) return EINVAL;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    if (!g_buddy[buddy_id].used) { re_thread_leave(); return ENOENT; }
+    tmr_cancel(&g_buddy[buddy_id].tmr);
+    g_buddy[buddy_id].sub = mem_deref(g_buddy[buddy_id].sub);   /* sends SUBSCRIBE Expires: 0 */
+    g_buddy[buddy_id].used = 0;
+    re_thread_leave();
+    return 0;
+}

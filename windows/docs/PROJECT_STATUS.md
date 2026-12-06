@@ -10,6 +10,13 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-06 – macOS engine: BLF, audio devices, Fail2Ban check
+- BLF over the presence package (PIDF), the same as the Windows build, plus audio device list/rescan/selection in `mac/native/ivrtop_sip_baresip.c`.
+- New `mac/spike/mock_pbx.py` (registrar + presence notifier). Against it: all 5 Asterisk BLF notes map correctly; with `--auth-fail`
+  the engine sent exactly one REGISTER pair and then nothing for 75 s (Fail2Ban stop works).
+- Microphone root cause: an empty device name made wasapi skip the default endpoint. Now `default`; real-microphone RTP confirmed,
+  and a mid-call device switch kept sending. Still not tested against Asterisk.
+
 ## 2026-12-06 – macOS engine spike (baresip)
 - Owner chose baresip/libre. Built libre + baresip 4.13.0 static on Windows x64 and `mac/native/ivrtop_sip_baresip.c` (the same
   `ivrtop_sip.h` ABI) plus the `mac/spike/ivr_spike` CLI. Loopback call between two instances: answered, Opus 48 kHz, SRTP on,

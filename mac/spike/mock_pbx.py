@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""
+mock_pbx.py - a tiny UDP SIP registrar + presence notifier for testing the baresip engine without a real PBX.
+Spike/test tool only. Never point it at, or use it instead of, a production system.
+
+  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--seconds N]
+
+Default mode: REGISTER -> 200 OK. SUBSCRIBE (Event: presence) -> 200 OK, then NOTIFYs with Asterisk-style PIDF:
+Ready, On the phone, Ringing, On hold, Unavailable (one per second).
+--auth-fail: every REGISTER/SUBSCRIBE gets 401 (as with a wrong password). The log shows how many requests arrive,
+so you can check the engine's Fail2Ban behaviour: one challenged pair, then silence.
+"""
+import socket
+import sys
+import time
+import uuid
+
+PIDF = {
+    "Ready": ("open", ""),
+    "On the phone": ("open", "<rpid:activities><rpid:on-the-phone/></rpid:activities>"),
+    "Ringing": ("open", ""),
+    "On hold": ("open", "<rpid:activities><rpid:on-the-phone/></rpid:activities>"),
+    "Unavailable": ("closed", ""),
+}
+
+
+def pidf(entity, note):
+    basic, activity = PIDF[note]
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\r\n'
+        '<presence entity="%s" xmlns="urn:ietf:params:xml:ns:pidf" '
+        'xmlns:dm="urn:ietf:params:xml:ns:pidf:data-model" xmlns:rpid="urn:ietf:params:xml:ns:pidf:rpid">\r\n'
+        "<note>%s</note>\r\n"
+        '<tuple id="mock"><status><basic>%s</basic></status></tuple>\r\n'
+        '<dm:person id="p1">%s</dm:person>\r\n'
+        "</presence>\r\n" % (entity, note, basic, activity)
+    )
+
+
+def parse(data):
+    head, _, body = data.partition("\r\n\r\n")
+    lines = head.split("\r\n")
+    start = lines[0]
+    hdrs = []
+    for line in lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            hdrs.append((k.strip(), v.strip()))
+    return start, hdrs, body
+
+
+def get(hdrs, name, default=None):
+    for k, v in hdrs:
+        if k.lower() == name.lower():
+            return v
+    return default
+
+
+def get_all(hdrs, name):
+    return [v for k, v in hdrs if k.lower() == name.lower()]
+
+
+def reply(sock, addr, hdrs, code, reason, extra="", totag=None):
+    to = get(hdrs, "To")
+    if totag and ";tag=" not in to:
+        to += ";tag=" + totag
+    msg = "SIP/2.0 %d %s\r\n" % (code, reason)
+    for v in get_all(hdrs, "Via"):
+        msg += "Via: %s\r\n" % v
+    msg += "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\n" % (get(hdrs, "From"), to, get(hdrs, "Call-ID"), get(hdrs, "CSeq"))
+    msg += extra + "Content-Length: 0\r\n\r\n"
+    sock.sendto(msg.encode(), addr)
+
+
+def main():
+    ip = sys.argv[1]
+    port = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 5070
+    auth_fail = "--auth-fail" in sys.argv
+    seconds = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 30
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((ip, port))
+    sock.settimeout(0.2)
+    t0 = time.time()
+    counts = {}
+    notify_queue = []  # (due_time, addr, dialog, note)
+    print("mock_pbx on %s:%d auth_fail=%s for %ds" % (ip, port, auth_fail, seconds), flush=True)
+
+    while time.time() - t0 < seconds:
+        now = time.time()
+        while notify_queue and notify_queue[0][0] <= now:
+            _, addr, dlg, note = notify_queue.pop(0)
+            dlg["cseq"] += 1
+            body = pidf(dlg["entity"], note)
+            msg = (
+                "NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
+                "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %d NOTIFY\r\nContact: <sip:mock@%s:%d>\r\n"
+                "Event: presence\r\nSubscription-State: active;expires=600\r\n"
+                "Content-Type: application/pidf+xml\r\nContent-Length: %d\r\n\r\n%s"
+                % (dlg["contact"], ip, port, uuid.uuid4().hex[:12], dlg["from"], dlg["to"], dlg["callid"],
+                   dlg["cseq"], ip, port, len(body.encode()), body)
+            )
+            sock.sendto(msg.encode(), addr)
+            print("%6.1fs -> NOTIFY %s" % (now - t0, note), flush=True)
+        try:
+            data, addr = sock.recvfrom(65535)
+        except socket.timeout:
+            continue
+        start, hdrs, _ = parse(data.decode(errors="replace"))
+        if start.startswith("SIP/2.0"):
+            continue  # responses to our NOTIFYs
+        method = start.split(" ", 1)[0]
+        authed = get(hdrs, "Authorization") is not None or get(hdrs, "Proxy-Authorization") is not None
+        counts[method] = counts.get(method, 0) + 1
+        print("%6.1fs <- %s #%d%s expires=%s" % (time.time() - t0, method, counts[method], " (with auth)" if authed else "",
+                                             get(hdrs, "Expires", "-")), flush=True)
+
+        if auth_fail and method in ("REGISTER", "SUBSCRIBE"):
+            reply(sock, addr, hdrs, 401, "Unauthorized",
+                  'WWW-Authenticate: Digest realm="mock", nonce="%s", algorithm=MD5, qop="auth"\r\n' % uuid.uuid4().hex)
+            continue
+
+        if method == "REGISTER":
+            contact = get(hdrs, "Contact", "")
+            exp = get(hdrs, "Expires", "300")
+            reply(sock, addr, hdrs, 200, "OK", "Contact: %s;expires=%s\r\nExpires: %s\r\n" % (contact, exp, exp), totag="reg1")
+        elif method == "SUBSCRIBE":
+            exp = get(hdrs, "Expires", "600")
+            totag = "sub" + uuid.uuid4().hex[:6]
+            reply(sock, addr, hdrs, 200, "OK", "Expires: %s\r\nContact: <sip:mock@%s:%d>\r\n" % (exp, ip, port), totag=totag)
+            if exp != "0":
+                contact = get(hdrs, "Contact", "").strip("<>").split(">")[0]
+                to = get(hdrs, "To")
+                entity = to.split("<")[-1].split(">")[0] if "<" in to else to.split(";")[0]
+                dlg = {"contact": contact, "from": to + ";tag=" + totag, "to": get(hdrs, "From"),
+                       "callid": get(hdrs, "Call-ID"), "cseq": 0, "entity": entity}
+                base = time.time() + 0.5
+                for i, note in enumerate(["Ready", "On the phone", "Ringing", "On hold", "Unavailable"]):
+                    notify_queue.append((base + i, addr, dlg, note))
+        else:
+            reply(sock, addr, hdrs, 200, "OK")
+
+    print("totals: %s" % counts, flush=True)
+
+
+if __name__ == "__main__":
+    main()
