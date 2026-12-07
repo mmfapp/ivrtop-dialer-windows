@@ -71,5 +71,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Spike: BLF (presence/PIDF, like Windows) and audio device list/rescan/selection work against the mock PBX; Fail2Ban stop verified (mock 401).
 - 🟠 Spike: EC (VPIO vs webrtc_aec) on the Mac; recording, conference, SIP INFO DTMF, MWI parsing.
 - ✅ Codemagic run 1 (2026-12-07): the engine builds on the Mac, universal arm64 + x86_64. It stopped on a false symbol-check failure (fixed).
-- 🟠 Codemagic run 2: confirm the symbol check passes and run the engine tests (`test-engine.sh`) on the Mac for the first time.
+- ✅ Codemagic run 2: symbol check passed; engine tests on the Mac 22/23 (the DTMF failure was test timing, fixed and checked on Windows).
+- 🟠 Codemagic run 3: confirm 23/23 on the Mac.
+- 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - 🟢 Add `/dialer/mac` to `contracts/deep-links.md` and `web/dialer/mac/` together with the Swift `SetupLink` (after the engine decision).

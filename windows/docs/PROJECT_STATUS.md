@@ -10,6 +10,13 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-07 – macOS engine tests on Codemagic
+- Run 2: the symbol check passed, and `test-engine.sh` ran on a Mac for the first time: **22 of 23 checks passed**. Answered call
+  (Opus + SRTP, RTP, hold, codes 200), reject 603, cancel 487, BLF 5 states + un-SUBSCRIBE, Fail2Ban (exactly 2 REGISTERs, no SUBSCRIBE).
+- ❌ → fixed: "DTMF 1 5 9 # received" failed because `#` was missing. Reproduced on Windows with the same script: the test put the hold
+  500 ms after `d 159#`, and 4 RFC 4733 digits take ~1 s, so the hold re-INVITE cut off the last queued digit. With 2.5 s, 9/9 call checks
+  pass on Windows. Not re-run on the Mac yet.
+
 ## 2026-12-07 – First Codemagic run of the macOS engine
 - ✅ On Codemagic (Mac mini M2): OpenSSL 3.5.10, Opus 1.5.2, libre and baresip 4.13.0 and the IVRTOP engine **built** for arm64 + x86_64;
   `libivrtop_sip.a` is universal (lipo: x86_64 arm64) and the xcframework was packed.
