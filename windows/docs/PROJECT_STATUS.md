@@ -10,7 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: Settings window (written, not compiled yet)
+## 2026-12-07 – macOS: Recent calls and post-dial DTMF (written, not compiled yet)
+- Codemagic run 3 of `macos` (commit 0596c1d) passed every step: the Settings window and `AppSettingsTests` compiled and passed.
+- Recent calls: every ended call is saved to `history.json` (newest first, at most 1000; no secrets). The main window has
+  "Dialer" / "Recent calls" tabs; the list has All / Missed / Incoming / Outgoing, search by name or number (digits match
+  formatted numbers), call back (dials at once on the call's account if connected, as on Windows), copy, delete. Unseen
+  missed calls show on the tab and as a Dock badge; Settings > General can clear the history (with confirmation).
+- Post-dial DTMF: "100,,5" dials 100 and, after the call is answered, sends DTMF with 2 s per "," (Windows
+  `SendPausedDtmfAsync`). The number in the call screen and history is without that part. Non-DTMF characters are skipped.
+- IVRTOPCore: `CallRecord`, `CallHistory` (add/cap, filter/search, lenient file reading that drops bad records one by one),
+  `PostDial`; new XCTest `CallHistoryTests`.
+- Not compiled yet.
+
+## 2026-12-07 – macOS: Settings window (compiled in Codemagic run 3)
 - Codemagic run 2 of `macos` (commit 36a6499) passed every step: the icon, `ToneSynth` and its tests, and the notifications compiled;
   the app zip grew to 6.15 MB (icon). `build-app.sh` checks `AppIcon.icns`, so the icon is in the app. Not launched on a Mac yet.
 - New Settings window (app menu > Settings…, ⌘, and "Settings" in the menu bar):

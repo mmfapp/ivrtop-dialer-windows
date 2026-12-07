@@ -31,7 +31,19 @@ struct MainView: View {
                 if let call = model.call {
                     CallView(call: call)
                 } else {
-                    DialerView()
+                    Picker(selection: $model.mainTab) {
+                        Text("Nav_Dialer").tag(MainTab.dialer)
+                        recentLabel.tag(MainTab.recent)
+                    } label: {
+                        Text("AppTitle")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if model.mainTab == .dialer {
+                        DialerView()
+                    } else {
+                        HistoryView()
+                    }
                 }
             }
             if let notice = model.notice {
@@ -48,6 +60,12 @@ struct MainView: View {
             SetupConfirmView().environmentObject(model)
         }
         .onAppear { model.openWindowAction = openWindow }
+    }
+
+    /// "Recent calls", with the number of missed calls not seen yet.
+    private var recentLabel: Text {
+        let n = model.unseenMissedCount
+        return n > 0 ? Text("Nav_History") + Text(verbatim: " (\(n))") : Text("Nav_History")
     }
 }
 

@@ -16,6 +16,8 @@ struct SettingsView: View {
 }
 
 struct GeneralSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var confirmClear = false
     @State private var startAtLogin = false
     @State private var needsApproval = false
     @State private var isDefault = false
@@ -44,8 +46,17 @@ struct GeneralSettingsView: View {
                     }
                 }
             }
+            Section("Settings_Privacy") {
+                LabeledContent("Settings_ClearHistory") {
+                    Button("Settings_ClearHistoryButton", role: .destructive) { confirmClear = true }
+                        .disabled(model.history.isEmpty)
+                }
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog(Text("Settings_ClearHistory"), isPresented: $confirmClear) {
+            Button("Settings_ClearHistoryButton", role: .destructive) { model.clearHistory() }
+        }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }

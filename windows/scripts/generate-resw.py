@@ -402,6 +402,17 @@ mac('Settings_LoginNeedsApproval', 'צריך לאשר את ההפעלה בהגד
 mac('Settings_OpenSystemSettings', 'פתיחת הגדרות המערכת', 'Open System Settings')
 mac('Settings_MakeDefault', 'הגדרה כברירת מחדל', 'Make default')
 mac('Settings_IsDefault', 'החייגן הוא ברירת המחדל', 'The dialer is the default')
+# Recent calls
+for k, win in [('Nav_Dialer', 'Nav_Dialer.Content'), ('Nav_History', 'Nav_History.Content'), ('History_All', 'History_All.Text'),
+               ('History_Missed', 'History_Missed.Text'), ('History_Incoming', 'History_Incoming.Text'),
+               ('History_Outgoing', 'History_Outgoing.Text'), ('History_Search', 'History_Search.PlaceholderText'),
+               ('History_Redial', 'History_Redial' + AN), ('History_Copy', 'History_Copy.Text'), ('History_Delete', 'History_Delete.Text'),
+               ('History_Empty', 'History_Empty.Text'), ('Direction_Incoming', 'Direction_Incoming'), ('Direction_Outgoing', 'Direction_Outgoing'),
+               ('Settings_Privacy', 'Settings_Privacy.Text'), ('Settings_ClearHistory', 'Settings_ClearHistory.Header'),
+               ('Settings_ClearHistoryButton', 'Settings_ClearHistoryButton.Content')]:
+    mac(k, win=win)
+for k in ['Unknown', 'Answered', 'Missed', 'Rejected', 'Cancelled', 'Failed', 'Busy', 'Blocked', 'AnsweredElsewhere', 'Transferred', 'NoAnswer']:
+    mac('Outcome_' + k, win='Outcome_' + k)   # CallOutcome raw values
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

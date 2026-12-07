@@ -25,6 +25,11 @@ struct CallSnapshot: Equatable {
     }
 }
 
+/// The two pages of the main window when there is no call.
+enum MainTab: Hashable {
+    case dialer, recent
+}
+
 /// Per-account runtime state (engine handle, Fail2Ban policy, pending retry).
 private struct AccountRuntime {
     var engineId: Int32 = -1
@@ -56,6 +61,9 @@ final class AppModel: ObservableObject {
         }
     }
     @Published private(set) var audioDevices: [AudioDevice] = []
+    /// Recent calls, newest first (history.json).
+    @Published private(set) var history: [CallRecord] = []
+    @Published var mainTab: MainTab = .dialer
 
     var openWindowAction: OpenWindowAction?
 
@@ -67,6 +75,8 @@ final class AppModel: ObservableObject {
     private let ringer = Ringer()
     private let notifier = CallNotifier()
     private var deviceListener: AudioObjectPropertyListenerBlock?
+    /// DTMF to send once an outgoing call is answered ("100,,5"), by call id.
+    private var pendingPostDial: [UUID: String] = [:]
 
     init() {
         fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
@@ -86,6 +96,8 @@ final class AppModel: ObservableObject {
         notifier.setUp()
         if !accounts.isEmpty { notifier.requestPermission() }
         audioDevices = AudioDevices.all()
+        history = HistoryStore.load()
+        updateDockBadge()
         deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
         engine.onEvent = { [weak self] event in self?.handle(event) }
         engine.start { [weak self] err in
@@ -286,20 +298,37 @@ final class AppModel: ObservableObject {
 
     // MARK: - calls
 
+    /// The Call button: dials what is in the number box.
     func dial() {
-        let target = PhoneNumberNormalizer.parse(dialText)
+        startCall(dialText, preferredAccount: nil, displayName: nil)
+    }
+
+    /// "Call back" in Recent calls: dials at once (the user pressed the button), on the call's account when it is
+    /// connected, as on Windows.
+    func callBack(_ record: CallRecord) {
+        startCall(record.remoteNumber, preferredAccount: record.accountId, displayName: record.remoteDisplayName)
+    }
+
+    private func startCall(_ text: String, preferredAccount: UUID?, displayName: String?) {
+        let target = PhoneNumberNormalizer.parse(text)
         guard target.kind != .empty, target.kind != .invalid else {
             notice = "Dialer_InvalidPaste"
             return
         }
         guard call == nil else { return }
-        guard let a = accounts.first(where: { states[$0.id] == .registered }), let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
+        let registered = accounts.filter { states[$0.id] == .registered }
+        guard let a = registered.first(where: { $0.id == preferredAccount }) ?? registered.first,
+              let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
             notice = "Dialer_NoRegisteredAccount"
             return
         }
         notice = nil
         let uri = SipUri.destination(target, account: a)
-        let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: target.value, displayName: nil)
+        // The number without the post-dial part: "100,,5" is shown and kept in the history as 100.
+        let number = target.kind == .sipUri ? target.value : String(target.value.prefix { $0 != "," })
+        let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: displayName)
+        let postDial = SipUri.postDialDigits(target)
+        if !postDial.isEmpty { pendingPostDial[s.id] = postDial }
         fsm.fire(s.id, .dial)
         requestMicrophone {
             self.engine.makeCall(account: engineId, uri: uri) { [weak self] err, callId in
@@ -419,11 +448,17 @@ final class AppModel: ObservableObject {
             ringer.stop()
             notifier.removeIncoming(call: s.id)
         }
+        if change.to == .active, s.answeredAt != nil, ![.localHold, .remoteHold, .transferring].contains(change.from),
+           let sequence = pendingPostDial.removeValue(forKey: s.id) {
+            runPostDial(s.id, sequence)
+        }
         if change.to == .ended {
             ringer.stop()
+            pendingPostDial[s.id] = nil
             if s.direction == .incoming && s.outcome == .missed {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)
             }
+            addToHistory(CallRecord(session: s))
             let id = s.id
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -465,6 +500,60 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Sends the post-dial DTMF: digit groups with 2 s per "," (PostDial). Stops when the call is no longer live.
+    private func runPostDial(_ callId: UUID, _ sequence: String) {
+        let steps = PostDial.steps(sequence)
+        guard !steps.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            for step in steps {
+                guard let self, let s = self.fsm.find(callId), s.isLive, s.engineCallHandle >= 0 else { return }
+                switch step {
+                case .pause:
+                    try? await Task.sleep(nanoseconds: UInt64(PostDial.pauseSeconds * 1_000_000_000))
+                case .digits(let digits):
+                    self.engine.sendDTMF(Int32(s.engineCallHandle), digits)
+                }
+            }
+        }
+    }
+
+    // MARK: - history
+
+    private func addToHistory(_ record: CallRecord) {
+        var r = record
+        if r.isMissed && mainTab == .recent && NSApp.isActive { r.seen = true }   // already on screen
+        history = CallHistory.adding(r, to: history)
+        HistoryStore.save(history)
+        updateDockBadge()
+    }
+
+    var unseenMissedCount: Int { CallHistory.unseenMissedCount(history) }
+
+    /// The user looked at Recent calls: clears the missed-call count.
+    func markMissedSeen() {
+        guard unseenMissedCount > 0 else { return }
+        history = CallHistory.markingMissedSeen(history)
+        HistoryStore.save(history)
+        updateDockBadge()
+    }
+
+    func deleteHistory(_ id: UUID) {
+        history.removeAll { $0.id == id }
+        HistoryStore.save(history)
+        updateDockBadge()
+    }
+
+    func clearHistory() {
+        history = []
+        HistoryStore.save(history)
+        updateDockBadge()
+    }
+
+    private func updateDockBadge() {
+        let n = unseenMissedCount
+        NSApp.dockTile.badgeLabel = n > 0 ? String(n) : nil
+    }
+
     // MARK: - audio
 
     func testRinger() {
@@ -497,6 +586,7 @@ final class AppModel: ObservableObject {
             if call?.id == id { hangup() }
         case .callBack(let number):
             dialText = number          // fills in only: the user still presses Call (CLAUDE.md rule 4)
+            mainTab = .dialer
             showMainWindow()
         case .open:
             showMainWindow()
