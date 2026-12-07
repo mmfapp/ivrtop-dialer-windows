@@ -1,0 +1,67 @@
+# XcodeGen spec for the macOS app: `cd mac && xcodegen generate` writes IVRTOPDialer.xcodeproj (not in Git).
+# Needs the engine first: `bash mac/scripts/build-engine.sh` (mac/build/dist/IVRTOPSip.xcframework).
+# Info.plist and the entitlements file are generated into mac/Support/ from the properties below.
+name: IVRTOPDialer
+options:
+  bundleIdPrefix: top.ivr
+  deploymentTarget:
+    macOS: "13.0"
+  developmentLanguage: he
+  createIntermediateGroups: true
+packages:
+  IVRTOPCore:
+    path: Packages/IVRTOPCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: NO
+targets:
+  IVRTOPDialer:
+    type: application
+    platform: macOS
+    scheme: {}
+    sources:
+      - path: App
+    dependencies:
+      - package: IVRTOPCore
+      - framework: build/dist/IVRTOPSip.xcframework
+        embed: false
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: IVRTOP Dialer
+        CFBundleName: IVRTOP Dialer
+        CFBundleDevelopmentRegion: he
+        CFBundleLocalizations: [he, en]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.business
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSMicrophoneUsageDescription: The dialer needs the microphone so you can talk in calls.
+        NSHumanReadableCopyright: "© Ahavat Israel – ivr.top. GPL-3.0-or-later."
+        # Same links as Windows (contracts/deep-links.md). https://ivr.top/dialer/mac Universal Links come later
+        # (Associated Domains + apple-app-site-association on the site, owner approval needed).
+        CFBundleURLTypes:
+          - CFBundleURLName: top.ivr.dialer.app
+            CFBundleURLSchemes: [ivrtop-dialer]
+          - CFBundleURLName: top.ivr.dialer.call
+            CFBundleURLSchemes: [tel, sip, sips, callto]
+    entitlements:
+      path: Support/IVRTOPDialer.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: top.ivr.dialer
+        PRODUCT_NAME: IVRTOP Dialer
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+        DEAD_CODE_STRIPPING: YES

@@ -1,0 +1,29 @@
+{
+  "description": "ActivationParser.FromUri: links that open the app. kind = ActivationKind name; 'number' = the Dial / ShowContact number; 'reason' = the Invalid reason. Run by windows/tests and mac/Packages/IVRTOPCore tests.",
+  "cases": [
+    { "uri": "https://ivr.top/dialer/windows?user=101&pass=x", "kind": "Setup" },
+    { "uri": "https://ivr.top/dialer/mac?user=101&pass=x", "kind": "Setup" },
+    { "uri": "ivrtop-dialer://setup?user=101&pass=x", "kind": "Setup" },
+    { "uri": "ivrtop-dialer://provision?user=101&pass=x", "kind": "Setup" },
+    { "uri": "ivrtop-dialer://open", "kind": "OpenMain" },
+    { "uri": "tel:050-123-4567", "kind": "Dial", "number": "0501234567" },
+    { "uri": "sip:100@pbx.example.com", "kind": "Dial", "number": "sip:100@pbx.example.com" },
+    { "uri": "callto:+972501234567", "kind": "Dial", "number": "+972501234567" },
+    { "uri": "ivrtop-dialer://call?number=0501234567", "kind": "Dial", "number": "0501234567" },
+    { "uri": "ivrtop-dialer://dial?to=%2B972501234567", "kind": "Dial", "number": "+972501234567" },
+    { "uri": "ivrtop-dialer://contact?number=101", "kind": "ShowContact", "number": "101" },
+    { "uri": "", "kind": "None" },
+
+    { "uri": "https://ivr.top/dialer/windows?user=101", "kind": "Invalid", "reason": "missing-fields" },
+    { "uri": "https://evil.example.com/dialer/windows?user=101&pass=x", "kind": "Invalid", "reason": "unsupported-url" },
+    { "uri": "http://ivr.top/dialer/windows?user=101&pass=x", "kind": "Invalid", "reason": "unsupported-scheme" },
+    { "uri": "ivrtop-dialer://setup?user=101&pass=x&port=70000", "kind": "Invalid", "reason": "bad-port" },
+    { "uri": "ivrtop-dialer://call?number=0501234567&pass=x", "kind": "Invalid", "reason": "credentials-in-url" },
+    { "uri": "ivrtop-dialer://format-disk", "kind": "Invalid", "reason": "unknown-action" },
+    { "uri": "javascript:alert(1)", "kind": "Invalid", "reason": "unsupported-scheme" },
+    { "uri": "tel:abc", "kind": "Invalid", "reason": "bad-number" },
+    { "uri": "ivrtop-dialer://call?number=sip:a%20b@pbx", "kind": "Invalid", "reason": "bad-number" },
+    { "uri": "ivrtop-dialer://contact?number=abc", "kind": "Invalid", "reason": "bad-number" },
+    { "uri": "nohost", "kind": "Invalid", "reason": "no-scheme" }
+  ]
+}

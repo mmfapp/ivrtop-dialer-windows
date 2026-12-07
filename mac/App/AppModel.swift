@@ -1,0 +1,437 @@
+import AppKit
+import AVFoundation
+import IVRTOPCore
+import SwiftUI
+
+/// What the call screen shows; a copy of the CallSession taken on the main thread after each change.
+struct CallSnapshot: Equatable {
+    let id: UUID
+    let title: String
+    let number: String
+    let state: CallState
+    let direction: CallDirection
+    let isMuted: Bool
+    let answeredAt: Date?
+
+    init(_ s: CallSession) {
+        id = s.id
+        title = s.title
+        number = s.remoteNumber
+        state = s.state
+        direction = s.direction
+        isMuted = s.isMuted
+        answeredAt = s.answeredAt
+    }
+}
+
+/// Per-account runtime state (engine handle, Fail2Ban policy, pending retry).
+private struct AccountRuntime {
+    var engineId: Int32 = -1
+    var policy = RegistrationPolicy()
+    var retry: Task<Void, Never>?
+}
+
+/// The app's state and actions. Everything here runs on the main thread; engine work goes through SipEngine's queue.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var accounts: [SipAccount] = []
+    @Published private(set) var states: [UUID: RegistrationState] = [:]
+    @Published private(set) var call: CallSnapshot?
+    @Published private(set) var engineError: String?
+    /// Accounts from a setup link, waiting for the user's confirmation (nothing is saved before that).
+    @Published private(set) var pendingSetup: [SetupLinkData]?
+    /// A message key from Localizable.xcstrings, shown under the dialer.
+    @Published var notice: String?
+    @Published var dialText = ""
+    @Published var setupText = ""
+
+    var openWindowAction: OpenWindowAction?
+
+    private var runtime: [UUID: AccountRuntime] = [:]
+    private let fsm = CallStateMachine()
+    private let engine = SipEngine.shared
+    private var engineReady = false
+    private var started = false
+    private var ringTimer: Timer?
+
+    init() {
+        fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
+    }
+
+    // MARK: - lifecycle
+
+    func start() {
+        guard !started else { return }
+        started = true
+        accounts = AccountStore.load()
+        for a in accounts {
+            runtime[a.id] = AccountRuntime()
+            states[a.id] = a.isEnabled ? .unregistered : .disabled
+        }
+        engine.onEvent = { [weak self] event in self?.handle(event) }
+        engine.start { [weak self] err in
+            guard let self else { return }
+            if err != 0 {
+                self.engineError = SipEngine.errorText(err)
+                AppLog.warning("engine did not start: \(SipEngine.errorText(err))")
+                return
+            }
+            self.engineReady = true
+            for a in self.accounts where a.isEnabled { self.attach(a, register: true) }
+        }
+    }
+
+    func shutdown() {
+        ringTimer?.invalidate()
+        for (_, rt) in runtime { rt.retry?.cancel() }
+        engine.shutdownAndWait()
+    }
+
+    var isAnyRegistered: Bool { states.values.contains(.registered) }
+
+    func showMainWindow() {
+        openWindowAction?(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: - links (ivrtop-dialer://, https://ivr.top/dialer/mac, tel:, sip:, callto:)
+
+    func open(_ raw: String) {
+        let r = ActivationParser.fromURI(raw)
+        AppLog.info("activation: \(r)")
+        switch r.kind {
+        case .setup:
+            switch SetupLink.parse(r.parameters) {
+            case .success(let list): pendingSetup = list
+            case .failure: notice = "Setup_InvalidLink"
+            }
+            showMainWindow()
+        case .dial:
+            // Pre-fill only: the user still presses Call (CLAUDE.md rule 4).
+            dialText = r.get("number") ?? ""
+            showMainWindow()
+        case .openMain, .showContact:
+            showMainWindow()
+        case .invalid:
+            notice = "Setup_InvalidLink"
+            showMainWindow()
+        case .none, .background:
+            break
+        }
+    }
+
+    /// The paste box on the setup screen.
+    func submitSetupText() {
+        let text = setupText
+        setupText = ""
+        switch SetupLink.parseText(text) {
+        case .success(let list): pendingSetup = list; notice = nil
+        case .failure: notice = "Setup_InvalidLink"
+        }
+    }
+
+    func isExistingAccount(_ d: SetupLinkData) -> Bool {
+        let key = "\(d.username)@\(d.domain)".lowercased()
+        return accounts.contains { $0.key == key }
+    }
+
+    func cancelSetup() { pendingSetup = nil }
+
+    /// The user confirmed the accounts of a setup link: save (password to the Keychain) and connect.
+    func confirmSetup() {
+        guard let list = pendingSetup else { return }
+        pendingSetup = nil
+        var saved = 0
+        for d in list {
+            var acc = SetupLink.toAccount(d)
+            if let i = accounts.firstIndex(where: { $0.key == acc.key }) {
+                acc.id = accounts[i].id               // a link updates an existing user@domain
+                accounts[i] = acc
+            } else {
+                accounts.append(acc)
+            }
+            do {
+                try KeychainStore.setPassword(d.password, for: acc.id)
+            } catch {
+                AppLog.warning("keychain: password not saved for \(acc.key): \(error)")
+                states[acc.id] = .authFailed
+                continue
+            }
+            saved += 1
+            var rt = runtime[acc.id] ?? AccountRuntime()
+            rt.retry?.cancel()
+            rt.retry = nil
+            rt.policy.userAction()
+            let oldEngineId = rt.engineId
+            rt.engineId = -1
+            runtime[acc.id] = rt
+            if oldEngineId >= 0 { engine.removeAccount(oldEngineId) }
+            states[acc.id] = .unregistered
+            if engineReady { attach(acc, register: true) }
+        }
+        AccountStore.save(accounts)
+        notice = saved > 0 ? "Setup_SuccessBar.Message" : "Setup_InvalidLink"
+    }
+
+    // MARK: - registration
+
+    private func attach(_ a: SipAccount, register: Bool) {
+        guard let password = KeychainStore.password(for: a.id) else {
+            states[a.id] = .authFailed
+            notice = "Reg_MissingPassword"
+            return
+        }
+        states[a.id] = register ? .registering : .unregistered
+        engine.addAccount(SipUri.engineConfig(a), password: password, register: register) { [weak self] err, engineId in
+            guard let self else { return }
+            if err != 0 {
+                AppLog.warning("account \(a.key) not added: \(SipEngine.errorText(err))")
+                self.states[a.id] = .failed
+                return
+            }
+            self.runtime[a.id, default: AccountRuntime()].engineId = engineId
+        }
+    }
+
+    /// "Connect": an explicit user action, which also clears the Fail2Ban lockout after 2 password errors.
+    func connect(_ id: UUID) {
+        guard let a = accounts.first(where: { $0.id == id }) else { return }
+        var rt = runtime[id] ?? AccountRuntime()
+        rt.retry?.cancel()
+        rt.retry = nil
+        rt.policy.userAction()
+        runtime[id] = rt
+        if rt.engineId >= 0 {
+            states[id] = .registering
+            engine.setRegistration(rt.engineId, renew: true)
+        } else if engineReady {
+            attach(a, register: true)
+        }
+    }
+
+    func disconnect(_ id: UUID) {
+        guard var rt = runtime[id] else { return }
+        rt.retry?.cancel()
+        rt.retry = nil
+        runtime[id] = rt
+        if rt.engineId >= 0 { engine.setRegistration(rt.engineId, renew: false) }
+    }
+
+    func reconnectAll() {
+        for a in accounts where a.isEnabled { connect(a.id) }
+    }
+
+    func removeAccount(_ id: UUID) {
+        if let rt = runtime[id] {
+            rt.retry?.cancel()
+            if rt.engineId >= 0 { engine.removeAccount(rt.engineId) }
+        }
+        runtime[id] = nil
+        states[id] = nil
+        accounts.removeAll { $0.id == id }
+        KeychainStore.delete(account: id)
+        AccountStore.save(accounts)
+    }
+
+    /// Accounts that stopped after 2 password errors and wait for the user (Fail2Ban).
+    func isAuthStopped(_ id: UUID) -> Bool {
+        states[id] == .authFailed && runtime[id]?.retry == nil
+    }
+
+    private func accountId(forEngine engineId: Int32) -> UUID? {
+        runtime.first { $0.value.engineId == engineId }?.key
+    }
+
+    private func handleRegistration(account engineId: Int32, code: Int, reason: String, active: Bool) {
+        guard let id = accountId(forEngine: engineId), var rt = runtime[id],
+              let a = accounts.first(where: { $0.id == id }) else { return }
+        let result = rt.policy.handle(code: code, active: active, accountEnabled: a.isEnabled)
+        rt.retry?.cancel()
+        rt.retry = nil
+        states[id] = result.state
+        AppLog.info("registration \(a.key): \(code) \(reason) -> \(result.state.rawValue)")
+        if case .retry(let delay) = result.action {
+            rt.retry = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled, let self, var current = self.runtime[id], current.engineId == engineId else { return }
+                current.retry = nil
+                self.runtime[id] = current
+                self.states[id] = .registering
+                self.engine.setRegistration(engineId, renew: true)
+            }
+        }
+        runtime[id] = rt
+    }
+
+    // MARK: - calls
+
+    func dial() {
+        let target = PhoneNumberNormalizer.parse(dialText)
+        guard target.kind != .empty, target.kind != .invalid else {
+            notice = "Dialer_InvalidPaste"
+            return
+        }
+        guard call == nil else { return }
+        guard let a = accounts.first(where: { states[$0.id] == .registered }), let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
+            notice = "Dialer_NoRegisteredAccount"
+            return
+        }
+        notice = nil
+        let uri = SipUri.destination(target, account: a)
+        let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: target.value, displayName: nil)
+        fsm.fire(s.id, .dial)
+        requestMicrophone {
+            self.engine.makeCall(account: engineId, uri: uri) { [weak self] err, callId in
+                guard let self else { return }
+                if err != 0 {
+                    AppLog.warning("call failed: \(SipEngine.errorText(err))")
+                    self.fsm.fire(s.id, .disconnected, sipStatus: 500, reason: SipEngine.errorText(err))
+                } else {
+                    self.fsm.bindEngineHandle(s, Int(callId))
+                }
+            }
+        }
+    }
+
+    func answer() {
+        guard let s = currentSession(), s.state == .incomingRinging else { return }
+        requestMicrophone {
+            self.engine.answer(Int32(s.engineCallHandle))
+            self.fsm.fire(s.id, .answer)
+        }
+    }
+
+    /// Hang up, cancel, or decline (the engine sends BYE, CANCEL or 603 Decline as appropriate).
+    func hangup() {
+        guard let s = currentSession() else { return }
+        s.hangupRequestedLocally = true
+        if s.engineCallHandle >= 0 { engine.hangup(Int32(s.engineCallHandle)) }
+        if !fsm.fire(s.id, .hangup) || s.engineCallHandle < 0 { fsm.fire(s.id, .disconnected, sipStatus: 487) }
+    }
+
+    func toggleHold() {
+        guard let s = currentSession(), s.engineCallHandle >= 0 else { return }
+        switch s.state {
+        case .active, .remoteHold: engine.setHold(Int32(s.engineCallHandle), true)
+        case .localHold: engine.setHold(Int32(s.engineCallHandle), false)
+        default: break
+        }
+    }
+
+    func toggleMute() {
+        guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
+        s.isMuted.toggle()
+        engine.setMute(Int32(s.engineCallHandle), s.isMuted)
+        call = CallSnapshot(s)
+    }
+
+    func sendDTMF(_ digit: Character) {
+        guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
+        engine.sendDTMF(Int32(s.engineCallHandle), String(digit))
+    }
+
+    private func currentSession() -> CallSession? {
+        guard let id = call?.id else { return nil }
+        return fsm.find(id)
+    }
+
+    private func handleIncoming(account engineId: Int32, call callId: Int32, remote: String, sipCallId: String) {
+        guard let accountId = accountId(forEngine: engineId) else {
+            engine.hangup(callId, code: 486)
+            return
+        }
+        if call != nil {   // one call at a time in this version: busy for the second one
+            engine.hangup(callId, code: 486)
+            return
+        }
+        let parsed = SipUri.parseNameAddr(remote)
+        let number = SipUri.userPart(parsed.uri)
+        let s = fsm.create(direction: .incoming, accountId: accountId, remoteUri: parsed.uri, remoteNumber: number, displayName: parsed.display)
+        s.sipCallId = sipCallId
+        fsm.bindEngineHandle(s, Int(callId))
+        fsm.fire(s.id, .incoming)
+        showMainWindow()
+        NSApp.requestUserAttention(.criticalRequest)
+    }
+
+    private func handleCallState(call callId: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String) {
+        guard let s = fsm.find(engineHandle: Int(callId)) else { return }
+        if s.sipCallId == nil, !sipCallId.isEmpty { s.sipCallId = sipCallId }
+        guard let trigger = CallStateMachine.trigger(engineState: state, lastStatus: lastStatus, hasEarlyMedia: earlyMedia, direction: s.direction) else { return }
+        fsm.fire(s.id, trigger, sipStatus: lastStatus, reason: reason)
+    }
+
+    private func handleMedia(call callId: Int32, active: Bool, localHold: Bool, remoteHold: Bool) {
+        guard let s = fsm.find(engineHandle: Int(callId)) else { return }
+        if localHold {
+            fsm.fire(s.id, .holdLocal)
+        } else if remoteHold {
+            fsm.fire(s.id, s.state == .localHold ? .resumeLocal : .remoteHoldOn)
+        } else if active {
+            if s.state == .localHold { fsm.fire(s.id, .resumeLocal) }
+            else if s.state == .remoteHold { fsm.fire(s.id, .remoteHoldOff) }
+        }
+    }
+
+    private func callChanged(_ change: CallStateChange) {
+        let s = change.session
+        AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
+        call = CallSnapshot(s)
+        if change.to == .incomingRinging { startRinging() } else if change.from == .incomingRinging { stopRinging() }
+        if change.to == .ended {
+            stopRinging()
+            let id = s.id
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if self?.call?.id == id { self?.call = nil }
+            }
+        }
+    }
+
+    // MARK: - engine events
+
+    private func handle(_ event: EngineEvent) {
+        switch event {
+        case let .registration(account, code, reason, active):
+            handleRegistration(account: account, code: code, reason: reason, active: active)
+        case let .incoming(account, callId, remote, sipCallId):
+            handleIncoming(account: account, call: callId, remote: remote, sipCallId: sipCallId)
+        case let .callState(callId, state, lastStatus, reason, earlyMedia, sipCallId, _):
+            handleCallState(call: callId, state: state, lastStatus: lastStatus, reason: reason, earlyMedia: earlyMedia, sipCallId: sipCallId)
+        case let .media(callId, active, localHold, remoteHold):
+            handleMedia(call: callId, active: active, localHold: localHold, remoteHold: remoteHold)
+        case .dtmf:
+            break
+        }
+    }
+
+    // MARK: - helpers
+
+    /// Asks for the microphone the first time (the system prompt uses NSMicrophoneUsageDescription), then continues.
+    /// The call goes ahead either way; without permission the other side hears silence.
+    private func requestMicrophone(_ then: @escaping () -> Void) {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .notDetermined:
+            Task { @MainActor in
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+                then()
+            }
+        default:
+            then()
+        }
+    }
+
+    /// A simple ringer until the real ringtone and notification work (TODO.md): the system "Ping" sound every 2 s.
+    private func startRinging() {
+        ringTimer?.invalidate()
+        NSSound(named: NSSound.Name("Ping"))?.play()
+        ringTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            NSSound(named: NSSound.Name("Ping"))?.play()
+        }
+    }
+
+    private func stopRinging() {
+        ringTimer?.invalidate()
+        ringTimer = nil
+    }
+}

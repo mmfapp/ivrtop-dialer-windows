@@ -1,0 +1,76 @@
+import Foundation
+
+// Domain types, mirroring windows/src/IVRTOP.Dialer.Domain. Raw values are the C# enum names (used by the shared test vectors).
+
+public enum SipTransport: String, Codable, CaseIterable, Sendable {
+    case auto, udp, tcp, tls
+}
+
+public enum SrtpMode: String, Codable, Sendable {
+    case disabled, optional, mandatory
+}
+
+public enum DialNumberFormat: String, Codable, Sendable {
+    case asTyped = "AsTyped", israeliLocal = "IsraeliLocal", e164 = "E164"
+}
+
+/// A SIP account as stored in settings. The password is NOT here: it lives only in the Keychain.
+public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var displayName: String
+    public var phoneNumber: String
+    public var username: String
+    public var authUsername: String?
+    public var domain: String
+    public var port: Int?
+    public var outboundProxy: String?
+    public var transport: SipTransport
+    public var srtp: SrtpMode
+    public var isEnabled: Bool
+    public var dialFormat: DialNumberFormat
+
+    public init(id: UUID = UUID(), displayName: String, phoneNumber: String = "", username: String, authUsername: String? = nil,
+                domain: String, port: Int? = nil, outboundProxy: String? = nil, transport: SipTransport = .auto,
+                srtp: SrtpMode = .disabled, isEnabled: Bool = true, dialFormat: DialNumberFormat = .asTyped) {
+        self.id = id
+        self.displayName = displayName
+        self.phoneNumber = phoneNumber
+        self.username = username
+        self.authUsername = authUsername
+        self.domain = domain
+        self.port = port
+        self.outboundProxy = outboundProxy
+        self.transport = transport
+        self.srtp = srtp
+        self.isEnabled = isEnabled
+        self.dialFormat = dialFormat
+    }
+
+    /// user@domain, compared case-insensitively to find the account a setup link updates.
+    public var key: String { "\(username)@\(domain)".lowercased() }
+}
+
+public enum CallDirection: String, Codable, Sendable { case outgoing = "Outgoing", incoming = "Incoming" }
+
+public enum CallState: String, Codable, Sendable {
+    case idle = "Idle", calling = "Calling", remoteRinging = "RemoteRinging", earlyMedia = "EarlyMedia",
+         incomingRinging = "IncomingRinging", connecting = "Connecting", active = "Active", localHold = "LocalHold",
+         remoteHold = "RemoteHold", transferring = "Transferring", ending = "Ending", ended = "Ended"
+}
+
+public enum CallOutcome: String, Codable, Sendable {
+    case unknown = "Unknown", answered = "Answered", missed = "Missed", rejected = "Rejected", cancelled = "Cancelled",
+         failed = "Failed", busy = "Busy", blocked = "Blocked", answeredElsewhere = "AnsweredElsewhere",
+         transferred = "Transferred", noAnswer = "NoAnswer"
+}
+
+public enum CallTrigger: String, Sendable {
+    case dial, provisional180, provisional183, incoming, answer, confirmed, holdLocal, resumeLocal,
+         remoteHoldOn, remoteHoldOff, transferStarted, transferFailed, hangup, disconnected
+}
+
+/// Registration state of one account, as shown to the user (same states as the Windows RegistrationState).
+public enum RegistrationState: String, Codable, Sendable {
+    case disabled = "Disabled", unregistered = "Unregistered", registering = "Registering", registered = "Registered",
+         authFailed = "AuthFailed", failed = "Failed", unreachable = "Unreachable"
+}

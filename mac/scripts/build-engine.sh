@@ -117,6 +117,7 @@ cat > "$DIST/include/module.modulemap" <<'EOF'
 module IVRTOPSip {
     header "ivrtop_sip.h"
     link "z"
+    link "resolv"
     link framework "CoreFoundation"
     link framework "CoreAudio"
     link framework "AudioToolbox"

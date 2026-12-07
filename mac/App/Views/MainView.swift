@@ -1,0 +1,309 @@
+import IVRTOPCore
+import SwiftUI
+
+/// Brand colours (CLAUDE.md design system): call green and hang-up red; the accent follows the system.
+enum Brand {
+    static let callGreen = Color(red: 0x0E / 255, green: 0x9F / 255, blue: 0x6E / 255)
+    static let hangupRed = Color(red: 0xD9 / 255, green: 0x2D / 255, blue: 0x3A / 255)
+    static let ocean = Color(red: 0x0A / 255, green: 0x78 / 255, blue: 0xA6 / 255)
+}
+
+extension View {
+    /// Phone numbers, domains and SIP URIs are always shown left to right, also in the Hebrew (RTL) layout.
+    func ltr() -> some View { environment(\.layoutDirection, .leftToRight) }
+}
+
+struct MainView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let error = model.engineError {
+                Label { Text("EngineProblemBar.Title") + Text(verbatim: " (\(error))") } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .foregroundStyle(.red)
+            }
+            if model.accounts.isEmpty {
+                SetupView()
+            } else {
+                AccountsView()
+                Divider()
+                if let call = model.call {
+                    CallView(call: call)
+                } else {
+                    DialerView()
+                }
+            }
+            if let notice = model.notice {
+                Text(LocalizedStringKey(notice))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(minWidth: 340, minHeight: 480, alignment: .top)
+        .sheet(isPresented: Binding(get: { model.pendingSetup != nil }, set: { if !$0 { model.cancelSetup() } })) {
+            SetupConfirmView().environmentObject(model)
+        }
+        .onAppear { model.openWindowAction = openWindow }
+    }
+}
+
+// MARK: - setup
+
+struct SetupView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Setup_Title").font(.title2.bold())
+            Text("Setup_Subtitle_Mac").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Setup_CodeBox").font(.headline)
+            TextField("Setup_Placeholder_Mac", text: $model.setupText)
+                .textFieldStyle(.roundedBorder)
+                .ltr()
+                .onSubmit { model.submitSetupText() }
+            Button("Setup_Submit") { model.submitSetupText() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.setupText.isEmpty)
+        }
+    }
+}
+
+struct SetupConfirmView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Setup_ConfirmTitle").font(.title3.bold())
+            ForEach(Array((model.pendingSetup ?? []).enumerated()), id: \.offset) { _, d in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(verbatim: d.displayName ?? d.username).font(.headline)
+                        if model.isExistingAccount(d) {
+                            Text("Setup_UpdateBadge").font(.caption).padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Brand.ocean.opacity(0.15)))
+                        }
+                    }
+                    Text(verbatim: "\(d.username)@\(d.domain)").font(.callout.monospaced()).foregroundStyle(.secondary).ltr()
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Common_Cancel") { model.cancelSetup() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Setup_Confirm") { model.confirmSetup() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 360)
+    }
+}
+
+// MARK: - accounts
+
+struct AccountsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(model.accounts) { a in
+                let state = model.states[a.id] ?? .unregistered
+                HStack(alignment: .top, spacing: 10) {
+                    Circle().fill(color(state)).frame(width: 10, height: 10).padding(.top, 5)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: a.displayName).font(.headline)
+                        Text(verbatim: "\(a.username)@\(a.domain)").font(.caption.monospaced()).foregroundStyle(.secondary).ltr()
+                        Text(LocalizedStringKey("Reg_" + state.rawValue)).font(.caption)
+                        if model.isAuthStopped(a.id) {
+                            Text("Accounts_AuthStopped").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer()
+                    if state == .registered || state == .registering {
+                        Button("Accounts_Disconnect") { model.disconnect(a.id) }.controlSize(.small)
+                    } else {
+                        Button("Accounts_Connect") { model.connect(a.id) }.controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    private func color(_ s: RegistrationState) -> Color {
+        switch s {
+        case .registered: return Brand.callGreen
+        case .registering: return .yellow
+        case .authFailed, .failed: return Brand.hangupRed
+        case .unreachable: return .orange
+        case .unregistered, .disabled: return .gray
+        }
+    }
+}
+
+// MARK: - dialer
+
+struct DialerView: View {
+    @EnvironmentObject private var model: AppModel
+    private let keys: [[Character]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                TextField("Dialer_Placeholder", text: $model.dialText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.title3.monospacedDigit())
+                    .accessibilityLabel(Text("Dialer_Number"))
+                    .onSubmit { model.dial() }
+                Button {
+                    if !model.dialText.isEmpty { model.dialText.removeLast() }
+                } label: { Image(systemName: "delete.left") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Dialer_Backspace"))
+            }
+            .ltr()
+            Keypad(keys: keys) { model.dialText.append($0) }
+            Button { model.dial() } label: {
+                Label("Dialer_Call", systemImage: "phone.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.callGreen)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            Text("Dialer_EmergencyNote").font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct Keypad: View {
+    let keys: [[Character]]
+    let press: (Character) -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(keys, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { k in
+                        Button { press(k) } label: {
+                            Text(String(k)).font(.title2.monospacedDigit()).frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+        .ltr()
+    }
+}
+
+// MARK: - call
+
+struct CallView: View {
+    @EnvironmentObject private var model: AppModel
+    let call: CallSnapshot
+    @State private var showKeypad = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(verbatim: call.title).font(.title.bold()).ltr()
+            if call.title != call.number && !call.number.isEmpty {
+                Text(verbatim: PhoneNumberNormalizer.formatForDisplay(call.number)).foregroundStyle(.secondary).ltr()
+            }
+            Text(LocalizedStringKey(stateKey)).font(.headline)
+            if let answered = call.answeredAt, call.state != .ended {
+                TimelineView(.periodic(from: answered, by: 1)) { ctx in
+                    Text(verbatim: duration(from: answered, to: ctx.date)).font(.title3.monospacedDigit()).ltr()
+                }
+            }
+            if call.state == .incomingRinging {
+                HStack(spacing: 16) {
+                    Button { model.hangup() } label: { Label("Call_Decline", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
+                        .tint(Brand.hangupRed)
+                    Button { model.answer() } label: { Label("Call_Answer", systemImage: "phone.fill").frame(maxWidth: .infinity) }
+                        .tint(Brand.callGreen)
+                        .keyboardShortcut(.defaultAction)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            } else if call.state != .ended {
+                HStack(spacing: 10) {
+                    Button { model.toggleMute() } label: {
+                        Label(LocalizedStringKey(call.isMuted ? "Call_Unmute" : "Call_Mute"), systemImage: call.isMuted ? "mic.slash.fill" : "mic.fill")
+                    }
+                    Button { model.toggleHold() } label: {
+                        Label(LocalizedStringKey(call.state == .localHold ? "Call_Resume" : "Call_Hold"), systemImage: call.state == .localHold ? "play.fill" : "pause.fill")
+                    }
+                    Button { showKeypad.toggle() } label: { Label("Call_Keypad", systemImage: "circle.grid.3x3.fill") }
+                }
+                .buttonStyle(.bordered)
+                .disabled(!isLive)
+                if showKeypad && isLive {
+                    Keypad(keys: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]) { model.sendDTMF($0) }
+                }
+                Button { model.hangup() } label: { Label("Call_Hangup", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Brand.hangupRed)
+                    .controlSize(.large)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var isLive: Bool { [.active, .localHold, .remoteHold].contains(call.state) }
+
+    private var stateKey: String {
+        switch call.state {
+        case .idle, .calling: return "Call_Calling"
+        case .remoteRinging: return "Call_Ringing"
+        case .earlyMedia: return "Call_Progress"
+        case .incomingRinging: return "Call_Incoming"
+        case .connecting: return "Call_Connecting"
+        case .active: return call.isMuted ? "Call_Muted" : "Call_Active"
+        case .localHold: return "Call_OnHold"
+        case .remoteHold: return "Call_RemoteHold"
+        case .transferring: return "Call_Transferring"
+        case .ending: return "Call_Ending"
+        case .ended: return "Call_Ended"
+        }
+    }
+
+    private func duration(from: Date, to: Date) -> String {
+        let s = max(0, Int(to.timeIntervalSince(from)))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%02d:%02d", s / 60, s % 60)
+    }
+}
+
+// MARK: - menu bar
+
+struct MenuBarIcon: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Image(systemName: model.call != nil ? "phone.connection.fill" : model.isAnyRegistered ? "phone.fill" : "phone")
+    }
+}
+
+struct MenuBarView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Menu_OpenDialer") {
+            model.openWindowAction = openWindow
+            model.showMainWindow()
+        }
+        Divider()
+        ForEach(model.accounts) { a in
+            Text(verbatim: "\(a.displayName): ") + Text(LocalizedStringKey("Reg_" + (model.states[a.id] ?? .unregistered).rawValue))
+        }
+        if !model.accounts.isEmpty {
+            Button("Menu_Reconnect") { model.reconnectAll() }
+        }
+        Divider()
+        Button("Menu_Exit") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}

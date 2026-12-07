@@ -1,0 +1,60 @@
+{
+  "description": "PhoneNumberNormalizer. parse: kind = DialTargetKind name, value = normalized number (\"\" for Invalid/Empty). Run by windows/tests and mac/Packages/IVRTOPCore tests.",
+  "parse": [
+    { "input": "050-123-4567", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "(050) 123 45 67", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "+972 50-123-4567", "kind": "PhoneNumber", "value": "+972501234567" },
+    { "input": "‎050‏-1234567", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "050 123 4567", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "*72", "kind": "FeatureCode", "value": "*72" },
+    { "input": "#31#0501234567", "kind": "FeatureCode", "value": "#31#0501234567" },
+    { "input": "101", "kind": "Extension", "value": "101" },
+    { "input": "03-1234567,,12", "kind": "PhoneNumber", "value": "031234567,,12" },
+    { "input": "tel:+972-3-1234567;ext=55", "kind": "PhoneNumber", "value": "+97231234567,55" },
+    { "input": "tel:0501234567;phone-context=example.com", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "tel:%2B972501234567", "kind": "PhoneNumber", "value": "+972501234567" },
+    { "input": "callto://0501234567", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "０５０１２３４５６７", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "٠٥٠١٢٣٤٥٦٧", "kind": "PhoneNumber", "value": "0501234567" },
+    { "input": "＋972501234567", "kind": "PhoneNumber", "value": "+972501234567" },
+    { "input": "sip:100@pbx.example.com", "kind": "SipUri", "value": "sip:100@pbx.example.com" },
+    { "input": "100@pbx.example.com", "kind": "SipUri", "value": "sip:100@pbx.example.com" },
+    { "input": "<sip:200@pbx.example.com?Subject=x>", "kind": "SipUri", "value": "sip:200@pbx.example.com" },
+    { "input": "sips:300@pbx.example.com;transport=tls", "kind": "SipUri", "value": "sips:300@pbx.example.com;transport=tls" },
+    { "input": "sip:100@pbx\r\nX-Injected: 1", "kind": "Invalid", "value": "" },
+    { "input": "sip:a b@pbx", "kind": "Invalid", "value": "" },
+    { "input": "sip:100@", "kind": "Invalid", "value": "" },
+    { "input": "abc", "kind": "Invalid", "value": "" },
+    { "input": "12345678901234567890123456789012345678901234567890123456789012345", "kind": "Invalid", "value": "" },
+    { "input": "", "kind": "Empty", "value": "" },
+    { "input": "   ", "kind": "Empty", "value": "" }
+  ],
+  "matchKey": [
+    { "input": "+972501234567", "value": "0501234567" },
+    { "input": "00972501234567", "value": "0501234567" },
+    { "input": "050-123-4567", "value": "0501234567" },
+    { "input": "+14155550100", "value": "0014155550100" },
+    { "input": "0501234567,,12", "value": "0501234567" },
+    { "input": "", "value": "" }
+  ],
+  "dialFormat": [
+    { "input": "+972501234567", "format": "IsraeliLocal", "value": "0501234567" },
+    { "input": "00972501234567", "format": "IsraeliLocal", "value": "0501234567" },
+    { "input": "0501234567", "format": "E164", "value": "+972501234567" },
+    { "input": "0014155550100", "format": "E164", "value": "+14155550100" },
+    { "input": "*72", "format": "E164", "value": "*72" },
+    { "input": "+972501234567,123", "format": "IsraeliLocal", "value": "0501234567,123" },
+    { "input": "101", "format": "E164", "value": "101" },
+    { "input": "0501234567", "format": "AsTyped", "value": "0501234567" }
+  ],
+  "display": [
+    { "input": "0501234567", "value": "050-123-4567" },
+    { "input": "0721234567", "value": "072-123-4567" },
+    { "input": "021234567", "value": "02-123-4567" },
+    { "input": "1800123456", "value": "1800-123-456" },
+    { "input": "+972501234567", "value": "+972 50-123-4567" },
+    { "input": "0501234567,,12", "value": "050-123-4567,,12" },
+    { "input": "101", "value": "101" },
+    { "input": "", "value": "" }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "description": "LogRedactor.Redact: every string in 'secrets' must be gone and '[REDACTED]' present. Run by windows/tests and mac/Packages/IVRTOPCore tests. Fake secrets only.",
+  "cases": [
+    { "input": "Authorization: Digest username=\"100\", response=\"abc123\"", "secrets": [ "abc123" ] },
+    { "input": "Proxy-Authorization: Digest username=\"100\", nonce=\"n\", response=\"ffee99\"", "secrets": [ "ffee99" ] },
+    { "input": "{\"password\":\"s3cret!\"}", "secrets": [ "s3cret!" ] },
+    { "input": "https://dialer.ivr.top/setup?token=ABCDEF0123456789", "secrets": [ "ABCDEF0123456789" ] },
+    { "input": "https://ivr.top/dialer/windows?user=1&pass=TopSecret99", "secrets": [ "TopSecret99" ] },
+    { "input": "https://ivr.top/dialer/windows?user=1&pass=First11&user2=2&pass2=Second22&user10=3&pass10=Tenth33", "secrets": [ "First11", "Second22", "Tenth33" ] },
+    { "input": "ivrtop-dialer://setup?u=1&p=Abc123&u2=2&p2=Xyz789", "secrets": [ "Abc123", "Xyz789" ] },
+    { "input": "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:WVNfX19zZW1jdGwgKCkgewkyMjA7fQp9CnVubGVz", "secrets": [ "WVNfX19zZW1jdGwgKCkgewkyMjA7fQp9CnVubGVz" ] },
+    { "input": "Bearer eyJhbGciOi.payload.sig", "secrets": [ "eyJhbGciOi" ] },
+    { "input": "https://apps.microsoft.com/detail/x?cid=AbCdEfGhIjKlMnOpQrStUv12", "secrets": [ "AbCdEfGhIjKlMnOpQrStUv12" ] }
+  ]
+}

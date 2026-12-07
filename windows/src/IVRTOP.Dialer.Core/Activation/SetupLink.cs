@@ -35,6 +35,8 @@ public static partial class SetupLink
     /// <summary>https hosts whose /dialer/windows links are setup links (also declared as AppUriHandler hosts in the MSIX manifest).</summary>
     public static readonly IReadOnlyList<string> WebHosts = ["ivr.top", "www.ivr.top"];
     public const string WebPath = "/dialer/windows";
+    /// <summary>Setup-link paths accepted when pasted: the Windows one and the Mac one carry the same parameters (contracts/deep-links.md).</summary>
+    public static readonly IReadOnlyList<string> WebPaths = [WebPath, "/dialer/mac"];
     public const int MaxAccountsPerLink = 10;
 
     [GeneratedRegex(@"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")]
@@ -52,7 +54,7 @@ public static partial class SetupLink
     public static bool IsWebSetupUri(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttps
         && WebHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase)
-        && uri.AbsolutePath.TrimEnd('/').Equals(WebPath, StringComparison.OrdinalIgnoreCase);
+        && WebPaths.Contains(uri.AbsolutePath.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Accepts the https link, an ivrtop-dialer:// link, or a bare "user=..&amp;pass=.." string (pasted in the app).</summary>
     public static bool TryParseText(string? text, out IReadOnlyList<SetupLinkData> accounts, out string? error)

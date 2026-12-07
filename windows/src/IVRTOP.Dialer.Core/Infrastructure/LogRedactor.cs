@@ -15,13 +15,14 @@ public static partial class LogRedactor
     [GeneratedRegex(@"(a=crypto:\d+\s+\S+\s+inline:)[^\s|]+", RegexOptions.IgnoreCase)]
     private static partial Regex SdpCrypto();
 
-    [GeneratedRegex(@"(""?(?:password|passwd|pass|pwd|secret|token|device_secret|deviceSecret|access_token|refresh_token|setupToken)""?\s*[:=]\s*""?)[^""&\s,;}]+", RegexOptions.IgnoreCase)]
+    // \d{0,2}: setup links number extra accounts (pass2=…pass10=), which must be redacted too.
+    [GeneratedRegex(@"(""?(?:password|passwd|pass|pwd|secret|token|device_secret|deviceSecret|access_token|refresh_token|setupToken)\d{0,2}""?\s*[:=]\s*""?)[^""&\s,;}]+", RegexOptions.IgnoreCase)]
     private static partial Regex KeyValueSecret();
 
     [GeneratedRegex(@"(Bearer\s+)[A-Za-z0-9._~+/=-]+", RegexOptions.IgnoreCase)]
     private static partial Regex Bearer();
 
-    [GeneratedRegex(@"([?&#](?:token|code|pass|p|cid)=)[^&\s]+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"([?&#](?:token|code|pass\d{0,2}|p\d{0,2}|cid)=)[^&\s]+", RegexOptions.IgnoreCase)]
     private static partial Regex UrlToken();
 
     public static string Redact(string? text)

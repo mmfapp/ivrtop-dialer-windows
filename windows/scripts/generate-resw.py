@@ -336,6 +336,82 @@ for k, he, en in [('Allow', 'אישור', 'Allow'), ('Deny', 'דחייה', 'Deny
     S('Common_' + k, he, en)
 
 
+# ---------------------------------------------------------------- macOS app (mac/App/Resources/*.xcstrings)
+# Same table, so both apps say the same thing. mac(key, he, en) adds a Mac string; mac(key, win='WindowsKey') reuses a
+# Windows entry. "{0}" placeholders become "%1$@" in the .xcstrings files. Not written to the .resw files.
+MAC = []        # (key, he, en)
+MAC_PLIST = []  # (Info.plist key, he, en)
+
+def mac(key, he=None, en=None, win=None):
+    if win is not None:
+        hits = [e for e in E if e[0] == win]
+        if not hits:
+            raise SystemExit(f'mac(): unknown Windows key {win}')
+        he, en = hits[-1][1], hits[-1][2]
+    MAC.append((key, he, en))
+
+for k in ['AppName', 'Status_NoAccounts', 'Reg_MissingPassword', 'Dialer_FromHistory', 'Dialer_InvalidPaste',
+          'Incoming_Announcement', 'Setup_InvalidLink', 'Setup_Ready', 'Setup_SavedButNotConnected', 'Common_Cancel', 'Common_Close',
+          'Common_Delete', 'EngineProblemBar.Title', 'Setup_SuccessBar.Title', 'Setup_SuccessBar.Message']:
+    mac(k, win=k)
+for st in ['Disabled', 'Unregistered', 'Registering', 'Registered', 'AuthFailed', 'Failed', 'Unreachable']:
+    mac('Reg_' + st, win='Reg_' + st)
+for st in ['Calling', 'Ringing', 'Progress', 'Incoming', 'Connecting', 'OnHold', 'RemoteHold', 'Transferring', 'Ending']:
+    mac('Call_' + st, win='Call_' + st)
+for k, win in [('AppTitle', 'AppTitle.Text'), ('Dialer_Number', 'Dialer_NumberBox' + AN), ('Dialer_Placeholder', 'Dialer_NumberBox.PlaceholderText'),
+               ('Dialer_Call', 'Dialer_Call' + AN), ('Dialer_Backspace', 'Dialer_Backspace' + AN),
+               ('Dialer_EmergencyNote', 'Dialer_EmergencyNote.Text'), ('Call_Answer', 'Incoming_AnswerText.Text'),
+               ('Call_Decline', 'Incoming_DeclineText.Text'), ('Call_Hangup', 'Call_Hangup' + AN), ('Call_Mute', 'Call_Mute' + AN),
+               ('Call_Hold', 'Call_Hold' + AN), ('Call_Keypad', 'Call_Keypad' + AN), ('Setup_Title', 'Setup_Title.Text'),
+               ('Setup_ConfirmTitle', 'Setup_ConfirmTitle.Text'), ('Setup_UpdateBadge', 'Setup_UpdateBadge.Text'),
+               ('Setup_Confirm', 'Setup_Confirm.Content'), ('Setup_Submit', 'Setup_Submit.Content'), ('Setup_CodeBox', 'Setup_CodeBox.Header'),
+               ('Menu_OpenDialer', 'Tray_OpenDialer'), ('Menu_Reconnect', 'Tray_Reconnect'), ('Menu_Accounts', 'Tray_Accounts'),
+               ('Menu_Exit', 'Tray_Exit'), ('Menu_StillRunning', 'Tray_StillRunning')]:
+    mac(k, win=win)
+mac('Setup_Subtitle_Mac', 'לחצו על קישור ההגדרה שקיבלתם, או הדביקו אותו כאן. אפשר להוסיף כמה חשבונות לאותו מחשב.',
+    'Click the setup link you received, or paste it here. You can add several accounts to the same Mac.')
+mac('Setup_Placeholder_Mac', 'https://ivr.top/dialer/mac?user=…&pass=…', 'https://ivr.top/dialer/mac?user=…&pass=…')
+mac('Call_Active', 'בשיחה', 'In call')
+mac('Call_Muted', 'המיקרופון מושתק', 'Microphone muted')
+mac('Call_Resume', 'חזרה לשיחה', 'Resume')
+mac('Call_Unmute', 'ביטול השתקה', 'Unmute')
+mac('Call_Ended', 'השיחה הסתיימה', 'Call ended')
+mac('Dialer_NoRegisteredAccount', 'אין חשבון מחובר. בדקו את החיבור לאינטרנט ואת פרטי החשבון.', 'No connected account. Check the internet connection and the account details.')
+mac('Accounts_Connect', 'התחברות', 'Connect')
+mac('Accounts_Disconnect', 'התנתקות', 'Disconnect')
+mac('Accounts_AuthStopped', 'ההתחברות נעצרה אחרי שתי שגיאות סיסמה, כדי שהמרכזייה לא תחסום את המחשב. בדקו את הפרטים ולחצו "התחברות".',
+    'Sign-in stopped after two password errors so the PBX does not block this Mac. Check the details and press "Connect".')
+mac('Setup_Received', 'התקבל קישור הגדרה', 'Setup link received')
+MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
+                  'The dialer needs the microphone so you can talk in calls.'))
+MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))
+MAC_PLIST.append(('CFBundleName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))
+
+
+def write_xcstrings(entries, path):
+    import json, re
+    def fmt(s):
+        return re.sub(r'\{(\d+)\}', lambda m: f'%{int(m.group(1)) + 1}$@', s)
+    seen = {}
+    for e in entries:
+        seen[e[0]] = e
+    strings = {}
+    for key in sorted(seen):
+        _, he, en = seen[key]
+        strings[key] = {
+            'extractionState': 'manual',
+            'localizations': {
+                'en': {'stringUnit': {'state': 'translated', 'value': fmt(en)}},
+                'he': {'stringUnit': {'state': 'translated', 'value': fmt(he)}},
+            },
+        }
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'sourceLanguage': 'he', 'strings': strings, 'version': '1.0'}, f, ensure_ascii=False, indent=2, sort_keys=True)
+        f.write('\n')
+    return len(seen)
+
+
 def write(lang, idx):
     seen = {}
     for e in E:
@@ -360,3 +436,7 @@ if __name__ == '__main__':
     n = write('he-IL', 1)
     write('en-US', 2)
     print(f'{n} strings written for he-IL and en-US')
+    mac_res = os.path.join(os.path.dirname(__file__), '..', '..', 'mac', 'App', 'Resources')
+    m = write_xcstrings(MAC, os.path.join(mac_res, 'Localizable.xcstrings'))
+    write_xcstrings(MAC_PLIST, os.path.join(mac_res, 'InfoPlist.xcstrings'))
+    print(f'{m} strings written for the macOS app (Localizable.xcstrings, InfoPlist.xcstrings)')

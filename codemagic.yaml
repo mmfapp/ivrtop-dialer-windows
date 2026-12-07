@@ -1,9 +1,10 @@
 # Codemagic CI for the macOS app (the Windows app uses GitHub Actions: .github/workflows).
-# For now: build the baresip SIP engine as a universal xcframework and run the engine tests
-# (loopback calls and a mock PBX, no real PBX, no secrets). See docs/MACOS_PLAN.md.
+# Core tests (Swift package + the shared vectors in contracts/test-vectors), the baresip SIP engine as a universal
+# xcframework with its engine tests (loopback calls and a mock PBX, no real PBX, no secrets), then the app, built and
+# ad-hoc signed (not for distribution: no Apple certificate here yet). See docs/MACOS_PLAN.md.
 workflows:
-  macos-engine:
-    name: macOS SIP engine (baresip)
+  macos:
+    name: macOS (core, SIP engine, app)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -24,17 +25,24 @@ workflows:
       changeset:
         includes:
           - 'mac/'
+          - 'contracts/test-vectors/'
           - 'windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.h'
+          - 'windows/scripts/generate-resw.py'
           - 'codemagic.yaml'
     scripts:
       - name: Build tools
         script: |
-          for t in cmake ninja; do command -v $t >/dev/null || brew install $t; done
-          cmake --version | head -1; ninja --version; xcodebuild -version | head -1
+          for t in cmake ninja xcodegen; do command -v $t >/dev/null || brew install $t; done
+          cmake --version | head -1; ninja --version; xcodegen --version; xcodebuild -version | head -1; swift --version | head -1
+      - name: Core tests (Swift package, shared vectors)
+        script: cd mac/Packages/IVRTOPCore && swift test
       - name: Build engine (arm64 + x86_64)
         script: bash mac/scripts/build-engine.sh
       - name: Engine tests (loopback calls, BLF, Fail2Ban against a mock PBX)
         script: bash mac/scripts/test-engine.sh
+      - name: App build (universal, ad-hoc signed)
+        script: bash mac/scripts/build-app.sh
     artifacts:
       - mac/build/dist/IVRTOPSip.xcframework.zip
+      - mac/build/dist/IVRTOPDialer-unsigned.zip
       - mac/build/test-logs/*.log

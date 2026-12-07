@@ -1,0 +1,194 @@
+import Foundation
+import IVRTOPCore
+import IVRTOPSip
+
+/// Engine events, copied out of the C callbacks (their strings are valid only during the callback).
+enum EngineEvent {
+    case registration(account: Int32, code: Int, reason: String, active: Bool)
+    case incoming(account: Int32, call: Int32, remote: String, sipCallId: String)
+    case callState(call: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String, remote: String)
+    case media(call: Int32, active: Bool, localHold: Bool, remoteHold: Bool)
+    case dtmf(call: Int32, digit: Character)
+}
+
+/// Swift side of the ivrtop_sip C ABI (implemented over baresip in mac/native/ivrtop_sip_baresip.c).
+/// - Every engine command runs on one serial queue, never on the main thread (the Windows EngineWorker pattern).
+/// - The C callbacks run on the engine thread, possibly while engine locks are held: they only copy their arguments
+///   and post an event to the main queue. They never call back into the engine.
+final class SipEngine {
+    static let shared = SipEngine()
+
+    /// Engine events, always delivered on the main queue, in order.
+    var onEvent: ((EngineEvent) -> Void)?
+
+    private let queue = DispatchQueue(label: "top.ivr.dialer.engine", qos: .userInitiated)
+    private var running = false   // touched only on `queue`
+
+    private init() {}
+
+    // MARK: - callbacks (C function pointers: no captured context)
+
+    private static func post(_ e: EngineEvent) {
+        DispatchQueue.main.async { SipEngine.shared.onEvent?(e) }
+    }
+
+    private static func text(_ p: UnsafePointer<CChar>?) -> String {
+        guard let p else { return "" }
+        return String(cString: p)
+    }
+
+    private static func makeCallbacks() -> ivr_callbacks {
+        var cb = ivr_callbacks()
+        cb.on_reg_state = { acc, code, reason, _, active in
+            SipEngine.post(.registration(account: acc, code: Int(code), reason: SipEngine.text(reason), active: active != 0))
+        }
+        cb.on_incoming_call = { acc, call, remote, sipCallId, _, _, _ in
+            SipEngine.post(.incoming(account: acc, call: call, remote: SipEngine.text(remote), sipCallId: SipEngine.text(sipCallId)))
+        }
+        cb.on_call_state = { call, state, last, reason, early, sipCallId, remote in
+            SipEngine.post(.callState(call: call, state: Int(state), lastStatus: Int(last), reason: SipEngine.text(reason),
+                                      earlyMedia: early != 0, sipCallId: SipEngine.text(sipCallId), remote: SipEngine.text(remote)))
+        }
+        cb.on_call_media_state = { call, active, localHold, remoteHold in
+            SipEngine.post(.media(call: call, active: active != 0, localHold: localHold != 0, remoteHold: remoteHold != 0))
+        }
+        cb.on_dtmf = { call, digit in
+            if let scalar = Unicode.Scalar(UInt32(truncatingIfNeeded: digit)) {
+                SipEngine.post(.dtmf(call: call, digit: Character(scalar)))
+            }
+        }
+        cb.on_log = { level, msg in
+            AppLog.engine(level: Int(level), SipEngine.text(msg))
+        }
+        return cb
+    }
+
+    // MARK: - lifecycle
+
+    func start(completion: @escaping (Int32) -> Void) {
+        queue.async {
+            var err: Int32 = 0
+            if !self.running {
+                var cb = SipEngine.makeCallbacks()
+                var cfg = ivr_init_config()
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+                err = "IVRTOP Dialer/\(version) (macOS)".withCString { ua in
+                    cfg.user_agent = ua
+                    cfg.log_level = 3
+                    cfg.max_calls = 4
+                    return ivr_init(&cfg, &cb)
+                }
+                self.running = err == 0
+            }
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
+    /// Blocks until the engine has stopped (used when the app quits).
+    func shutdownAndWait() {
+        queue.sync {
+            if running { _ = ivr_shutdown() }
+            running = false
+        }
+    }
+
+    static func errorText(_ err: Int32) -> String {
+        var buf = [CChar](repeating: 0, count: 160)
+        _ = ivr_strerror(err, &buf, Int32(buf.count))
+        return "\(err) " + String(cString: buf)
+    }
+
+    // MARK: - accounts
+
+    /// Adds an account. The password is copied into the engine and the temporary C copy is wiped.
+    func addAccount(_ c: EngineAccountConfig, password: String, register: Bool, completion: @escaping (Int32, Int32) -> Void) {
+        queue.async {
+            var id: Int32 = -1
+            let err: Int32 = Self.withCStrings([c.idUri, c.registrarUri, c.proxyUri, c.authUsername, c.realm, password]) { p in
+                var ac = ivr_account_config()
+                ac.id_uri = p[0]
+                ac.registrar_uri = p[1]
+                ac.proxy_uri = p[2]
+                ac.auth_username = p[3]
+                ac.realm = p[4]
+                ac.password = p[5]
+                ac.transport = Self.transportCode(c.transport)
+                ac.reg_expires = Int32(c.regExpires)
+                ac.keep_alive = 30
+                ac.srtp = Self.srtpCode(c.srtp)
+                ac.srtp_secure_signaling = c.srtpSecureSignaling ? 1 : 0
+                ac.rtcp_mux = 1
+                ac.mwi = 1
+                ac.register_on_add = register ? 1 : 0
+                return ivr_account_add(&ac, &id)
+            }
+            DispatchQueue.main.async { completion(err, id) }
+        }
+    }
+
+    func removeAccount(_ id: Int32) { run { ivr_account_remove(id) } }
+
+    /// One REGISTER (renew) or un-REGISTER. The engine never retries by itself: retries come only from RegistrationPolicy.
+    func setRegistration(_ id: Int32, renew: Bool) { run { ivr_account_set_registration(id, renew ? 1 : 0) } }
+
+    // MARK: - calls
+
+    func makeCall(account: Int32, uri: String, completion: @escaping (Int32, Int32) -> Void) {
+        queue.async {
+            var callId: Int32 = -1
+            let err = uri.withCString { ivr_call_make(account, $0, nil, &callId) }
+            DispatchQueue.main.async { completion(err, callId) }
+        }
+    }
+
+    func answer(_ call: Int32) { run { ivr_call_answer(call, 200) } }
+    /// code 0: the engine picks BYE / CANCEL / 603 Decline / 486 Busy as appropriate.
+    func hangup(_ call: Int32, code: Int32 = 0) { run { ivr_call_hangup(call, code, nil) } }
+    func setHold(_ call: Int32, _ hold: Bool) { run { ivr_call_set_hold(call, hold ? 1 : 0) } }
+    func setMute(_ call: Int32, _ mute: Bool) { run { ivr_call_set_mute(call, mute ? 1 : 0) } }
+    func sendDTMF(_ call: Int32, _ digits: String) {
+        run { digits.withCString { ivr_call_send_dtmf(call, $0, 0 /* IVR_DTMF_RFC4733 */) } }
+    }
+
+    // MARK: - helpers
+
+    private func run(_ work: @escaping () -> Int32) {
+        queue.async {
+            let err = work()
+            if err != 0 { AppLog.warning("engine command failed: \(SipEngine.errorText(err))") }
+        }
+    }
+
+    /// ivr_transport in ivrtop_sip.h: AUTO 0, UDP 1, TCP 2, TLS 3.
+    private static func transportCode(_ t: SipTransport) -> Int32 {
+        switch t {
+        case .auto: return 0
+        case .udp: return 1
+        case .tcp: return 2
+        case .tls: return 3
+        }
+    }
+
+    /// ivr_srtp in ivrtop_sip.h: DISABLED 0, OPTIONAL 1, MANDATORY 2.
+    private static func srtpCode(_ s: SrtpMode) -> Int32 {
+        switch s {
+        case .disabled: return 0
+        case .optional: return 1
+        case .mandatory: return 2
+        }
+    }
+
+    /// Temporary C strings for one engine call; wiped and freed afterwards, because one of them is a password.
+    private static func withCStrings<R>(_ values: [String?], _ body: ([UnsafePointer<CChar>?]) -> R) -> R {
+        let owned: [UnsafeMutablePointer<CChar>?] = values.map { v in v.flatMap { strdup($0) } }
+        defer {
+            for p in owned {
+                guard let p else { continue }
+                let n = strlen(p)
+                for i in 0..<n { p[i] = 0 }
+                free(p)
+            }
+        }
+        return body(owned.map { $0.map { UnsafePointer($0) } })
+    }
+}
