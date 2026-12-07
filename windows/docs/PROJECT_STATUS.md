@@ -20,7 +20,11 @@
   `SendPausedDtmfAsync`). The number in the call screen and history is without that part. Non-DTMF characters are skipped.
 - IVRTOPCore: `CallRecord`, `CallHistory` (add/cap, filter/search, lenient file reading that drops bad records one by one),
   `PostDial`; new XCTest `CallHistoryTests`.
-- Not compiled yet.
+- Codemagic run 4 (commit ef22249): IVRTOPCore compiled; **33 of 34 tests passed**. ❌ → fixed: `testFilterAndSearch` expected
+  "*72" to find only the *72 call, but the search compared digits only ("72") and also found +972-3-555-1234. The rule now:
+  digits are compared only when the query is digits and formatting (space - ( ) . + /); a query with * or # matches as typed.
+  The expected results were checked with a Python copy of the rule. The later steps (engine, app) did not run, so the app code
+  of this step is still not compiled.
 
 ## 2026-12-07 – macOS: Settings window (compiled in Codemagic run 3)
 - Codemagic run 2 of `macos` (commit 36a6499) passed every step: the icon, `ToneSynth` and its tests, and the notifications compiled;

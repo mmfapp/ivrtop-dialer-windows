@@ -62,7 +62,10 @@ final class CallHistoryTests: XCTestCase {
         XCTAssertEqual(CallHistory.filter(list, .all, search: "dana").count, 1)          // name, any case
         XCTAssertEqual(CallHistory.filter(list, .all, search: "  OFFICE ").count, 1)
         XCTAssertEqual(CallHistory.filter(list, .all, search: "555 12").count, 1)        // digits of a formatted number
-        XCTAssertEqual(CallHistory.filter(list, .all, search: "*72").count, 1)
+        XCTAssertEqual(CallHistory.filter(list, .all, search: "*72").map(\.remoteNumber), ["*72"])   // not +972-…
+        XCTAssertEqual(CallHistory.filter(list, .all, search: "72").count, 2)                       // digits: both
+        XCTAssertEqual(CallHistory.filter(list, .all, search: "(03) 555").count, 0)                 // 03555 is not in 97235551234
+        XCTAssertEqual(CallHistory.filter(list, .all, search: "+972 3").count, 1)
         XCTAssertEqual(CallHistory.filter(list, .outgoing, search: "dana").count, 0)
         XCTAssertEqual(CallHistory.filter(list, .all, search: "zzz").count, 0)
         XCTAssertEqual(CallHistory.unseenMissedCount(list), 1)

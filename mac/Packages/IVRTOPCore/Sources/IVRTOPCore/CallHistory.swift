@@ -73,11 +73,14 @@ public enum CallHistory {
         return out
     }
 
-    /// Filter + search by name or number. Search ignores case; a query of 2+ digits also matches the digits of the
-    /// number, so "0501" finds "+972-50-123" stored as 0501234567, and "123 45" finds 12345.
+    /// Filter + search by name or number. Search ignores case. A query made only of digits and formatting (space - ( ) . + /)
+    /// with 2+ digits also matches the digits of the number, so "555 12" finds +972-3-555-1234. A query with "*" or "#" is a
+    /// feature code and matches only as typed ("*72" does not find +972-…).
     public static func filter(_ list: [CallRecord], _ filter: HistoryFilter, search: String) -> [CallRecord] {
         let q = search.trimmed
-        let qDigits = String(q.filter { $0.isASCII && $0.isNumber })
+        let formatting: Set<Character> = [" ", "-", "(", ")", ".", "+", "/"]
+        let numericQuery = q.allSatisfy { ($0.isASCII && $0.isNumber) || formatting.contains($0) }
+        let qDigits = numericQuery ? String(q.filter { $0.isASCII && $0.isNumber }) : ""
         return list.filter { r in
             switch filter {
             case .all: break
