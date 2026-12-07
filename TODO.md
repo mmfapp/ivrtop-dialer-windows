@@ -99,12 +99,15 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   from the INVITE (baresip `ua_add_xhdr_filter`), with engine test [6] against `mock_pbx.py --invite`. Passed on the local
   Windows engine build. To check against Asterisk: the PAI format the PBX sends for internal and external callers.
 - 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine.
-- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): local contacts (contacts.json): Contacts page, editor, favourites,
+- ✅ Mac app, Codemagic run 9 of `macos` (commit 8cb77ff): local contacts (contacts.json): Contacts page, editor, favourites,
   caller-ID names in calls and Recent calls, "Create contact" from Recent calls, DND "allow calls from favourites".
-- 🟢 Mac app: contacts import / export (vCard, CSV, as Windows `Interchange`), optional macOS Contacts lookup, T9 in the dialer.
+- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): contacts import / export (vCard, CSV) and history CSV export, a port
+  of Windows `ContactInterchange`; shared vectors `interchange.json` pass on Windows. New sandbox entitlement
+  `files.user-selected.read-write` (open / save panels only).
+- 🟢 Mac app: optional macOS Contacts lookup, T9 in the dialer.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), echo test / mic level,
-  "ring on the headset too", history CSV export.
+  "ring on the headset too".
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟢 `web/dialer/mac/` static page (forwards to `ivrtop-dialer://setup`) and later the AASA file: needs the owner's approval for the live site.

@@ -10,7 +10,23 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: contacts (written, not compiled yet)
+## 2026-12-07 – macOS: contact import / export and history CSV (written, not compiled yet)
+- Codemagic run 9 of `macos` (commit 8cb77ff) passed every step: the contacts step below compiled and `ContactsTests` passed.
+- New shared vectors `contracts/test-vectors/interchange.json`: CSV escaping (formula injection), CSV parsing, CSV and vCard
+  import (English / Outlook / Hebrew headers, folded lines, `tel:` URIs, escapes, dropped empty rows) and the exact CSV / vCard
+  export text. **Run on Windows:** the new `SharedVectorsTests.Interchange` passed against the existing
+  `ContactInterchange` (6/6 shared-vector tests, no Windows code changed).
+- IVRTOPCore `ContactInterchange.swift`: a port of the Windows class (same columns, aliases, escaping, BOM / CRLF rules). It
+  works on Unicode scalars, not Swift Characters ("\r\n" is one Character), to split and trim as .NET does. Reads UTF-8 and
+  UTF-16 / UTF-32 files with a BOM. `ContactBook.importable` validates each imported contact, skips ones already saved (same
+  number by the caller-ID rule, or the same name without a number) and keeps the 5000 limit. Tests: the vectors,
+  `InterchangeTests` (round trips, encodings, garbage input, history CSV in a fixed time zone).
+- Mac app: Contacts has an import / export menu (vCard or CSV), Recent calls an "Export CSV" button. Files go through
+  NSOpenPanel / NSSavePanel only; the sandbox gets `com.apple.security.files.user-selected.read-write`. Files over 10 MB are
+  refused; the file is read and parsed off the main thread.
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-07 – macOS: contacts (passed in Codemagic run 9)
 - Codemagic run 8 of `macos` (commit 2fcc1f0) passed every step, including the new engine test [6]: on the Mac, the INVITE's
   P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid reach the app and a decline is 603.
 - Local contacts in `contacts.json` (no secrets; a file that cannot be read is moved to `contacts.unreadable.json` instead of

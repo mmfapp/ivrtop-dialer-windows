@@ -474,6 +474,17 @@ for k, win in [('Nav_Contacts', 'Nav_Contacts.Content'), ('Contacts_Search', 'Co
 for k in ['Mobile', 'Work', 'Home', 'Extension', 'Fax', 'Other']:
     mac('PhoneLabel_' + k, win='PhoneLabel_' + k)   # PhoneLabel raw values
 mac('Contacts_Invalid', 'צריך שם, חברה או מספר טלפון.', 'Add a name, a company or a phone number.')
+# Contact import / export (vCard, CSV) and the history CSV
+for k, win in [('Contacts_Import', 'Contacts_Import.Label'), ('Contacts_Export', 'Contacts_Export.Label'),
+               ('Contacts_Imported', 'Contacts_Imported'), ('Contacts_Exported', 'Contacts_Exported'),
+               ('History_Export', 'History_Export.Label'), ('History_Exported', 'History_Exported')]:
+    mac(k, win=win)
+mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
+mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')
+mac('Contacts_ImportFailed', 'לא ניתן לקרוא את הקובץ. בחרו קובץ vCard או CSV.', 'The file could not be read. Choose a vCard or CSV file.')
+mac('Contacts_ImportNone', 'לא נמצאו בקובץ אנשי קשר חדשים.', 'No new contacts were found in the file.')
+mac('Contacts_ImportFull', 'רשימת אנשי הקשר מלאה (עד {0}).', 'The contact list is full (up to {0}).')
+mac('Common_SaveFailed', 'לא ניתן לשמור את הקובץ.', 'The file could not be saved.')
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

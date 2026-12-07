@@ -681,6 +681,23 @@
         }
       }
     },
+    "Common_SaveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be saved."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לשמור את הקובץ."
+          }
+        }
+      }
+    },
     "ContactEditor": {
       "extractionState": "manual",
       "localizations": {
@@ -949,6 +966,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "אין אנשי קשר עדיין"
+          }
+        }
+      }
+    },
+    "Contacts_Export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא"
+          }
+        }
+      }
+    },
+    "Contacts_ExportCsv": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as CSV (Excel)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא כ-CSV (אקסל)"
+          }
+        }
+      }
+    },
+    "Contacts_ExportVcf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as vCard"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא כ-vCard"
+          }
+        }
+      }
+    },
+    "Contacts_Exported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ contacts exported"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יוצאו %1$@ אנשי קשר"
+          }
+        }
+      }
+    },
+    "Contacts_Import": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא"
+          }
+        }
+      }
+    },
+    "Contacts_ImportFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be read. Choose a vCard or CSV file."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לקרוא את הקובץ. בחרו קובץ vCard או CSV."
+          }
+        }
+      }
+    },
+    "Contacts_ImportFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contact list is full (up to %1$@)."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רשימת אנשי הקשר מלאה (עד %1$@)."
+          }
+        }
+      }
+    },
+    "Contacts_ImportNone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new contacts were found in the file."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצאו בקובץ אנשי קשר חדשים."
+          }
+        }
+      }
+    },
+    "Contacts_Imported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ contacts imported"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יובאו %1$@ אנשי קשר"
           }
         }
       }
@@ -1884,6 +2054,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "אין שיחות להצגה"
+          }
+        }
+      }
+    },
+    "History_Export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export CSV"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא CSV"
+          }
+        }
+      }
+    },
+    "History_Exported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ calls exported"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יוצאו %1$@ שיחות"
           }
         }
       }

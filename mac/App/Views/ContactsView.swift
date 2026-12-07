@@ -1,5 +1,6 @@
 import IVRTOPCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Contacts page of the main window: search, favourites first, call, edit, delete.
 struct ContactsView: View {
@@ -19,6 +20,28 @@ struct ContactsView: View {
                 Button { model.newContact() } label: { Image(systemName: "person.badge.plus") }
                     .help(Text("Contacts_Add"))
                     .accessibilityLabel(Text("Contacts_Add"))
+                Menu {
+                    Button("Contacts_Import") {
+                        if let url = FilePanels.open([.vCard, .commaSeparatedText]) { model.importContacts(from: url) }
+                    }
+                    Divider()
+                    Button("Contacts_ExportVcf") {
+                        if let url = FilePanels.save(name: "contacts", type: .vCard) { model.exportContacts(to: url, vcard: true) }
+                    }
+                    .disabled(model.contacts.isEmpty)
+                    Button("Contacts_ExportCsv") {
+                        if let url = FilePanels.save(name: "contacts", type: .commaSeparatedText) {
+                            model.exportContacts(to: url, vcard: false)
+                        }
+                    }
+                    .disabled(model.contacts.isEmpty)
+                } label: {
+                    Image(systemName: "square.and.arrow.up.on.square")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(Text("Contacts_Import") + Text(verbatim: " / ") + Text("Contacts_Export"))
+                .accessibilityLabel(Text("Contacts_Import") + Text(verbatim: " / ") + Text("Contacts_Export"))
             }
             if shown.isEmpty {
                 Text("Contacts_Empty")

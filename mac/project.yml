@@ -57,6 +57,8 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.network.server: true
         com.apple.security.device.audio-input: true
+        # Contact import / export and history export: only files the user picks in an open / save panel.
+        com.apple.security.files.user-selected.read-write: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: top.ivr.dialer

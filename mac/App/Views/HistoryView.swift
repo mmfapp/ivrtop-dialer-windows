@@ -1,6 +1,7 @@
 import AppKit
 import IVRTOPCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Recent calls: filter, search, call back (dials at once, like Windows), copy, delete.
 struct HistoryView: View {
@@ -20,8 +21,18 @@ struct HistoryView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            TextField("History_Search", text: $search)
-                .textFieldStyle(.roundedBorder)
+            HStack {
+                TextField("History_Search", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                Button {
+                    if let url = FilePanels.save(name: FilePanels.historyFileName, type: .commaSeparatedText) {
+                        model.exportHistory(to: url)
+                    }
+                } label: { Image(systemName: "square.and.arrow.up") }
+                    .help(Text("History_Export"))
+                    .accessibilityLabel(Text("History_Export"))
+                    .disabled(model.history.isEmpty)
+            }
             let items = CallHistory.filter(model.history, filter, search: search)
             if items.isEmpty {
                 Text("History_Empty")

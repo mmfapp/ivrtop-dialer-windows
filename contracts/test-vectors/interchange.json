@@ -1,0 +1,563 @@
+{
+  "_comment": "Contact import / export (windows/src/IVRTOP.Dialer.Infrastructure/Interchange/ContactInterchange.cs) and its Swift port (IVRTOPCore/ContactInterchange.swift). Contacts list only the fields both apps have: first, last, company, email, notes, favorite, phones (label = PhoneLabel name). importCsv / importVcf: what the parser returns, before the app's own validation. exportCsv: the text after the UTF-8 BOM; exportVcf: the text (no BOM). Lines end with CRLF.",
+  "csvEscape": [
+    {
+      "input": "plain",
+      "output": "plain"
+    },
+    {
+      "input": "a,b",
+      "output": "\"a,b\""
+    },
+    {
+      "input": "say \"hi\"",
+      "output": "\"say \"\"hi\"\"\""
+    },
+    {
+      "input": "line1\nline2",
+      "output": "\"line1\nline2\""
+    },
+    {
+      "input": "=HYPERLINK(\"x\")",
+      "output": "\"'=HYPERLINK(\"\"x\"\")\""
+    },
+    {
+      "input": "+972501234567",
+      "output": "+972501234567"
+    },
+    {
+      "input": "+972 50-123-4567",
+      "output": "+972 50-123-4567"
+    },
+    {
+      "input": "-5",
+      "output": "-5"
+    },
+    {
+      "input": "-",
+      "output": "-"
+    },
+    {
+      "input": "+cmd",
+      "output": "'+cmd"
+    },
+    {
+      "input": "-1+2",
+      "output": "'-1+2"
+    },
+    {
+      "input": "@SUM(1)",
+      "output": "'@SUM(1)"
+    },
+    {
+      "input": "\tx",
+      "output": "'\tx"
+    },
+    {
+      "input": "\rabc",
+      "output": "\"'\rabc\""
+    },
+    {
+      "input": "",
+      "output": ""
+    },
+    {
+      "input": "משה",
+      "output": "משה"
+    }
+  ],
+  "parseCsv": [
+    {
+      "text": "a,b,c\r\n1,2,3\r\n",
+      "rows": [
+        [
+          "a",
+          "b",
+          "c"
+        ],
+        [
+          "1",
+          "2",
+          "3"
+        ]
+      ]
+    },
+    {
+      "text": "\"x,y\",\"say \"\"hi\"\"\"\n",
+      "rows": [
+        [
+          "x,y",
+          "say \"hi\""
+        ]
+      ]
+    },
+    {
+      "text": "a,\"multi\nline\",b",
+      "rows": [
+        [
+          "a",
+          "multi\nline",
+          "b"
+        ]
+      ]
+    },
+    {
+      "text": ",,\r\n\r\nz",
+      "rows": [
+        [
+          "z"
+        ]
+      ]
+    },
+    {
+      "text": "a\rb",
+      "rows": [
+        [
+          "a"
+        ],
+        [
+          "b"
+        ]
+      ]
+    },
+    {
+      "text": "a,b\n",
+      "rows": [
+        [
+          "a",
+          "b"
+        ]
+      ]
+    },
+    {
+      "text": "a\"b\"c,d",
+      "rows": [
+        [
+          "abc",
+          "d"
+        ]
+      ]
+    },
+    {
+      "text": "",
+      "rows": []
+    }
+  ],
+  "importCsv": [
+    {
+      "name": "own export format",
+      "text": "FirstName,LastName,Company,JobTitle,Email,Mobile,Work,Home,Extension,SipUri,Groups,Tags,Favorite,Notes\r\nמשה,\"כהן, הבן\",אהבת ישראל,,moshe@example.com,050-1234567 / 052-7654321,03-5551234,,101,,,,1,note\r\n",
+      "contacts": [
+        {
+          "first": "משה",
+          "last": "כהן, הבן",
+          "company": "אהבת ישראל",
+          "email": "moshe@example.com",
+          "notes": "note",
+          "favorite": true,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "050-1234567"
+            },
+            {
+              "label": "Mobile",
+              "number": "052-7654321"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551234"
+            },
+            {
+              "label": "Extension",
+              "number": "101"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Outlook-style headers, full name split, numbers split on ;",
+      "text": "Name,E-mail Address,Mobile Phone,Business Phone,Home Phone,Notes\n Dana Levi ,dana@example.com,+972521112233,03-5551234;03-5551235,,\"a, b\"\n",
+      "contacts": [
+        {
+          "first": "Dana",
+          "last": "Levi",
+          "company": null,
+          "email": "dana@example.com",
+          "notes": "a, b",
+          "favorite": false,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "+972521112233"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551234"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551235"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hebrew headers; empty rows skipped; a company alone is kept",
+      "text": "שם פרטי,שם משפחה,נייד,טלפון,שלוחה,חברה\nיוסי,,0541234567,,,\n,,,,,\nבלי מספר,,,,,\n,,,,,Acme\n",
+      "contacts": [
+        {
+          "first": "יוסי",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "0541234567"
+            }
+          ]
+        },
+        {
+          "first": "בלי מספר",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        },
+        {
+          "first": "",
+          "last": "",
+          "company": "Acme",
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "favourite values",
+      "text": "FirstName,Favorite\nA,true\nB,yes\nC,TRUE\nD,0\nE,1\n",
+      "contacts": [
+        {
+          "first": "A",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": true,
+          "phones": []
+        },
+        {
+          "first": "B",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": true,
+          "phones": []
+        },
+        {
+          "first": "C",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        },
+        {
+          "first": "D",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        },
+        {
+          "first": "E",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": true,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "one-word full name",
+      "text": "Name\nMadonna\n",
+      "contacts": [
+        {
+          "first": "Madonna",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "a number alone is kept; full name split at the first space only",
+      "text": "Mobile,Full Name\n050-1112222,\n,Anna  Maria Cohen\n",
+      "contacts": [
+        {
+          "first": "",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "050-1112222"
+            }
+          ]
+        },
+        {
+          "first": "Anna",
+          "last": " Maria Cohen",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "no name, company or number: dropped",
+      "text": "FirstName,Email\n,x@example.com\n",
+      "contacts": []
+    },
+    {
+      "name": "header only",
+      "text": "FirstName,LastName,Company,JobTitle,Email,Mobile,Work,Home,Extension,SipUri,Groups,Tags,Favorite,Notes\r\n",
+      "contacts": []
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "contacts": []
+    }
+  ],
+  "importVcf": [
+    {
+      "name": "vCard 3.0",
+      "text": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Levi;Dana;;;\r\nFN:Dana Levi\r\nTEL;TYPE=CELL:+972521112233\r\nTEL;TYPE=WORK:03-5551234\r\nORG:Acme;Sales\r\nEMAIL;TYPE=INTERNET:dana@example.com\r\nEMAIL:second@example.com\r\nNOTE:line1\\nline2\r\nEND:VCARD\r\n",
+      "contacts": [
+        {
+          "first": "Dana",
+          "last": "Levi",
+          "company": "Acme",
+          "email": "dana@example.com",
+          "notes": "line1\nline2",
+          "favorite": false,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "+972521112233"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551234"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "folded FN, lower-case markers, tel: URI, HOME / FAX / no type",
+      "text": "begin:vcard\nVERSION:4.0\nFN:Moshe\n  Cohen\nTEL;type=home;VALUE=uri:tel:+97231234567\nTEL;TYPE=fax:03-1112222\nTEL:101\nend:vcard\n",
+      "contacts": [
+        {
+          "first": "Moshe",
+          "last": "Cohen",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": [
+            {
+              "label": "Home",
+              "number": "+97231234567"
+            },
+            {
+              "label": "Fax",
+              "number": "03-1112222"
+            },
+            {
+              "label": "Work",
+              "number": "101"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a card without a name is dropped; ORG alone is kept",
+      "text": "BEGIN:VCARD\r\nEMAIL:x@example.com\r\nEND:VCARD\r\nBEGIN:VCARD\r\nORG:Acme Ltd\r\nEND:VCARD\r\n",
+      "contacts": [
+        {
+          "first": "",
+          "last": "",
+          "company": "Acme Ltd",
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "escaped comma in N",
+      "text": "BEGIN:VCARD\r\nN:Cohen\\, Jr;Moshe;;;\r\nEND:VCARD\r\n",
+      "contacts": [
+        {
+          "first": "Moshe",
+          "last": "Cohen, Jr",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    },
+    {
+      "name": "lines outside a card and lines without a colon are ignored",
+      "text": "TEL:123\r\nBEGIN:VCARD\r\ngarbage\r\nFN:X\r\nEND:VCARD",
+      "contacts": [
+        {
+          "first": "X",
+          "last": "",
+          "company": null,
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ]
+    }
+  ],
+  "exportCsv": [
+    {
+      "name": "two contacts",
+      "contacts": [
+        {
+          "first": "משה",
+          "last": "כהן, הבן",
+          "company": "אהבת ישראל",
+          "email": null,
+          "notes": "=cmd",
+          "favorite": true,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "050-1234567"
+            },
+            {
+              "label": "Mobile",
+              "number": "052-7654321"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551234"
+            },
+            {
+              "label": "Extension",
+              "number": "101"
+            },
+            {
+              "label": "Fax",
+              "number": "03-1112222"
+            }
+          ]
+        },
+        {
+          "first": "",
+          "last": "",
+          "company": "Acme",
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        }
+      ],
+      "text": "FirstName,LastName,Company,JobTitle,Email,Mobile,Work,Home,Extension,SipUri,Groups,Tags,Favorite,Notes\r\nמשה,\"כהן, הבן\",אהבת ישראל,,,050-1234567 / 052-7654321,03-5551234,,101,,,,1,'=cmd\r\n,,Acme,,,,,,,,,,0,\r\n"
+    },
+    {
+      "name": "no contacts",
+      "contacts": [],
+      "text": "FirstName,LastName,Company,JobTitle,Email,Mobile,Work,Home,Extension,SipUri,Groups,Tags,Favorite,Notes\r\n"
+    }
+  ],
+  "exportVcf": [
+    {
+      "name": "three contacts",
+      "contacts": [
+        {
+          "first": "משה",
+          "last": "כהן, הבן",
+          "company": "אהבת ישראל",
+          "email": null,
+          "notes": "=cmd",
+          "favorite": true,
+          "phones": [
+            {
+              "label": "Mobile",
+              "number": "050-1234567"
+            },
+            {
+              "label": "Mobile",
+              "number": "052-7654321"
+            },
+            {
+              "label": "Work",
+              "number": "03-5551234"
+            },
+            {
+              "label": "Extension",
+              "number": "101"
+            },
+            {
+              "label": "Fax",
+              "number": "03-1112222"
+            }
+          ]
+        },
+        {
+          "first": "",
+          "last": "",
+          "company": "Acme",
+          "email": null,
+          "notes": null,
+          "favorite": false,
+          "phones": []
+        },
+        {
+          "first": "A;B",
+          "last": "",
+          "company": null,
+          "email": "a@b.c",
+          "notes": "l1\nl2",
+          "favorite": false,
+          "phones": []
+        }
+      ],
+      "text": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:כהן\\, הבן;משה;;;\r\nFN:משה כהן\\, הבן\r\nORG:אהבת ישראל\r\nTEL;TYPE=CELL:050-1234567\r\nTEL;TYPE=CELL:052-7654321\r\nTEL;TYPE=WORK:03-5551234\r\nTEL;TYPE=WORK:101\r\nTEL;TYPE=FAX:03-1112222\r\nNOTE:=cmd\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:;;;;\r\nFN:Acme\r\nORG:Acme\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:;A\\;B;;;\r\nFN:A\\;B\r\nEMAIL;TYPE=INTERNET:a@b.c\r\nNOTE:l1\\nl2\r\nEND:VCARD\r\n"
+    }
+  ]
+}

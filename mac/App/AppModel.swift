@@ -726,6 +726,58 @@ final class AppModel: ObservableObject {
         startCall(number, preferredAccount: nil, displayName: name)
     }
 
+    // MARK: - import / export (files the user picked in an open / save panel)
+
+    /// Adds the contacts of a vCard or CSV file. The file is read and parsed off the main thread; contacts already saved
+    /// (the same number, or the same name without a number) are skipped.
+    func importContacts(from url: URL) {
+        Task { @MainActor in
+            let parsed = await Task.detached(priority: .userInitiated) { () -> [Contact]? in
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size <= ContactInterchange.maxImportBytes,
+                      let data = try? Data(contentsOf: url) else { return nil }
+                switch url.pathExtension.lowercased() {
+                case "csv": return ContactInterchange.importCsv(data)
+                case "vcf", "vcard": return ContactInterchange.importVcf(data)
+                default:
+                    let cards = ContactInterchange.importVcf(data)
+                    return cards.isEmpty ? ContactInterchange.importCsv(data) : cards
+                }
+            }.value
+            guard let parsed else { notice = "Contacts_ImportFailed"; return }
+            guard contacts.count < ContactBook.maxContacts else {
+                notice = localized("Contacts_ImportFull", String(ContactBook.maxContacts))
+                return
+            }
+            let added = ContactBook.importable(parsed, existing: contacts)
+            guard !added.isEmpty else { notice = "Contacts_ImportNone"; return }
+            contacts.append(contentsOf: added)
+            ContactStore.save(contacts)
+            notice = localized("Contacts_Imported", String(added.count))
+        }
+    }
+
+    func exportContacts(to url: URL, vcard: Bool) {
+        let list = ContactBook.sorted(contacts)
+        let data = vcard ? ContactInterchange.exportVcf(list) : ContactInterchange.exportCsv(list)
+        notice = write(data, to: url) ? localized("Contacts_Exported", String(list.count)) : "Common_SaveFailed"
+    }
+
+    func exportHistory(to url: URL) {
+        let names = Dictionary(accounts.map { ($0.id, $0.displayName.isEmpty ? $0.username : $0.displayName) },
+                               uniquingKeysWith: { a, _ in a })
+        let data = ContactInterchange.exportHistoryCsv(history, accountName: { names[$0] ?? "" })
+        notice = write(data, to: url) ? localized("History_Exported", String(history.count)) : "Common_SaveFailed"
+    }
+
+    private func write(_ data: Data, to url: URL) -> Bool {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        return (try? data.write(to: url, options: .atomic)) != nil
+    }
+
     // MARK: - Do Not Disturb
 
     /// DND is on now: the manual switch (until its time is up) or the weekly schedule.

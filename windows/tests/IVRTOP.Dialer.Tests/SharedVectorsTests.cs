@@ -4,6 +4,7 @@ using IVRTOP.Dialer.Core.Infrastructure;
 using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Core.Policies;
 using IVRTOP.Dialer.Domain;
+using IVRTOP.Dialer.Infrastructure.Interchange;
 using Xunit;
 
 namespace IVRTOP.Dialer.Tests;
@@ -181,6 +182,70 @@ public class SharedVectorsTests
             Check(failures, $"[{name}] reason", Str(e, "reason"), decision.Reason);
             Check(failures, $"[{name}] target", Str(e, "target"), decision.Target);
         }
+        Assert.Empty(failures);
+    }
+
+    // ---------------- contact import / export ----------------
+
+    /// <summary>A contact as the vectors write it: only the fields both apps have.</summary>
+    private static string Describe(Contact c) =>
+        $"{c.FirstName}|{c.LastName}|{c.Company ?? "∅"}|{c.Email ?? "∅"}|{c.Notes ?? "∅"}|{(c.IsFavorite ? 1 : 0)}|" +
+        string.Join(";", c.Phones.Select(p => $"{p.Label}={p.Number}"));
+
+    private static Contact VectorContact(JsonElement e)
+    {
+        var c = new Contact
+        {
+            FirstName = Str(e, "first") ?? "", LastName = Str(e, "last") ?? "", Company = Str(e, "company"), Email = Str(e, "email"),
+            Notes = Str(e, "notes"), IsFavorite = e.TryGetProperty("favorite", out var f) && f.GetBoolean(),
+        };
+        foreach (var p in e.GetProperty("phones").EnumerateArray())
+            c.Phones.Add(new ContactPhone { Label = Enum.Parse<PhoneLabel>(Str(p, "label")!), Number = Str(p, "number")! });
+        return c;
+    }
+
+    private static string Show(string s) => s.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
+
+    [Fact]
+    public async Task Interchange()
+    {
+        var v = Load("interchange.json");
+        var failures = new List<string>();
+
+        foreach (var c in v.GetProperty("csvEscape").EnumerateArray())
+            Check(failures, $"csvEscape [{Show(Str(c, "input")!)}]", Show(Str(c, "output")!), Show(ContactInterchange.CsvEscape(Str(c, "input")!)));
+
+        foreach (var c in v.GetProperty("parseCsv").EnumerateArray())
+        {
+            var expected = string.Join(" | ", c.GetProperty("rows").EnumerateArray().Select(r => string.Join(",", r.EnumerateArray().Select(x => "[" + Show(x.GetString()!) + "]"))));
+            var actual = string.Join(" | ", ContactInterchange.ParseCsv(Str(c, "text")!).Select(r => string.Join(",", r.Select(x => "[" + Show(x) + "]"))));
+            Check(failures, $"parseCsv [{Show(Str(c, "text")!)}]", expected, actual);
+        }
+
+        foreach (var (section, csv) in new[] { ("importCsv", true), ("importVcf", false) })
+            foreach (var c in v.GetProperty(section).EnumerateArray())
+            {
+                using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Str(c, "text")!));
+                var list = csv ? await ContactInterchange.ImportCsvAsync(input) : await ContactInterchange.ImportVcfAsync(input);
+                var expected = c.GetProperty("contacts").EnumerateArray().Select(VectorContact).Select(Describe).ToList();
+                Check(failures, $"{section} [{Str(c, "name")}] count", expected.Count, list.Count);
+                for (var i = 0; i < Math.Min(expected.Count, list.Count); i++)
+                    Check(failures, $"{section} [{Str(c, "name")}] #{i}", Show(expected[i]), Show(Describe(list[i])));
+            }
+
+        foreach (var (section, csv) in new[] { ("exportCsv", true), ("exportVcf", false) })
+            foreach (var c in v.GetProperty(section).EnumerateArray())
+            {
+                var contacts = c.GetProperty("contacts").EnumerateArray().Select(VectorContact).ToList();
+                using var output = new MemoryStream();
+                if (csv) await ContactInterchange.ExportCsvAsync(contacts, output); else await ContactInterchange.ExportVcfAsync(contacts, output);
+                var bytes = output.ToArray();
+                var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+                Check(failures, $"{section} [{Str(c, "name")}] BOM", csv, bom);
+                var text = System.Text.Encoding.UTF8.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
+                Check(failures, $"{section} [{Str(c, "name")}] text", Show(Str(c, "text")!), Show(text));
+            }
+
         Assert.Empty(failures);
     }
 }

@@ -162,4 +162,81 @@ final class SharedVectorsTests: XCTestCase {
         }
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
+
+    // MARK: - contact import / export
+
+    /// A contact as the vectors write it: only the fields both apps have.
+    private func describe(_ c: Contact) -> String {
+        "\(c.firstName)|\(c.lastName)|\(c.company ?? "∅")|\(c.email ?? "∅")|\(c.notes ?? "∅")|\(c.isFavorite ? 1 : 0)|"
+            + c.phones.map { "\($0.label.rawValue)=\($0.number)" }.joined(separator: ";")
+    }
+
+    private func vectorContact(_ e: [String: Any]) throws -> Contact {
+        let phones = try ((e["phones"] as? [[String: Any]]) ?? []).map { p in
+            ContactPhone(number: try XCTUnwrap(p["number"] as? String),
+                         label: try XCTUnwrap(PhoneLabel(rawValue: (p["label"] as? String) ?? ""), "label"))
+        }
+        return Contact(firstName: (e["first"] as? String) ?? "", lastName: (e["last"] as? String) ?? "",
+                       company: e["company"] as? String, email: e["email"] as? String, notes: e["notes"] as? String,
+                       isFavorite: (e["favorite"] as? Bool) ?? false, phones: phones)
+    }
+
+    /// Control characters made visible in failure messages.
+    private func show(_ s: String) -> String {
+        s.unicodeScalars.map { u -> String in
+            switch u {
+            case "\r": return "\\r"
+            case "\n": return "\\n"
+            case "\t": return "\\t"
+            default: return String(u)
+            }
+        }.joined()
+    }
+
+    func testInterchange() throws {
+        let v = try load("interchange.json")
+        var failures: [String] = []
+
+        for c in try cases(v, "csvEscape") {
+            let input = try XCTUnwrap(c["input"] as? String)
+            check(&failures, "csvEscape [\(show(input))]", show(try XCTUnwrap(c["output"] as? String)),
+                  show(ContactInterchange.csvEscape(input)))
+        }
+
+        for c in try cases(v, "parseCsv") {
+            let text = try XCTUnwrap(c["text"] as? String)
+            let expected = try XCTUnwrap(c["rows"] as? [[String]])
+                .map { $0.map { "[" + show($0) + "]" }.joined(separator: ",") }.joined(separator: " | ")
+            let actual = ContactInterchange.parseCsv(text)
+                .map { $0.map { "[" + show($0) + "]" }.joined(separator: ",") }.joined(separator: " | ")
+            check(&failures, "parseCsv [\(show(text))]", expected, actual)
+        }
+
+        for (section, csv) in [("importCsv", true), ("importVcf", false)] {
+            for c in try cases(v, section) {
+                let name = (c["name"] as? String) ?? "?"
+                let data = Data(try XCTUnwrap(c["text"] as? String).utf8)
+                let list = csv ? ContactInterchange.importCsv(data) : ContactInterchange.importVcf(data)
+                let expected = try XCTUnwrap(c["contacts"] as? [[String: Any]]).map(vectorContact).map(describe)
+                check(&failures, "\(section) [\(name)] count", expected.count, list.count)
+                for (i, (e, a)) in zip(expected, list).enumerated() {
+                    check(&failures, "\(section) [\(name)] #\(i)", show(e), show(describe(a)))
+                }
+            }
+        }
+
+        for (section, csv) in [("exportCsv", true), ("exportVcf", false)] {
+            for c in try cases(v, section) {
+                let name = (c["name"] as? String) ?? "?"
+                let contacts = try XCTUnwrap(c["contacts"] as? [[String: Any]]).map(vectorContact)
+                let data = csv ? ContactInterchange.exportCsv(contacts) : ContactInterchange.exportVcf(contacts)
+                let bom = data.starts(with: [0xEF, 0xBB, 0xBF])
+                check(&failures, "\(section) [\(name)] BOM", csv, bom)
+                let text = String(decoding: bom ? data.dropFirst(3) : data, as: UTF8.self)
+                check(&failures, "\(section) [\(name)] text", show(try XCTUnwrap(c["text"] as? String)), show(text))
+            }
+        }
+
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
 }

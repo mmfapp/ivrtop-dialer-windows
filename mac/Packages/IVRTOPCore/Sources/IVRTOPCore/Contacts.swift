@@ -189,6 +189,36 @@ public enum ContactBook {
         return c
     }
 
+    /// The contacts of an imported file to add to the list: each one validated and given a new id, without the ones already
+    /// there (one of its numbers is saved, matched as caller ID is: the same key or the same last 9 digits; or, for a
+    /// contact without numbers, a contact of the same name), up to maxContacts.
+    public static func importable(_ imported: [Contact], existing: [Contact], now: Date = Date()) -> [Contact] {
+        var keys = Set<String>(), tails = Set<String>()
+        func add(_ k: String) {
+            keys.insert(k)
+            if k.count >= 9 { tails.insert(String(k.suffix(9))) }
+        }
+        func known(_ k: String) -> Bool { keys.contains(k) || (k.count >= 9 && tails.contains(String(k.suffix(9)))) }
+        existing.flatMap(\.phones).map(\.matchKey).filter { !$0.isEmpty }.forEach(add)
+        var names = Set(existing.filter { $0.phones.isEmpty }.map { $0.displayName.lowercased() })
+        var out: [Contact] = []
+        for raw in imported {
+            guard existing.count + out.count < maxContacts else { break }
+            guard var c = validated(raw) else { continue }
+            let k = c.phones.map(\.matchKey)
+            if k.isEmpty {
+                guard names.insert(c.displayName.lowercased()).inserted else { continue }
+            } else {
+                guard !k.contains(where: known) else { continue }
+                k.forEach(add)
+            }
+            c.id = UUID()
+            c.updatedAt = now
+            out.append(c)
+        }
+        return out
+    }
+
     // MARK: - file (contacts.json)
 
     public static func encode(_ list: [Contact]) throws -> Data {
