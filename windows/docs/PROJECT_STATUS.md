@@ -10,6 +10,12 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-07 – macOS: first full Codemagic run (workflow `macos`)
+- Commit 5a1a0cd, Mac mini M2, 8m 15s. The build page shows every step finished: build tools, **Core tests** (Swift package incl.
+  the shared vectors, 30 s), engine build (2 m, deps from cache), engine tests (4 m), **app build** (universal, ad-hoc signed, 21 s).
+  Artifacts: `IVRTOPSip.xcframework.zip` (8.63 MB), `IVRTOPDialer-unsigned.zip` (5.62 MB). So the Swift code compiled on its first run.
+- Taken from the build page summary; the step logs were not reviewed here. The app has **not been launched** yet, on any Mac.
+
 ## 2026-12-07 – macOS: Swift skeleton, shared test vectors, redaction fix
 - Codemagic run 3: engine build + **engine tests 23/23 on a Mac** (Mac mini M2).
 - `contracts/test-vectors/*.json`: setup links (16 valid + 16 error cases), activation links, phone numbers, log redaction.

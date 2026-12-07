@@ -73,8 +73,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Codemagic run 1 (2026-12-07): the engine builds on the Mac, universal arm64 + x86_64. It stopped on a false symbol-check failure (fixed).
 - ✅ Codemagic run 2: symbol check passed; engine tests on the Mac 22/23 (the DTMF failure was test timing, fixed and checked on Windows).
 - ✅ Codemagic run 3 (2026-12-07): engine tests 23/23 on the Mac.
-- 🟠 Swift skeleton (2026-12-07) written, **not compiled yet** (no Swift on the Windows dev box): Codemagic workflow `macos` runs
-  `swift test` (IVRTOPCore + shared vectors) and `mac/scripts/build-app.sh`. Fix whatever the first run reports.
+- ✅ Codemagic workflow `macos`, first run (2026-12-07, commit 5a1a0cd): every step finished, including Core tests (`swift test`,
+  IVRTOPCore + shared vectors) and the app build; artifact `IVRTOPDialer-unsigned.zip` (5.62 MB). The Swift code compiled on the first try.
+- 🟠 Mac app: never launched yet. First check: open the unsigned build on a Mac (menu bar icon, window in Hebrew/RTL, setup link
+  pasted with fake details → confirmation card, no REGISTER until confirmed).
 - 🟠 Mac app: manual test on a Mac (setup link → confirm → REGISTER → call) once a PBX test extension exists.
 - 🟢 Mac app next: app icon (from `windows/assets/brand/` with `sips`, resize only), notifications for incoming calls (UNUserNotificationCenter),
   real ringtone + ringer device, transport auto-detection at setup (max 2 REGISTERs), post-dial DTMF ("," pauses), call history,
