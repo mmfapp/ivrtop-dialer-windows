@@ -165,7 +165,7 @@ struct DialerView: View {
                     .accessibilityLabel(Text("Dialer_Backspace"))
             }
             .ltr()
-            Keypad(keys: keys) { model.dialText.append($0) }
+            Keypad(keys: keys) { model.pressKey($0) }
             Button { model.dial() } label: {
                 Label("Dialer_Call", systemImage: "phone.fill").frame(maxWidth: .infinity)
             }
@@ -309,6 +309,7 @@ struct MenuBarView: View {
         if !model.accounts.isEmpty {
             Button("Menu_Reconnect") { model.reconnectAll() }
         }
+        SettingsMenuButton()
         Divider()
         Button("Menu_Exit") { NSApp.terminate(nil) }
             .keyboardShortcut("q")

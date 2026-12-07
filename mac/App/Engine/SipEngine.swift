@@ -150,6 +150,36 @@ final class SipEngine {
         run { digits.withCString { ivr_call_send_dtmf(call, $0, 0 /* IVR_DTMF_RFC4733 */) } }
     }
 
+    // MARK: - audio devices
+
+    /// Uses these devices for calls (new calls, and the active call now). The engine knows devices by their CoreAudio name;
+    /// nil, or a name the engine does not list, means the system default. With `refresh` the audio driver re-reads the
+    /// device list first (after a device was plugged in or removed; the engine skips that during a call).
+    func setAudioDevices(input: String?, output: String?, refresh: Bool) {
+        queue.async {
+            guard self.running else { return }
+            if refresh { _ = ivr_audio_refresh() }
+            var capture: Int32 = -1, playback: Int32 = -2
+            let count = ivr_audio_dev_count()
+            var i: Int32 = 0
+            while i < count {
+                var d = ivr_audio_device()
+                if ivr_audio_dev_info(i, &d) == 0 {
+                    let name = withUnsafeBytes(of: d.name) { raw in
+                        String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+                    }
+                    if capture < 0, d.input_count > 0, name == input { capture = i }
+                    if playback < 0, d.output_count > 0, name == output { playback = i }
+                }
+                i += 1
+            }
+            if input != nil, capture < 0 { AppLog.info("microphone not in the engine's list, using the system default") }
+            if output != nil, playback < 0 { AppLog.info("speaker not in the engine's list, using the system default") }
+            let err = ivr_audio_set_devices(capture, playback)
+            if err != 0 { AppLog.warning("audio devices not set: \(SipEngine.errorText(err))") }
+        }
+    }
+
     // MARK: - helpers
 
     private func run(_ work: @escaping () -> Int32) {

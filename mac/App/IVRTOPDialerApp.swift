@@ -13,6 +13,11 @@ struct IVRTOPDialerApp: App {
         }
         .defaultSize(width: 380, height: 560)
 
+        Settings {
+            SettingsView()
+                .environmentObject(appDelegate.model)
+        }
+
         MenuBarExtra {
             MenuBarView()
                 .environmentObject(appDelegate.model)

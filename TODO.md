@@ -78,13 +78,16 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 Mac app: never launched yet. First check: open the unsigned build on a Mac (menu bar icon, window in Hebrew/RTL, setup link
   pasted with fake details → confirmation card, no REGISTER until confirmed).
 - 🟠 Mac app: manual test on a Mac (setup link → confirm → REGISTER → call) once a PBX test extension exists.
-- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): app icon (`mac/scripts/generate-icon.py`), the Windows ringtones
-  (`ToneSynth` port + tests), incoming-call notification with Answer / Decline, missed-call notification with Call back
-  (fills in the number only), Answer / Decline in the menu bar too.
-- 🟢 Mac app next: ringer device + ringtone choice (audio settings), keypad tones, Focus / Do Not Disturb (the ringtone still plays
-  under Focus), Time Sensitive notifications (needs the entitlement in the App Store profile), transport auto-detection at setup
-  (max 2 REGISTERs), post-dial DTMF ("," pauses), call history, launch at login (SMAppService), "default app for tel:" button
-  (NSWorkspace.setDefaultApplication), audio device settings.
+- ✅ Mac app, Codemagic run 2 of `macos` (commit 36a6499): app icon, Windows ringtones (`ToneSynth` + tests), incoming / missed
+  call notifications compiled and the app built (6.15 MB). Not launched on a Mac yet.
+- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): Settings window. Microphone / speaker / ringer device (CoreAudio, by
+  UID; the engine gets the name), ringtone + volume + test, keypad tones, open at login (SMAppService), default app for
+  tel:/callto:/sip:/sips:. `AppSettings` (IVRTOPCore) with lenient decoding + tests.
+- 🟠 Mac app, to verify on a real Mac: baresip's coreaudio device names match the CoreAudio names (else the default device is
+  used, with a log line); `NSWorkspace.setDefaultApplication` from the sandbox; the ringer on a second device.
+- 🟢 Mac app next: Focus / Do Not Disturb (the ringtone still plays under Focus), Time Sensitive notifications (needs the
+  entitlement in the App Store profile), transport auto-detection at setup (max 2 REGISTERs), post-dial DTMF ("," pauses),
+  call history, echo test / mic level, "ring on the headset too".
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟢 `web/dialer/mac/` static page (forwards to `ivrtop-dialer://setup`) and later the AASA file: needs the owner's approval for the live site.

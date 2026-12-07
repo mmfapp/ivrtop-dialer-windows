@@ -384,6 +384,24 @@ mac('Accounts_AuthStopped', 'ההתחברות נעצרה אחרי שתי שגי�
 mac('Setup_Received', 'התקבל קישור הגדרה', 'Setup link received')
 mac('Call_CallBack', win='Toast_CallBack')
 mac('Notify_MissedCall', win='Notify_MissedCall')
+# Settings window
+for k, win in [('Menu_Settings', 'Tray_Settings'), ('Settings_General', 'Settings_General.Text'), ('Settings_Audio', 'Settings_Audio.Text'),
+               ('Settings_Microphone', 'Settings_Microphone.Header'), ('Settings_Speaker', 'Settings_Speaker.Header'),
+               ('Settings_Ringer', 'Settings_Ringer.Header'), ('Settings_RingerHint', 'Settings_Ringer.Description'),
+               ('Settings_RingerVolume', 'Settings_RingerVolume.Header'), ('Settings_KeypadTones', 'Settings_KeypadTones.Header'),
+               ('Settings_TestRinger', 'Settings_TestRinger.Content'), ('Settings_ClickToCall', 'Settings_ClickToCall.Header')]:
+    mac(k, win=win)
+mac('Audio_SystemDefault_Mac', 'ברירת המחדל של macOS', 'macOS default')
+mac('Audio_Disconnected', 'לא מחובר כרגע', 'Not connected now')
+mac('Settings_Ringtone', 'צלצול', 'Ringtone')
+for rid, he, en in [('default', 'IVRTOP קלאסי', 'IVRTOP Classic'), ('soft', 'צליל רך', 'Soft Chime'), ('pulse', 'פולס עסקי', 'Business Pulse'),
+                    ('call-waiting', 'שיחה ממתינה', 'Call waiting')]:
+    mac('Ringtone_' + rid, he, en)   # ids: ToneSynth.ringtoneIds
+mac('Settings_StartAtLogin', 'הפעלה עם הכניסה למחשב', 'Open at login')
+mac('Settings_LoginNeedsApproval', 'צריך לאשר את ההפעלה בהגדרות המערכת, בפריטי ההתחברות.', 'Approve it in System Settings, under Login Items.')
+mac('Settings_OpenSystemSettings', 'פתיחת הגדרות המערכת', 'Open System Settings')
+mac('Settings_MakeDefault', 'הגדרה כברירת מחדל', 'Make default')
+mac('Settings_IsDefault', 'החייגן הוא ברירת המחדל', 'The dialer is the default')
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

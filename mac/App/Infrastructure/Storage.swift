@@ -75,6 +75,35 @@ enum AccountStore {
     }
 }
 
+/// App settings (AppSettings: no secrets) as JSON next to the accounts file. A damaged file gives the defaults.
+enum SettingsStore {
+    private static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("IVRTOP Dialer", isDirectory: true).appendingPathComponent("settings.json")
+    }
+
+    static func load() -> AppSettings {
+        guard let data = try? Data(contentsOf: fileURL) else { return AppSettings() }
+        do {
+            return try JSONDecoder().decode(AppSettings.self, from: data)
+        } catch {
+            AppLog.warning("settings file unreadable, using defaults: \(error.localizedDescription)")
+            return AppSettings()
+        }
+    }
+
+    static func save(_ settings: AppSettings) {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(settings).write(to: fileURL, options: [.atomic])
+        } catch {
+            AppLog.warning("settings file not saved: \(error.localizedDescription)")
+        }
+    }
+}
+
 /// Unified logging. Every line goes through LogRedactor first (CLAUDE.md rule 3), so it can be public in the log.
 enum AppLog {
     private static let app = Logger(subsystem: "top.ivr.dialer", category: "app")

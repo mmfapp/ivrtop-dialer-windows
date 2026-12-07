@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreAudio
 import IVRTOPCore
 import SwiftUI
 
@@ -44,6 +45,17 @@ final class AppModel: ObservableObject {
     @Published var notice: String?
     @Published var dialText = ""
     @Published var setupText = ""
+    /// Saved on every change; changing the call devices applies them at once (also to the active call).
+    @Published var settings = SettingsStore.load() {
+        didSet {
+            guard settings != oldValue else { return }
+            SettingsStore.save(settings)
+            if settings.inputDeviceUID != oldValue.inputDeviceUID || settings.outputDeviceUID != oldValue.outputDeviceUID {
+                applyAudioDevices(refresh: false)
+            }
+        }
+    }
+    @Published private(set) var audioDevices: [AudioDevice] = []
 
     var openWindowAction: OpenWindowAction?
 
@@ -54,6 +66,7 @@ final class AppModel: ObservableObject {
     private var started = false
     private let ringer = Ringer()
     private let notifier = CallNotifier()
+    private var deviceListener: AudioObjectPropertyListenerBlock?
 
     init() {
         fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
@@ -72,6 +85,8 @@ final class AppModel: ObservableObject {
         }
         notifier.setUp()
         if !accounts.isEmpty { notifier.requestPermission() }
+        audioDevices = AudioDevices.all()
+        deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
         engine.onEvent = { [weak self] event in self?.handle(event) }
         engine.start { [weak self] err in
             guard let self else { return }
@@ -81,6 +96,7 @@ final class AppModel: ObservableObject {
                 return
             }
             self.engineReady = true
+            if self.settings.inputDeviceUID != nil || self.settings.outputDeviceUID != nil { self.applyAudioDevices(refresh: false) }
             for a in self.accounts where a.isEnabled { self.attach(a, register: true) }
         }
     }
@@ -333,6 +349,17 @@ final class AppModel: ObservableObject {
     func sendDTMF(_ digit: Character) {
         guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
         engine.sendDTMF(Int32(s.engineCallHandle), String(digit))
+        keyTone(digit)
+    }
+
+    /// A keypad press in the dialer.
+    func pressKey(_ digit: Character) {
+        dialText.append(digit)
+        keyTone(digit)
+    }
+
+    private func keyTone(_ digit: Character) {
+        if settings.keypadTones { ringer.keyTone(digit, deviceUID: settings.outputDeviceUID) }
     }
 
     private func currentSession() -> CallSession? {
@@ -387,7 +414,7 @@ final class AppModel: ObservableObject {
         AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
         call = CallSnapshot(s)
         if change.to == .incomingRinging {
-            ringer.start()
+            ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
         } else if change.from == .incomingRinging {
             ringer.stop()
             notifier.removeIncoming(call: s.id)
@@ -436,6 +463,27 @@ final class AppModel: ObservableObject {
         default:
             then()
         }
+    }
+
+    // MARK: - audio
+
+    func testRinger() {
+        guard call?.state != .incomingRinging else { return }
+        ringer.test(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
+    }
+
+    private func audioDevicesChanged() {
+        audioDevices = AudioDevices.all()
+        applyAudioDevices(refresh: true)
+    }
+
+    /// The engine knows devices by name: pass the names of the chosen devices that are connected now. A chosen device that
+    /// is gone (unplugged headset) means the system default until it is back; the choice itself stays in the settings.
+    private func applyAudioDevices(refresh: Bool) {
+        guard engineReady else { return }
+        let input = audioDevices.first { $0.uid == settings.inputDeviceUID && $0.hasInput }?.name
+        let output = audioDevices.first { $0.uid == settings.outputDeviceUID && $0.hasOutput }?.name
+        engine.setAudioDevices(input: input, output: output, refresh: refresh)
     }
 
     // MARK: - notifications

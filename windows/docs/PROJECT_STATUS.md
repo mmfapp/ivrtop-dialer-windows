@@ -10,7 +10,22 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: app icon, ringtone, call notifications (written, not compiled yet)
+## 2026-12-07 – macOS: Settings window (written, not compiled yet)
+- Codemagic run 2 of `macos` (commit 36a6499) passed every step: the icon, `ToneSynth` and its tests, and the notifications compiled;
+  the app zip grew to 6.15 MB (icon). `build-app.sh` checks `AppIcon.icns`, so the icon is in the app. Not launched on a Mac yet.
+- New Settings window (app menu > Settings…, ⌘, and "Settings" in the menu bar):
+  - General: open at login (`SMAppService.mainApp`, with a hint when System Settings must approve it); make the dialer the
+    default for tel:, callto:, sip:, sips: (`NSWorkspace.setDefaultApplication`). A link still only fills in the number.
+  - Audio: microphone, speaker and ringer device (CoreAudio list, kept by UID, updated when devices are plugged in or out),
+    ringtone (the 4 Windows tones), ringer volume, test button, keypad tones (dialer and DTMF).
+- Call devices go to the engine by name (`ivr_audio_set_devices`, after `ivr_audio_refresh` when the device list changes). A chosen
+  device that is unplugged stays chosen and the system default plays until it is back.
+- `AppSettings` (IVRTOPCore) in `settings.json` (no secrets). Decoding is lenient: each bad, unknown or out-of-range value falls back
+  to its default. New XCTest `AppSettingsTests`.
+- Not verified yet: that baresip's coreaudio device names equal the CoreAudio names, and that `setDefaultApplication` works from
+  the sandbox. Both need a real Mac.
+
+## 2026-12-07 – macOS: app icon, ringtone, call notifications (compiled in Codemagic run 2)
 - App icon: `mac/scripts/generate-icon.py` (Pillow) makes `mac/App/Assets.xcassets/AppIcon.appiconset` from the original
   `monitor-on-gradient.png` (the Windows icon art): resized to 824 px, corners rounded like the system icons, centred on 1024 px.
   Not redrawn. `build-app.sh` now checks that the app has `AppIcon.icns`.

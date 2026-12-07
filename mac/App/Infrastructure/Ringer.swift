@@ -2,31 +2,66 @@ import AppKit
 import AVFoundation
 import IVRTOPCore
 
-/// Plays the ringtone in a loop while a call rings: the app's own synthesized tones (ToneSynth), the same as on Windows.
-/// Uses the default output device for now; a separate ringer device comes with the audio settings (TODO.md).
+/// The app's own sounds, synthesized by ToneSynth (the same as on Windows): the ringtone, looped while a call rings, on its
+/// own device (e.g. the speakers while calls use a headset), and the local keypad tones.
 @MainActor
 final class Ringer {
     private var player: AVAudioPlayer?
+    private var keyPlayer: AVAudioPlayer?
     private var cache: [String: Data] = [:]
 
-    func start(_ id: String = "default") {
-        stop()
-        let data = cache[id] ?? ToneSynth.ringtone(id)
-        cache[id] = data
-        do {
-            let p = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue)
-            p.numberOfLoops = -1
-            p.prepareToPlay()
-            p.play()
-            player = p
-        } catch {
-            AppLog.warning("ringtone did not play: \(error.localizedDescription)")
-            NSSound.beep()
-        }
+    /// Rings until stop(). `deviceUID` nil = the system default output.
+    func start(ringtone: String, deviceUID: String?, volume: Double) {
+        play(ringtone: ringtone, deviceUID: deviceUID, volume: volume, loops: -1)
+    }
+
+    /// One period of the ringtone, for the "Test ringer" button.
+    func test(ringtone: String, deviceUID: String?, volume: Double) {
+        play(ringtone: ringtone, deviceUID: deviceUID, volume: volume, loops: 0)
     }
 
     func stop() {
         player?.stop()
         player = nil
+    }
+
+    func keyTone(_ key: Character, deviceUID: String?) {
+        let id = "key-\(key)"
+        let data = cache[id] ?? ToneSynth.keypadTone(key)
+        guard !data.isEmpty else { return }
+        cache[id] = data
+        keyPlayer?.stop()
+        keyPlayer = makePlayer(data, deviceUID: deviceUID, volume: 0.6)
+        keyPlayer?.play()
+    }
+
+    private func play(ringtone: String, deviceUID: String?, volume: Double, loops: Int) {
+        stop()
+        let id = "ring-\(ringtone)"
+        let data = cache[id] ?? ToneSynth.ringtone(ringtone)
+        cache[id] = data
+        guard let p = makePlayer(data, deviceUID: deviceUID, volume: volume) else {
+            NSSound.beep()
+            return
+        }
+        p.numberOfLoops = loops
+        p.play()
+        player = p
+    }
+
+    private func makePlayer(_ data: Data, deviceUID: String?, volume: Double) -> AVAudioPlayer? {
+        do {
+            let p = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue)
+            // A device that is gone (unplugged headset) falls back to the default output.
+            if let deviceUID, AudioDevices.all().contains(where: { $0.uid == deviceUID && $0.hasOutput }) {
+                p.currentDevice = deviceUID
+            }
+            p.volume = Float(min(max(volume, 0), 1))
+            p.prepareToPlay()
+            return p
+        } catch {
+            AppLog.warning("sound did not play: \(error.localizedDescription)")
+            return nil
+        }
     }
 }

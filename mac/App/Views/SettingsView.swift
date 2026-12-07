@@ -1,0 +1,128 @@
+import IVRTOPCore
+import SwiftUI
+
+/// The Settings window (app menu > Settings…, ⌘, or the menu bar). Changes apply and save at once, as on Windows.
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralSettingsView()
+                .tabItem { Label("Settings_General", systemImage: "gearshape") }
+            AudioSettingsView()
+                .tabItem { Label("Settings_Audio", systemImage: "speaker.wave.2") }
+        }
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct GeneralSettingsView: View {
+    @State private var startAtLogin = false
+    @State private var needsApproval = false
+    @State private var isDefault = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Settings_StartAtLogin", isOn: Binding(get: { startAtLogin }, set: { on in
+                    LoginItem.set(on)
+                    refresh()
+                }))
+                if needsApproval {
+                    HStack {
+                        Text("Settings_LoginNeedsApproval").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Settings_OpenSystemSettings") { LoginItem.openSystemSettings() }.controlSize(.small)
+                    }
+                }
+            }
+            Section {
+                LabeledContent("Settings_ClickToCall") {
+                    if isDefault {
+                        Label("Settings_IsDefault", systemImage: "checkmark.circle.fill").foregroundStyle(Brand.callGreen)
+                    } else {
+                        Button("Settings_MakeDefault") { CallLinkHandler.makeDefault { refresh() } }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        startAtLogin = LoginItem.isEnabled
+        needsApproval = LoginItem.needsApproval
+        isDefault = CallLinkHandler.isDefault
+    }
+}
+
+struct AudioSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                devicePicker("Settings_Microphone", selection: $model.settings.inputDeviceUID, devices: model.audioDevices.filter(\.hasInput))
+                devicePicker("Settings_Speaker", selection: $model.settings.outputDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
+                Toggle("Settings_KeypadTones", isOn: $model.settings.keypadTones)
+            }
+            Section {
+                devicePicker("Settings_Ringer", selection: $model.settings.ringerDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
+                Text("Settings_RingerHint").font(.caption).foregroundStyle(.secondary)
+                Picker("Settings_Ringtone", selection: $model.settings.ringtone) {
+                    ForEach(ToneSynth.ringtoneIds, id: \.self) { id in
+                        Text(LocalizedStringKey("Ringtone_" + id)).tag(id)
+                    }
+                }
+                LabeledContent("Settings_RingerVolume") {
+                    Slider(value: $model.settings.ringerVolume, in: 0...1)
+                }
+                HStack {
+                    Spacer()
+                    Button("Settings_TestRinger") { model.testRinger() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func devicePicker(_ title: LocalizedStringKey, selection: Binding<String?>, devices: [AudioDevice]) -> some View {
+        Picker(title, selection: selection) {
+            Text("Audio_SystemDefault_Mac").tag(String?.none)
+            ForEach(devices) { d in
+                Text(verbatim: d.name).tag(String?.some(d.uid))
+            }
+            // A chosen device that is unplugged now stays chosen (the system default plays meanwhile), so it is not lost.
+            if let uid = selection.wrappedValue, !devices.contains(where: { $0.uid == uid }) {
+                Text("Audio_Disconnected").tag(String?.some(uid))
+            }
+        }
+    }
+}
+
+/// "Settings…" in the menu bar menu. The window is brought to the front: a menu bar click does not activate the app.
+struct SettingsMenuButton: View {
+    var body: some View {
+        if #available(macOS 14.0, *) {
+            OpenSettingsButton()
+        } else {
+            Button("Menu_Settings") {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        }
+    }
+}
+
+@available(macOS 14.0, *)
+private struct OpenSettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Menu_Settings") {
+            NSApp.activate(ignoringOtherApps: true)
+            openSettings()
+        }
+    }
+}
