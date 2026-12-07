@@ -52,10 +52,12 @@ final class AppModel: ObservableObject {
     private let engine = SipEngine.shared
     private var engineReady = false
     private var started = false
-    private var ringTimer: Timer?
+    private let ringer = Ringer()
+    private let notifier = CallNotifier()
 
     init() {
         fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
+        notifier.onAction = { [weak self] action in self?.notificationAction(action) }
     }
 
     // MARK: - lifecycle
@@ -68,6 +70,8 @@ final class AppModel: ObservableObject {
             runtime[a.id] = AccountRuntime()
             states[a.id] = a.isEnabled ? .unregistered : .disabled
         }
+        notifier.setUp()
+        if !accounts.isEmpty { notifier.requestPermission() }
         engine.onEvent = { [weak self] event in self?.handle(event) }
         engine.start { [weak self] err in
             guard let self else { return }
@@ -82,7 +86,7 @@ final class AppModel: ObservableObject {
     }
 
     func shutdown() {
-        ringTimer?.invalidate()
+        ringer.stop()
         for (_, rt) in runtime { rt.retry?.cancel() }
         engine.shutdownAndWait()
     }
@@ -171,6 +175,7 @@ final class AppModel: ObservableObject {
         }
         AccountStore.save(accounts)
         notice = saved > 0 ? "Setup_SuccessBar.Message" : "Setup_InvalidLink"
+        if saved > 0 { notifier.requestPermission() }   // asked once there is an account that can receive calls
     }
 
     // MARK: - registration
@@ -350,8 +355,12 @@ final class AppModel: ObservableObject {
         s.sipCallId = sipCallId
         fsm.bindEngineHandle(s, Int(callId))
         fsm.fire(s.id, .incoming)
-        showMainWindow()
+        // The window opens without taking the keyboard from the app the user is typing in; the notification has
+        // Answer / Decline. Without notification permission the notifier asks for the window to come to the front instead.
+        openWindowAction?(id: "main")
         NSApp.requestUserAttention(.criticalRequest)
+        let account = accounts.count > 1 ? accounts.first(where: { $0.id == accountId })?.displayName : nil
+        notifier.showIncoming(call: s.id, title: s.title, number: s.remoteNumber, account: account)
     }
 
     private func handleCallState(call callId: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String) {
@@ -377,9 +386,17 @@ final class AppModel: ObservableObject {
         let s = change.session
         AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
         call = CallSnapshot(s)
-        if change.to == .incomingRinging { startRinging() } else if change.from == .incomingRinging { stopRinging() }
+        if change.to == .incomingRinging {
+            ringer.start()
+        } else if change.from == .incomingRinging {
+            ringer.stop()
+            notifier.removeIncoming(call: s.id)
+        }
         if change.to == .ended {
-            stopRinging()
+            ringer.stop()
+            if s.direction == .incoming && s.outcome == .missed {
+                notifier.showMissed(title: s.title, number: s.remoteNumber)
+            }
             let id = s.id
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -421,17 +438,20 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// A simple ringer until the real ringtone and notification work (TODO.md): the system "Ping" sound every 2 s.
-    private func startRinging() {
-        ringTimer?.invalidate()
-        NSSound(named: NSSound.Name("Ping"))?.play()
-        ringTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            NSSound(named: NSSound.Name("Ping"))?.play()
-        }
-    }
+    // MARK: - notifications
 
-    private func stopRinging() {
-        ringTimer?.invalidate()
-        ringTimer = nil
+    private func notificationAction(_ action: CallNotifier.Action) {
+        switch action {
+        case .answer(let id):
+            showMainWindow()
+            if call?.id == id { answer() }
+        case .decline(let id):
+            if call?.id == id { hangup() }
+        case .callBack(let number):
+            dialText = number          // fills in only: the user still presses Call (CLAUDE.md rule 4)
+            showMainWindow()
+        case .open:
+            showMainWindow()
+        }
     }
 }

@@ -39,6 +39,8 @@ echo "==> checks"
 lipo -info "$APP/Contents/MacOS/IVRTOP Dialer"
 codesign -d --entitlements - "$APP" 2>/dev/null | grep -E "app-sandbox|audio-input|network" || { echo "entitlements missing"; exit 1; }
 /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$APP/Contents/Info.plist" | grep -q "ivrtop-dialer" || { echo "URL scheme missing"; exit 1; }
+[ -f "$APP/Contents/Resources/AppIcon.icns" ] || { echo "app icon missing (App/Assets.xcassets)"; exit 1; }
+/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$APP/Contents/Info.plist" >/dev/null || { echo "CFBundleIconName missing"; exit 1; }
 for lang in he en; do
   [ -d "$APP/Contents/Resources/$lang.lproj" ] || { echo "no $lang.lproj in the app"; exit 1; }
 done

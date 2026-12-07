@@ -120,6 +120,23 @@
         }
       }
     },
+    "Call_CallBack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call back"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיוג חוזר"
+          }
+        }
+      }
+    },
     "Call_Calling": {
       "extractionState": "manual",
       "localizations": {
@@ -728,6 +745,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "החייגן ממשיך לפעול ברקע ויקבל שיחות."
+          }
+        }
+      }
+    },
+    "Notify_MissedCall": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיחה שלא נענתה"
           }
         }
       }

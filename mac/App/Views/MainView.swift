@@ -291,6 +291,13 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        if let c = model.call, c.state == .incomingRinging {
+            // Also here, for when notifications are turned off.
+            Text(verbatim: c.title)
+            Button("Call_Answer") { model.answer() }
+            Button("Call_Decline") { model.hangup() }
+            Divider()
+        }
         Button("Menu_OpenDialer") {
             model.openWindowAction = openWindow
             model.showMainWindow()

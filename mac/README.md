@@ -11,6 +11,8 @@ bash mac/scripts/test-engine.sh              # engine tests: loopback calls, BLF
 (cd mac/Packages/IVRTOPCore && swift test)   # core tests, including contracts/test-vectors
 bash mac/scripts/build-app.sh                # app → mac/build/dist/IVRTOPDialer-unsigned.zip (ad-hoc signed, testing only)
 ```
+The app icon (`App/Assets.xcassets`) is generated from the original brand file and committed: after the brand file changes, run
+`python mac/scripts/generate-icon.py` (needs Pillow, any OS) and commit the result.
 To work in Xcode: `cd mac && xcodegen generate && open IVRTOPDialer.xcodeproj`, then choose your team under Signing.
 The project, `mac/Support/Info.plist` and the entitlements file are generated from `mac/project.yml`: edit that file, not them.
 

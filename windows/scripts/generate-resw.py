@@ -382,6 +382,8 @@ mac('Accounts_Disconnect', 'התנתקות', 'Disconnect')
 mac('Accounts_AuthStopped', 'ההתחברות נעצרה אחרי שתי שגיאות סיסמה, כדי שהמרכזייה לא תחסום את המחשב. בדקו את הפרטים ולחצו "התחברות".',
     'Sign-in stopped after two password errors so the PBX does not block this Mac. Check the details and press "Connect".')
 mac('Setup_Received', 'התקבל קישור הגדרה', 'Setup link received')
+mac('Call_CallBack', win='Toast_CallBack')
+mac('Notify_MissedCall', win='Notify_MissedCall')
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

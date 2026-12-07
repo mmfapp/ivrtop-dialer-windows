@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-07 – macOS: app icon, ringtone, call notifications (written, not compiled yet)
+- App icon: `mac/scripts/generate-icon.py` (Pillow) makes `mac/App/Assets.xcassets/AppIcon.appiconset` from the original
+  `monitor-on-gradient.png` (the Windows icon art): resized to 824 px, corners rounded like the system icons, centred on 1024 px.
+  Not redrawn. `build-app.sh` now checks that the app has `AppIcon.icns`.
+- `ToneSynth` ported to Swift (IVRTOPCore): the same 4 ringtones and keypad tones as Windows, generated in code. New XCTest
+  `ToneSynthTests`: WAV header, the lengths the C# code gives, no clipping, starts and ends silent. The expected peaks were checked
+  with a Python copy of the formula here, not on a Mac.
+- App: the ringtone loops while an incoming call rings (it replaced the system "Ping" placeholder). Incoming calls show a notification
+  with Answer / Decline, and the window opens without taking the keyboard. Without notification permission the window comes to the
+  front, as before. Unanswered incoming calls get a "Missed call" notification; Call back fills in the number only (rule 4, like
+  Windows). Answer / Decline are in the menu bar too. Permission is asked once the first account exists.
+- New Mac strings (from existing Windows entries): `Call_CallBack`, `Notify_MissedCall`. The `.resw` output is unchanged (455).
+- Not compiled yet; the next Codemagic run is the first build of these files.
+
 ## 2026-12-07 – macOS: first full Codemagic run (workflow `macos`)
 - Commit 5a1a0cd, Mac mini M2, 8m 15s. The build page shows every step finished: build tools, **Core tests** (Swift package incl.
   the shared vectors, 30 s), engine build (2 m, deps from cache), engine tests (4 m), **app build** (universal, ad-hoc signed, 21 s).
