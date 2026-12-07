@@ -24,6 +24,8 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
     public var domain: String
     public var port: Int?
     public var outboundProxy: String?
+    /// Registrar "host:port" when it is not the domain (found by auto-detection, e.g. an SRV target), else nil.
+    public var registrar: String?
     public var transport: SipTransport
     public var srtp: SrtpMode
     public var isEnabled: Bool
@@ -31,7 +33,8 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
 
     public init(id: UUID = UUID(), displayName: String, phoneNumber: String = "", username: String, authUsername: String? = nil,
                 domain: String, port: Int? = nil, outboundProxy: String? = nil, transport: SipTransport = .auto,
-                srtp: SrtpMode = .disabled, isEnabled: Bool = true, dialFormat: DialNumberFormat = .asTyped) {
+                srtp: SrtpMode = .disabled, isEnabled: Bool = true, dialFormat: DialNumberFormat = .asTyped,
+                registrar: String? = nil) {
         self.id = id
         self.displayName = displayName
         self.phoneNumber = phoneNumber
@@ -44,6 +47,7 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
         self.srtp = srtp
         self.isEnabled = isEnabled
         self.dialFormat = dialFormat
+        self.registrar = registrar
     }
 
     /// user@domain, compared case-insensitively to find the account a setup link updates.

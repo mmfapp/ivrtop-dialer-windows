@@ -10,7 +10,22 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: Recent calls and post-dial DTMF (written, not compiled yet)
+## 2026-12-07 – macOS: transport auto-detection at setup (written, not compiled yet)
+- Codemagic run 5 of `macos` (commit 9d5c3b9) passed every step: the Recent calls / post-dial code compiled and all core tests passed.
+- A confirmed setup link without a transport now runs auto-detection before the account is saved, like the Windows SetupViewModel:
+  1. DNS: SRV `_sips._tcp`, `_sip._tcp`, `_sip._udp` through the system resolver (`dns_sd`, 3 s each), and the host name itself.
+  2. Probes, best first: TLS handshake with the system's certificate validation (never bypassed), TCP connect, UDP OPTIONS.
+  3. Test REGISTERs through the engine on a temporary account (120 s), one per transport, **at most 2**; a 401/403/407 stops at
+     once and the account is **not saved** ("Invalid sign-in details"). Removing the probe account un-REGISTERs it.
+  The working transport, SRTP (optional on TLS) and, for an SRV target, the registrar are saved. If nothing works, the account
+  is saved with "auto", as on Windows. Progress ("Locating the PBX…", "Signing in…") shows in the main window.
+- IVRTOPCore: `AutoDetect` (host:port parsing, candidate order, REGISTER plan, probe account, SRV RDATA parsing and
+  host-name check, so a DNS answer cannot inject SIP headers) with `AutoDetectTests`; `SipAccount.registrar` used by
+  `SipUri.engineConfig` (Windows `Registrar`).
+- Not compiled yet. Not run against a real PBX: the REGISTER count and the SRV / TLS behaviour of sip.ivr.top need a Mac and the
+  test extension.
+
+## 2026-12-07 – macOS: Recent calls and post-dial DTMF (compiled in Codemagic run 5)
 - Codemagic run 3 of `macos` (commit 0596c1d) passed every step: the Settings window and `AppSettingsTests` compiled and passed.
 - Recent calls: every ended call is saved to `history.json` (newest first, at most 1000; no secrets). The main window has
   "Dialer" / "Recent calls" tabs; the list has All / Missed / Incoming / Outgoing, search by name or number (digits match

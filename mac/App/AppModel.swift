@@ -25,6 +25,12 @@ struct CallSnapshot: Equatable {
     }
 }
 
+/// Setup progress while a setup link is checked (auto-detection), shown under the dialer.
+struct SetupProgress: Equatable {
+    let user: String
+    let stage: DetectionStage
+}
+
 /// The two pages of the main window when there is no call.
 enum MainTab: Hashable {
     case dialer, recent
@@ -64,6 +70,9 @@ final class AppModel: ObservableObject {
     /// Recent calls, newest first (history.json).
     @Published private(set) var history: [CallRecord] = []
     @Published var mainTab: MainTab = .dialer
+    /// Not nil while confirmed setup-link accounts are checked (transport auto-detection).
+    @Published private(set) var setupProgress: SetupProgress?
+    @Published private(set) var isSettingUp = false
 
     var openWindowAction: OpenWindowAction?
 
@@ -77,6 +86,7 @@ final class AppModel: ObservableObject {
     private var deviceListener: AudioObjectPropertyListenerBlock?
     /// DTMF to send once an outgoing call is answered ("100,,5"), by call id.
     private var pendingPostDial: [UUID: String] = [:]
+    private lazy var detector = AutoDetector(engine: engine)
 
     init() {
         fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
@@ -154,6 +164,7 @@ final class AppModel: ObservableObject {
 
     /// The paste box on the setup screen.
     func submitSetupText() {
+        guard !isSettingUp else { return }
         let text = setupText
         setupText = ""
         switch SetupLink.parseText(text) {
@@ -169,41 +180,71 @@ final class AppModel: ObservableObject {
 
     func cancelSetup() { pendingSetup = nil }
 
-    /// The user confirmed the accounts of a setup link: save (password to the Keychain) and connect.
+    /// The user confirmed the accounts of a setup link: for an account without a transport, find the one that works
+    /// (AutoDetector: at most 2 test REGISTERs, stops at once on a wrong password), then save (password to the Keychain) and
+    /// connect. An account whose password the PBX rejected is not saved, like Windows.
     func confirmSetup() {
-        guard let list = pendingSetup else { return }
+        guard let list = pendingSetup, !isSettingUp else { return }
         pendingSetup = nil
-        var saved = 0
-        for d in list {
-            var acc = SetupLink.toAccount(d)
-            if let i = accounts.firstIndex(where: { $0.key == acc.key }) {
-                acc.id = accounts[i].id               // a link updates an existing user@domain
-                accounts[i] = acc
-            } else {
-                accounts.append(acc)
+        isSettingUp = true
+        notice = nil
+        Task { @MainActor in
+            var saved = 0
+            var rejected = false
+            for d in list {
+                var acc = SetupLink.toAccount(d)
+                if acc.transport == .auto && engineReady {
+                    let host = d.domain.contains(":") ? "[\(d.domain)]" : d.domain
+                    let input = d.port.map { "\(host):\($0)" } ?? d.domain
+                    let user = d.username
+                    let r = await detector.detect(domainInput: input, username: d.username, password: d.password,
+                                                  authUsername: d.authUsername, requireTls: false) { [weak self] stage in
+                        self?.setupProgress = SetupProgress(user: user, stage: stage)
+                    }
+                    AppLog.info("autodetect \(acc.key): \(r.stage.rawValue) \(r.code)")
+                    if r.stage == .badCredentials {
+                        rejected = true
+                        continue
+                    }
+                    if let w = r.working { AutoDetect.apply(w, to: &acc) }
+                }
+                if save(acc, password: d.password) { saved += 1 }
             }
-            do {
-                try KeychainStore.setPassword(d.password, for: acc.id)
-            } catch {
-                AppLog.warning("keychain: password not saved for \(acc.key): \(error)")
-                states[acc.id] = .authFailed
-                continue
-            }
-            saved += 1
-            var rt = runtime[acc.id] ?? AccountRuntime()
-            rt.retry?.cancel()
-            rt.retry = nil
-            rt.policy.userAction()
-            let oldEngineId = rt.engineId
-            rt.engineId = -1
-            runtime[acc.id] = rt
-            if oldEngineId >= 0 { engine.removeAccount(oldEngineId) }
-            states[acc.id] = .unregistered
-            if engineReady { attach(acc, register: true) }
+            AccountStore.save(accounts)
+            setupProgress = nil
+            isSettingUp = false
+            if saved > 0 { notifier.requestPermission() }   // asked once there is an account that can receive calls
+            notice = rejected ? "Detect_BadCredentials" : saved > 0 ? "Setup_SuccessBar.Message" : "Setup_InvalidLink"
         }
-        AccountStore.save(accounts)
-        notice = saved > 0 ? "Setup_SuccessBar.Message" : "Setup_InvalidLink"
-        if saved > 0 { notifier.requestPermission() }   // asked once there is an account that can receive calls
+    }
+
+    /// Adds or updates (same user@domain) one account, stores its password and connects it. False if the Keychain failed.
+    private func save(_ account: SipAccount, password: String) -> Bool {
+        var acc = account
+        if let i = accounts.firstIndex(where: { $0.key == acc.key }) {
+            acc.id = accounts[i].id               // a link updates an existing user@domain
+            accounts[i] = acc
+        } else {
+            accounts.append(acc)
+        }
+        do {
+            try KeychainStore.setPassword(password, for: acc.id)
+        } catch {
+            AppLog.warning("keychain: password not saved for \(acc.key): \(error)")
+            states[acc.id] = .authFailed
+            return false
+        }
+        var rt = runtime[acc.id] ?? AccountRuntime()
+        rt.retry?.cancel()
+        rt.retry = nil
+        rt.policy.userAction()
+        let oldEngineId = rt.engineId
+        rt.engineId = -1
+        runtime[acc.id] = rt
+        if oldEngineId >= 0 { engine.removeAccount(oldEngineId) }
+        states[acc.id] = .unregistered
+        if engineReady { attach(acc, register: true) }
+        return true
     }
 
     // MARK: - registration
@@ -472,6 +513,7 @@ final class AppModel: ObservableObject {
     private func handle(_ event: EngineEvent) {
         switch event {
         case let .registration(account, code, reason, active):
+            if detector.handleRegistration(engineId: account, code: code, active: active) { return }   // a test REGISTER
             handleRegistration(account: account, code: code, reason: reason, active: active)
         case let .incoming(account, callId, remote, sipCallId):
             handleIncoming(account: account, call: callId, remote: remote, sipCallId: sipCallId)

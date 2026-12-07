@@ -78,6 +78,12 @@ final class SipUriTests: XCTestCase {
         XCTAssertEqual(c.authUsername, "101")
         XCTAssertTrue(c.srtpSecureSignaling)
         XCTAssertEqual(SipUri.hostPort(account(domain: "2001:db8::1")), "[2001:db8::1]")
+        var srv = account(.tcp)
+        srv.registrar = "sip:sbc1.example.net:5070"
+        XCTAssertEqual(SipUri.engineConfig(srv).registrarUri, "sip:sbc1.example.net:5070;transport=tcp")
+        XCTAssertEqual(SipUri.engineConfig(srv).idUri, "\"Office \\\"A\\\"\" <sip:101@pbx.example.com>")   // the AOR keeps the domain
+        srv.registrar = "  "
+        XCTAssertEqual(SipUri.engineConfig(srv).registrarUri, "sip:pbx.example.com;transport=tcp")
     }
 }
 

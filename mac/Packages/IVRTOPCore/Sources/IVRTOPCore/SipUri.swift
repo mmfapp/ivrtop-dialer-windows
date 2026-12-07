@@ -66,6 +66,12 @@ public enum SipUri {
         return host
     }
 
+    /// The registrar's host[:port]: the account's registrar when set (SipUriUtil.BuildConfig), else hostPort.
+    static func registrarHost(_ a: SipAccount) -> String {
+        guard let r = a.registrar?.trimmed, !r.isEmpty else { return hostPort(a) }
+        return r.hasPrefixIgnoringCase("sip:") ? String(r.dropFirst(4)) : r
+    }
+
     /// Escapes a display name for use inside a quoted SIP display-name (with the trailing space), or "" when empty.
     public static func quoteDisplay(_ name: String?) -> String {
         guard let name, !name.isBlank else { return "" }
@@ -104,7 +110,7 @@ public enum SipUri {
         let auth = a.authUsername.flatMap { $0.isBlank ? nil : $0 } ?? a.username
         return EngineAccountConfig(
             idUri: "\(quoteDisplay(a.displayName))<sip:\(escapeData(a.username))@\(a.domain)>",
-            registrarUri: "sip:\(hostPort(a))\(tp)",
+            registrarUri: "sip:\(registrarHost(a))\(tp)",
             proxyUri: proxy,
             authUsername: auth,
             realm: "*",

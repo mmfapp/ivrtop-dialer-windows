@@ -413,6 +413,10 @@ for k, win in [('Nav_Dialer', 'Nav_Dialer.Content'), ('Nav_History', 'Nav_Histor
     mac(k, win=win)
 for k in ['Unknown', 'Answered', 'Missed', 'Rejected', 'Cancelled', 'Failed', 'Busy', 'Blocked', 'AnsweredElsewhere', 'Transferred', 'NoAnswer']:
     mac('Outcome_' + k, win='Outcome_' + k)   # CallOutcome raw values
+# Transport auto-detection at setup (DetectionStage raw values)
+for k in ['LocatingServer', 'CheckingConnection', 'SigningIn', 'Connected', 'ServerNotFound', 'Unreachable', 'BadCredentials',
+          'TlsRequiredButUnavailable', 'Failed']:
+    mac('Detect_' + k, win='Detect_' + k)
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

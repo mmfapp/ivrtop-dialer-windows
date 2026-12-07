@@ -46,6 +46,15 @@ struct MainView: View {
                     }
                 }
             }
+            if let p = model.setupProgress {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: "\u{2066}\(p.user)\u{2069}: ") + Text(LocalizedStringKey("Detect_" + p.stage.rawValue))
+                }
+                .font(.callout)
+            } else if model.isSettingUp {
+                ProgressView().controlSize(.small)
+            }
             if let notice = model.notice {
                 Text(LocalizedStringKey(notice))
                     .font(.callout)
@@ -85,7 +94,7 @@ struct SetupView: View {
                 .onSubmit { model.submitSetupText() }
             Button("Setup_Submit") { model.submitSetupText() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.setupText.isEmpty)
+                .disabled(model.setupText.isEmpty || model.isSettingUp)
         }
     }
 }
