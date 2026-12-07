@@ -246,6 +246,29 @@ static void closed_status(int id, const char *txt, int *code, const char **reaso
     }
 }
 
+/* INVITE headers the app needs (the same ones the Windows layer reads). baresip copies the headers named by
+   ua_add_xhdr_filter() from an incoming INVITE into the call (ua_accept -> call_set_custom_hdrs); they are only read
+   back by us and are never sent in our responses (call.c reads custom_hdrs only for an outgoing INVITE). */
+static const char *const k_incoming_hdrs[] = {
+    "P-Asserted-Identity", "Remote-Party-ID", "Alert-Info", "X-IVRTOP-CallId", "X-Asterisk-Linkedid"
+};
+
+/* The value of one copied INVITE header, or "" (truncated to the buffer). */
+static void incoming_hdr(const struct call *call, const char *name, char *buf, size_t size)
+{
+    const struct list *hdrs = call_get_custom_hdrs(call);
+    struct le *le;
+    buf[0] = '\0';
+    if (!hdrs) return;
+    LIST_FOREACH(hdrs, le) {
+        const struct sip_hdr *h = le->data;
+        if (h && !pl_strcasecmp(&h->name, name)) {
+            (void)pl_strcpy(&h->val, buf, size);
+            return;
+        }
+    }
+}
+
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 {
     struct ua   *ua   = bevent_get_ua(event);
@@ -288,12 +311,17 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         }
         g_call[id].state = ST_INCOMING;
         if (g_cb.on_incoming_call) {
-            char remote[512];
+            char remote[512], pai[256], alert[256], pbx[128];
             const char *peer = call_peeruri(call), *name = call_peername(call);
             if (name && *name) snprintf(remote, sizeof(remote), "\"%s\" <%s>", name, peer ? peer : "");
             else snprintf(remote, sizeof(remote), "<%s>", peer ? peer : "");
-            /* TODO(spike): P-Asserted-Identity, Alert-Info and X- PBX call id from the INVITE */
-            g_cb.on_incoming_call(a, id, remote, call_id(call) ? call_id(call) : "", "", "", "");
+            /* as ivrtop_sip.c on Windows: PAI, else Remote-Party-ID; Alert-Info; our PBX call id, else Asterisk's linkedid */
+            incoming_hdr(call, "P-Asserted-Identity", pai, sizeof(pai));
+            if (!pai[0]) incoming_hdr(call, "Remote-Party-ID", pai, sizeof(pai));
+            incoming_hdr(call, "Alert-Info", alert, sizeof(alert));
+            incoming_hdr(call, "X-IVRTOP-CallId", pbx, sizeof(pbx));
+            if (!pbx[0]) incoming_hdr(call, "X-Asterisk-Linkedid", pbx, sizeof(pbx));
+            g_cb.on_incoming_call(a, id, remote, call_id(call) ? call_id(call) : "", pai, alert, pbx);
         }
         break;
 
@@ -632,6 +660,10 @@ IVR_API int IVR_CALL ivr_account_add(const ivr_account_config *cfg, int *out_acc
 
     err = ua_alloc(&ua, aor);
     if (err) goto out;
+    for (size_t i = 0; i < sizeof(k_incoming_hdrs) / sizeof(k_incoming_hdrs[0]); i++) {
+        err = ua_add_xhdr_filter(ua, k_incoming_hdrs[i]);
+        if (err) { mem_deref(ua); goto out; }
+    }
     if (cfg->password) {
         err = account_set_auth_pass(ua_account(ua), cfg->password);
         if (err) { mem_deref(ua); goto out; }

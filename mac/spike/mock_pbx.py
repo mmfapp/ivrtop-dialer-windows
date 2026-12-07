@@ -3,12 +3,14 @@
 mock_pbx.py - a tiny UDP SIP registrar + presence notifier for testing the baresip engine without a real PBX.
 Spike/test tool only. Never point it at, or use it instead of, a production system.
 
-  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--seconds N]
+  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--invite] [--seconds N]
 
 Default mode: REGISTER -> 200 OK. SUBSCRIBE (Event: presence) -> 200 OK, then NOTIFYs with Asterisk-style PIDF:
 Ready, On the phone, Ringing, On hold, Unavailable (one per second).
 --auth-fail: every REGISTER/SUBSCRIBE gets 401 (as with a wrong password). The log shows how many requests arrive,
 so you can check the engine's Fail2Ban behaviour: one challenged pair, then silence.
+--invite: 1 s after the first successful REGISTER, send one INVITE to the registered Contact, the way Asterisk does,
+with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603").
 """
 import socket
 import sys
@@ -76,6 +78,9 @@ def main():
     ip = sys.argv[1]
     port = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 5070
     auth_fail = "--auth-fail" in sys.argv
+    send_invite = "--invite" in sys.argv
+    invite_at = None   # (due_time, addr, Contact URI, To) of the test INVITE
+    invite = None      # the test INVITE once sent: branch, Call-ID, From, To, target
     seconds = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 30
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((ip, port))
@@ -101,13 +106,43 @@ def main():
             )
             sock.sendto(msg.encode(), addr)
             print("%6.1fs -> NOTIFY %s" % (now - t0, note), flush=True)
+        if invite_at and invite_at[0] <= now:
+            _, iaddr, target, to = invite_at
+            invite_at = None
+            invite = {"branch": "z9hG4bK" + uuid.uuid4().hex[:12], "callid": uuid.uuid4().hex + "@mock",
+                      "from": '"From Name" <sip:0509999999@%s>;tag=inv%s' % (ip, uuid.uuid4().hex[:6]), "to": to,
+                      "target": target}
+            sdp = ("v=0\r\no=- 1 1 IN IP4 %s\r\ns=-\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0 101\r\n"
+                   "a=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=sendrecv\r\n" % (ip, ip))
+            msg = (
+                "INVITE %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=%s\r\nMax-Forwards: 70\r\n"
+                "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 1 INVITE\r\nContact: <sip:mock@%s:%d>\r\n"
+                'P-Asserted-Identity: "Reception" <sip:035551234@%s>\r\n'
+                "Alert-Info: <http://example.invalid/ring>;info=alert-internal\r\n"
+                "X-Asterisk-Linkedid: 1700000000.42\r\n"
+                "Content-Type: application/sdp\r\nContent-Length: %d\r\n\r\n%s"
+                % (target, ip, port, invite["branch"], invite["from"], to, invite["callid"], ip, port, ip,
+                   len(sdp.encode()), sdp)
+            )
+            sock.sendto(msg.encode(), iaddr)
+            print("%6.1fs -> INVITE %s" % (now - t0, target), flush=True)
         try:
             data, addr = sock.recvfrom(65535)
         except socket.timeout:
             continue
         start, hdrs, _ = parse(data.decode(errors="replace"))
         if start.startswith("SIP/2.0"):
-            continue  # responses to our NOTIFYs
+            # responses to our NOTIFYs, or to the test INVITE
+            if invite and get(hdrs, "Call-ID") == invite["callid"] and "INVITE" in (get(hdrs, "CSeq") or ""):
+                code = int(start.split(" ")[1])
+                print("%6.1fs <- INVITE -> %d" % (time.time() - t0, code), flush=True)
+                if code >= 300:   # ACK for a final non-2xx response: same branch, To with the response's tag
+                    ack = ("ACK %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=%s\r\nMax-Forwards: 70\r\n"
+                           "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+                           % (invite["target"], ip, port, invite["branch"], invite["from"], get(hdrs, "To"),
+                              invite["callid"]))
+                    sock.sendto(ack.encode(), addr)
+            continue
         method = start.split(" ", 1)[0]
         authed = get(hdrs, "Authorization") is not None or get(hdrs, "Proxy-Authorization") is not None
         counts[method] = counts.get(method, 0) + 1
@@ -123,6 +158,9 @@ def main():
             contact = get(hdrs, "Contact", "")
             exp = get(hdrs, "Expires", "300")
             reply(sock, addr, hdrs, 200, "OK", "Contact: %s;expires=%s\r\nExpires: %s\r\n" % (contact, exp, exp), totag="reg1")
+            if send_invite and invite is None and invite_at is None and exp != "0":
+                target = contact.split("<")[-1].split(">")[0] if "<" in contact else contact.split(";")[0]
+                invite_at = (time.time() + 1.0, addr, target, get(hdrs, "To"))
         elif method == "SUBSCRIBE":
             exp = get(hdrs, "Expires", "600")
             totag = "sub" + uuid.uuid4().hex[:6]

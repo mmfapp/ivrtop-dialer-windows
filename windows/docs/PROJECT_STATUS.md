@@ -10,7 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: Do Not Disturb and number blocking (written, not compiled yet)
+## 2026-12-07 – macOS engine: caller identity from the INVITE (P-Asserted-Identity)
+- Codemagic run 7 of `macos` (commit 38e320f) passed every step: DND / number blocking compiled and the new Swift tests
+  (shared `incoming-policy.json` vectors, `IncomingPolicyTests`) passed.
+- `ivrtop_sip_baresip.c` now reports P-Asserted-Identity (else Remote-Party-ID), Alert-Info and the PBX call id
+  (X-IVRTOP-CallId, else X-Asterisk-Linkedid) to `on_incoming_call`, like the Windows layer. It uses baresip's
+  `ua_add_xhdr_filter` (per account) and `call_get_custom_hdrs`. Checked in the baresip / re 4.13.0 sources: these headers are
+  only copied into the call; baresip does not send them back in 180 / 200 (call.c reads `custom_hdrs` only for an outgoing
+  INVITE). The C ABI is unchanged. The app already prefers PAI over From, so blocking and DND now use the PBX's caller id.
+- `mock_pbx.py --invite` sends an Asterisk-style INVITE with these headers; engine test [6] in `test-engine.sh` checks that they
+  reach the app and that a decline is 603. **Run on Windows** with the local engine build (`mac/build`, baresip 4.13.0): all
+  three values arrived and the INVITE got 180 then 603. (On that Windows build `ivr_spike` does not exit after `q`, with or
+  without this change; the Mac tests run it under a time limit.) Not yet run on the Mac (next Codemagic run).
+
+## 2026-12-07 – macOS: Do Not Disturb and number blocking (compiled in Codemagic run 7)
 - Codemagic run 6 of `macos` (commit b2444a1) passed every step: transport auto-detection compiled and `AutoDetectTests` passed.
 - New shared vectors `contracts/test-vectors/incoming-policy.json` (35 cases: account off, exact / prefix / allow rules,
   allow-list mode, anonymous callers, manual DND with an end time, the DND actions, favourites, repeat callers, weekly and

@@ -48,7 +48,11 @@ static void IVR_CALL on_reg(int acc, int code, const char *reason, int expires, 
 { printf("[reg] acc=%d code=%d %s expires=%d active=%d\n", acc, code, reason, expires, active); }
 
 static void IVR_CALL on_inc(int acc, int call, const char *remote, const char *cid, const char *pai, const char *ai, const char *pbx)
-{ (void)pai; (void)ai; (void)pbx; g_call = call; printf("[incoming] acc=%d call=%d from %s (Call-ID %s) - type a to answer\n", acc, call, remote, cid); }
+{
+    g_call = call;
+    printf("[incoming] acc=%d call=%d from %s (Call-ID %s) - type a to answer\n", acc, call, remote, cid);
+    printf("[incoming-hdrs] pai=[%s] alert=[%s] pbx=[%s]\n", pai ? pai : "(null)", ai ? ai : "(null)", pbx ? pbx : "(null)");
+}
 
 static void IVR_CALL on_state(int call, int st, int last, const char *reason, int early, const char *cid, const char *remote)
 {

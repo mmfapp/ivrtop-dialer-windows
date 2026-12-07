@@ -94,6 +94,18 @@ check "401 reported to the app"             has "$LOGS/fail2ban.alice.log" "code
 check "exactly 2 REGISTERs (no retry)"      has "$M" "totals: {'REGISTER': 2}"
 check "no SUBSCRIBE with a failed account"  bash -c "! grep -aq SUBSCRIBE '$M'"
 
+echo "[6] INVITE from the PBX: P-Asserted-Identity, Alert-Info and the PBX call id reach the app"
+python3 -I "$MOCK" "$IP" 5070 --invite --seconds 14 > "$LOGS/pai.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 5000\nh\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pai.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+P="$LOGS/pai.alice.log"
+check "incoming call from the mock PBX"     has "$P" "\[incoming\]"
+check "P-Asserted-Identity reported"        has "$P" 'pai=\["Reception" <sip:035551234@'
+check "Alert-Info reported"                 has "$P" 'alert=\[<http://example.invalid/ring>;info=alert-internal\]'
+check "X-Asterisk-Linkedid as PBX call id"  has "$P" 'pbx=\[1700000000.42\]'
+check "declined with 603"                   has "$LOGS/pai.mock.log" "INVITE -> 603"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]
