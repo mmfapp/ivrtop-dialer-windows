@@ -34,16 +34,17 @@ struct MainView: View {
                 } else {
                     Picker(selection: $model.mainTab) {
                         Text("Nav_Dialer").tag(MainTab.dialer)
+                        Text("Nav_Contacts").tag(MainTab.contacts)
                         recentLabel.tag(MainTab.recent)
                     } label: {
                         Text("AppTitle")
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    if model.mainTab == .dialer {
-                        DialerView()
-                    } else {
-                        HistoryView()
+                    switch model.mainTab {
+                    case .dialer: DialerView()
+                    case .contacts: ContactsView()
+                    case .recent: HistoryView()
                     }
                 }
             }
@@ -68,6 +69,9 @@ struct MainView: View {
         .frame(minWidth: 340, minHeight: 480, alignment: .top)
         .sheet(isPresented: Binding(get: { model.pendingSetup != nil }, set: { if !$0 { model.cancelSetup() } })) {
             SetupConfirmView().environmentObject(model)
+        }
+        .sheet(item: $model.editingContact) { c in
+            ContactEditorView(contact: c).environmentObject(model)
         }
         .onAppear { model.openWindowAction = openWindow }
     }

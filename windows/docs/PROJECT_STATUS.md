@@ -10,7 +10,23 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS engine: caller identity from the INVITE (P-Asserted-Identity)
+## 2026-12-07 – macOS: contacts (written, not compiled yet)
+- Codemagic run 8 of `macos` (commit 2fcc1f0) passed every step, including the new engine test [6]: on the Mac, the INVITE's
+  P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid reach the app and a decline is 603.
+- Local contacts in `contacts.json` (no secrets; a file that cannot be read is moved to `contacts.unreadable.json` instead of
+  being overwritten). IVRTOPCore `Contacts.swift`: `Contact` / `ContactPhone` / `PhoneLabel` (C# names), the Windows
+  caller-ID rule (same match key, else the same last 9 digits; the first contact wins), search by name / company / email /
+  2+ digits, favourites first, validation (trimmed fields, no control characters, numbers must have digits, no duplicate
+  numbers, at most 20 numbers and 5000 contacts), lenient decoding, and `ContactIndex` so lookups do not scan the list.
+  Tests: `ContactsTests` (also checks that the index answers like the list scan).
+- Mac app: a Contacts page (search, favourites, call, edit, delete with confirmation, new contact), an editor sheet
+  (first / last name, company, numbers with labels, email, notes, favourite). Incoming and outgoing calls take the contact's
+  name; Recent calls show the contact's current name and offer "Create contact". DND "allow calls from favourites" is now
+  in Settings and is passed to the incoming-call policy. Not yet: vCard / CSV import and export, macOS Contacts, T9 in the
+  dialer.
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-07 – macOS engine: caller identity from the INVITE (passed in Codemagic run 8)
 - Codemagic run 7 of `macos` (commit 38e320f) passed every step: DND / number blocking compiled and the new Swift tests
   (shared `incoming-policy.json` vectors, `IncomingPolicyTests`) passed.
 - `ivrtop_sip_baresip.c` now reports P-Asserted-Identity (else Remote-Party-ID), Alert-Info and the PBX call id

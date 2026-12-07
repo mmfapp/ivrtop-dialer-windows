@@ -132,6 +132,37 @@ enum HistoryStore {
     }
 }
 
+/// Local contacts (contacts.json). No secrets. A file that cannot be read at all is moved aside (contacts.unreadable.json)
+/// instead of being overwritten by the next save, so the user's contacts are not lost.
+enum ContactStore {
+    private static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("IVRTOP Dialer", isDirectory: true).appendingPathComponent("contacts.json")
+    }
+
+    static func load() -> [Contact] {
+        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        do {
+            return try ContactBook.decode(data)
+        } catch {
+            AppLog.warning("contacts file unreadable, kept aside: \(error.localizedDescription)")
+            let aside = fileURL.deletingLastPathComponent().appendingPathComponent("contacts.unreadable.json")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.moveItem(at: fileURL, to: aside)
+            return []
+        }
+    }
+
+    static func save(_ list: [Contact]) {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try ContactBook.encode(list).write(to: fileURL, options: [.atomic])
+        } catch {
+            AppLog.warning("contacts file not saved: \(error.localizedDescription)")
+        }
+    }
+}
+
 /// Unified logging. Every line goes through LogRedactor first (CLAUDE.md rule 3), so it can be public in the log.
 enum AppLog {
     private static let app = Logger(subsystem: "top.ivr.dialer", category: "app")

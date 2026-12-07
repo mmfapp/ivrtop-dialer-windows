@@ -46,9 +46,11 @@ struct HistoryRow: View {
     @EnvironmentObject private var model: AppModel
     let record: CallRecord
 
-    private var hasName: Bool {
-        guard let n = record.remoteDisplayName else { return false }
-        return !n.trimmingCharacters(in: .whitespaces).isEmpty
+    /// The saved contact's name now (it follows renames), else the name the call had.
+    private var name: String? {
+        if let c = model.contact(for: record.remoteNumber) { return c.displayName }
+        guard let n = record.remoteDisplayName, !n.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return n
     }
 
     var body: some View {
@@ -58,8 +60,8 @@ struct HistoryRow: View {
                 .frame(width: 18)
                 .accessibilityLabel(Text(LocalizedStringKey("Direction_" + record.direction.rawValue)))
             VStack(alignment: .leading, spacing: 2) {
-                if hasName {
-                    Text(verbatim: record.title).lineLimit(1)
+                if let name {
+                    Text(verbatim: name).lineLimit(1)
                     Text(verbatim: ltr(record.remoteNumber)).font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(verbatim: ltr(record.remoteNumber))
@@ -89,6 +91,12 @@ struct HistoryRow: View {
             Button("History_Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(record.remoteNumber, forType: .string)
+            }
+            if model.contact(for: record.remoteNumber) == nil,
+               BlockRule.isValidPattern(record.remoteNumber, kind: .exactNumber) {
+                Button("History_CreateContact") {
+                    model.newContact(number: record.remoteNumber, name: record.remoteDisplayName)
+                }
             }
             if BlockRule.isValidPattern(record.remoteNumber, kind: .exactNumber) {
                 if model.isBlocked(record.remoteNumber) {

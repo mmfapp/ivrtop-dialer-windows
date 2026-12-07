@@ -40,6 +40,7 @@ struct DndSettingsView: View {
                     Text("Dnd_SilenceHint_Mac").font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Toggle("Settings_DndFavorites", isOn: $model.settings.dnd.allowFavorites)
                 Picker("Dnd_RepeatCaller", selection: $model.settings.dnd.repeatCallerMinutes) {
                     ForEach(repeatOptions, id: \.self) { m in
                         if m == 0 { Text("Dnd_RepeatOff").tag(0) } else { Text(verbatim: localized("Dnd_Minutes", String(m))).tag(m) }

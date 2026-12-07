@@ -33,7 +33,7 @@ struct SetupProgress: Equatable {
 
 /// The two pages of the main window when there is no call.
 enum MainTab: Hashable {
-    case dialer, recent
+    case dialer, contacts, recent
 }
 
 /// Per-account runtime state (engine handle, Fail2Ban policy, pending retry).
@@ -71,6 +71,13 @@ final class AppModel: ObservableObject {
     /// Recent calls, newest first (history.json).
     @Published private(set) var history: [CallRecord] = []
     @Published var mainTab: MainTab = .dialer
+    /// Local contacts (contacts.json), in the order they were added.
+    @Published private(set) var contacts: [Contact] = [] {
+        didSet { contactIndex = ContactIndex(contacts) }
+    }
+    private var contactIndex = ContactIndex()
+    /// The contact in the editor sheet (new or existing); nil = no editor open.
+    @Published var editingContact: Contact?
     /// Not nil while confirmed setup-link accounts are checked (transport auto-detection).
     @Published private(set) var setupProgress: SetupProgress?
     @Published private(set) var isSettingUp = false
@@ -116,6 +123,7 @@ final class AppModel: ObservableObject {
         if !accounts.isEmpty { notifier.requestPermission() }
         audioDevices = AudioDevices.all()
         history = HistoryStore.load()
+        contacts = ContactStore.load()
         updateDockBadge()
         deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
         scheduleDndExpiry()
@@ -377,7 +385,8 @@ final class AppModel: ObservableObject {
         let uri = SipUri.destination(target, account: a)
         // The number without the post-dial part: "100,,5" is shown and kept in the history as 100.
         let number = target.kind == .sipUri ? target.value : String(target.value.prefix { $0 != "," })
-        let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: displayName)
+        let name = displayName ?? (target.kind == .sipUri ? nil : contact(for: number)?.displayName)
+        let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: name)
         let postDial = SipUri.postDialDigits(target)
         if !postDial.isEmpty { pendingPostDial[s.id] = postDial }
         fsm.fire(s.id, .dial)
@@ -457,14 +466,18 @@ final class AppModel: ObservableObject {
         let from = SipUri.parseNameAddr(remote)
         let pai = SipUri.parseNameAddr(assertedIdentity)
         let uri = pai.uri.isEmpty ? from.uri : pai.uri
-        let display = pai.display ?? from.display
+        let callerDisplay = pai.display ?? from.display
         let number = SipUri.userPart(uri)
-        let anonymous = BlockListEvaluator.isAnonymousCaller(uriUser: number, displayName: display)
+        let anonymous = BlockListEvaluator.isAnonymousCaller(uriUser: number, displayName: callerDisplay)
+        // A saved contact gives the name (over the caller's own display name, as Windows) and "favourite" for DND.
+        let known = anonymous ? nil : contact(for: number)
+        let display = known?.displayName ?? callerDisplay
         let policyNumber = anonymous ? "" : number
 
         // One call at a time in this version: call waiting is off, so a second call gets 486 (the policy's "busy").
         let decision = settings.decide(IncomingContext(
-            callerNumber: policyNumber, callerIsAnonymous: anonymous, activeCallCount: fsm.activeCalls.count,
+            callerNumber: policyNumber, callerIsAnonymous: anonymous, callerIsFavorite: known?.isFavorite == true,
+            activeCallCount: fsm.activeCalls.count,
             callWaitingEnabled: false, recentCallsFromSameNumber: recentIncoming(from: policyNumber)))
         AppLog.info("incoming call on \(accountId): \(decision.kind.rawValue) (\(decision.reason ?? "-"))")
 
@@ -664,6 +677,53 @@ final class AppModel: ObservableObject {
         let input = audioDevices.first { $0.uid == settings.inputDeviceUID && $0.hasInput }?.name
         let output = audioDevices.first { $0.uid == settings.outputDeviceUID && $0.hasOutput }?.name
         engine.setAudioDevices(input: input, output: output, refresh: refresh)
+    }
+
+    // MARK: - contacts
+
+    /// The saved contact with this number (caller ID), if any.
+    func contact(for number: String) -> Contact? {
+        contactIndex.find(number)
+    }
+
+    /// Opens the editor for a new contact, optionally with a number and name (from Recent calls).
+    func newContact(number: String? = nil, name: String? = nil) {
+        var c = Contact()
+        if let number, !number.isEmpty { c.phones = [ContactPhone(number: number)] }
+        if let name, !name.isEmpty, name != number { c.firstName = name }
+        editingContact = c
+    }
+
+    /// Saves (adds or replaces, same id) a contact from the editor. False when there is nothing to save.
+    @discardableResult
+    func saveContact(_ contact: Contact) -> Bool {
+        guard var c = ContactBook.validated(contact) else { return false }
+        c.updatedAt = Date()
+        if let i = contacts.firstIndex(where: { $0.id == c.id }) {
+            contacts[i] = c
+        } else {
+            guard contacts.count < ContactBook.maxContacts else { return false }
+            contacts.append(c)
+        }
+        ContactStore.save(contacts)
+        return true
+    }
+
+    func deleteContact(_ id: UUID) {
+        contacts.removeAll { $0.id == id }
+        ContactStore.save(contacts)
+    }
+
+    func toggleFavorite(_ id: UUID) {
+        guard let i = contacts.firstIndex(where: { $0.id == id }) else { return }
+        contacts[i].isFavorite.toggle()
+        contacts[i].updatedAt = Date()
+        ContactStore.save(contacts)
+    }
+
+    /// "Call" on a contact's number: dials at once (the user pressed the button).
+    func callNumber(_ number: String, name: String?) {
+        startCall(number, preferredAccount: nil, displayName: name)
     }
 
     // MARK: - Do Not Disturb

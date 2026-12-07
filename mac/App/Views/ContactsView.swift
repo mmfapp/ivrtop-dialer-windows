@@ -1,0 +1,171 @@
+import IVRTOPCore
+import SwiftUI
+
+/// The Contacts page of the main window: search, favourites first, call, edit, delete.
+struct ContactsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var search = ""
+    @State private var confirmDelete: Contact?
+
+    private var shown: [Contact] {
+        ContactBook.sorted(ContactBook.search(search, in: model.contacts))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("Contacts_Search", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                Button { model.newContact() } label: { Image(systemName: "person.badge.plus") }
+                    .help(Text("Contacts_Add"))
+                    .accessibilityLabel(Text("Contacts_Add"))
+            }
+            if shown.isEmpty {
+                Text("Contacts_Empty")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                List(shown) { c in
+                    ContactRow(contact: c) { confirmDelete = c }
+                }
+                .listStyle(.inset)
+            }
+        }
+        .confirmationDialog(Text("Contacts_DeleteConfirmTitle"),
+                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
+                            presenting: confirmDelete) { c in
+            Button("Contacts_Delete", role: .destructive) { model.deleteContact(c.id) }
+        } message: { c in
+            Text(verbatim: c.displayName)
+        }
+    }
+}
+
+struct ContactRow: View {
+    @EnvironmentObject private var model: AppModel
+    let contact: Contact
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Brand.ocean.opacity(0.15))
+                Text(verbatim: contact.initials).font(.callout.weight(.semibold)).foregroundStyle(Brand.ocean)
+            }
+            .frame(width: 32, height: 32)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(verbatim: contact.displayName).lineLimit(1)
+                    if contact.isFavorite {
+                        Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                            .accessibilityLabel(Text("ContactEditor_Favorite"))
+                    }
+                }
+                if let p = contact.phones.first {
+                    (Text(LocalizedStringKey("PhoneLabel_" + p.label.rawValue)) + Text(verbatim: " \u{2066}\(p.number)\u{2069}"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if let p = contact.phones.first {
+                Button { model.callNumber(p.number, name: contact.displayName) } label: { Image(systemName: "phone.fill") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Brand.callGreen)
+                    .help(Text("Contacts_Call"))
+                    .accessibilityLabel(Text("Contacts_Call"))
+                    .disabled(model.call != nil)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.editingContact = contact }
+        .contextMenu {
+            ForEach(contact.phones, id: \.self) { p in
+                Button {
+                    model.callNumber(p.number, name: contact.displayName)
+                } label: {
+                    Text("Contacts_Call") + Text(verbatim: " \u{2066}\(p.number)\u{2069}")
+                }
+                .disabled(model.call != nil)
+            }
+            Button("Contacts_Edit") { model.editingContact = contact }
+            Button("Contacts_ToggleFavorite") { model.toggleFavorite(contact.id) }
+            Divider()
+            Button("Contacts_Delete", role: .destructive, action: delete)
+        }
+    }
+}
+
+/// New / edit contact (a sheet of the main window).
+struct ContactEditorView: View {
+    @EnvironmentObject private var model: AppModel
+    @State var contact: Contact
+    @State private var invalid = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("ContactEditor").font(.title3.bold())
+            Form {
+                TextField("ContactEditor_FirstName", text: $contact.firstName)
+                TextField("ContactEditor_LastName", text: $contact.lastName)
+                TextField("ContactEditor_Company", text: optional($contact.company))
+                Section("ContactEditor_Phones") {
+                    ForEach(contact.phones.indices, id: \.self) { i in
+                        HStack {
+                            Picker("", selection: phone(i).label) {
+                                ForEach(PhoneLabel.allCases, id: \.self) { l in
+                                    Text(LocalizedStringKey("PhoneLabel_" + l.rawValue)).tag(l)
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            TextField("", text: phone(i).number)
+                                .ltr()
+                            Button(role: .destructive) {
+                                if i < contact.phones.count { contact.phones.remove(at: i) }
+                            } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                                .help(Text("Common_Delete"))
+                                .accessibilityLabel(Text("Common_Delete"))
+                        }
+                    }
+                    Button("ContactEditor_AddPhone") { contact.phones.append(ContactPhone(number: "")) }
+                        .disabled(contact.phones.count >= ContactBook.maxPhones)
+                }
+                TextField("ContactEditor_Email", text: optional($contact.email))
+                    .ltr()
+                TextField("ContactEditor_Notes", text: optional($contact.notes), axis: .vertical)
+                    .lineLimit(2...5)
+                Toggle("ContactEditor_Favorite", isOn: $contact.isFavorite)
+            }
+            .formStyle(.grouped)
+            if invalid {
+                Text("Contacts_Invalid").font(.caption).foregroundStyle(Brand.hangupRed)
+            }
+            HStack {
+                Spacer()
+                Button("Common_Cancel") { model.editingContact = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("ContactEditor_Save") {
+                    if model.saveContact(contact) { model.editingContact = nil } else { invalid = true }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .frame(minHeight: 480)
+    }
+
+    /// A binding to one phone row that survives the row being removed while SwiftUI still holds it.
+    private func phone(_ i: Int) -> Binding<ContactPhone> {
+        Binding(get: { i < contact.phones.count ? contact.phones[i] : ContactPhone(number: "") },
+                set: { v in if i < contact.phones.count { contact.phones[i] = v } })
+    }
+
+    /// An optional text field: empty = nil.
+    private func optional(_ b: Binding<String?>) -> Binding<String> {
+        Binding(get: { b.wrappedValue ?? "" }, set: { b.wrappedValue = $0.isEmpty ? nil : $0 })
+    }
+}

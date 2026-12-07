@@ -95,13 +95,16 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac app, Codemagic run 7 of `macos` (commit 38e320f): in-app Do Not Disturb (switch with 1 h / 3 h / until off, silence or
   reject, repeat caller, weekly schedule) and number blocking (exact / prefix / allow rules, allow-list only, anonymous), a port
   of IncomingCallPolicy. Shared vectors `incoming-policy.json` (35 cases) pass on Windows; Swift side runs in `swift test`.
-- 🟠 Mac engine (2026-12-07, needs a Codemagic run): P-Asserted-Identity / Remote-Party-ID, Alert-Info and the PBX call id
+- ✅ Mac engine, Codemagic run 8 of `macos` (commit 2fcc1f0): P-Asserted-Identity / Remote-Party-ID, Alert-Info and the PBX call id
   from the INVITE (baresip `ua_add_xhdr_filter`), with engine test [6] against `mock_pbx.py --invite`. Passed on the local
   Windows engine build. To check against Asterisk: the PAI format the PBX sends for internal and external callers.
-- 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine; "allow favourites" needs contacts.
+- 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine.
+- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): local contacts (contacts.json): Contacts page, editor, favourites,
+  caller-ID names in calls and Recent calls, "Create contact" from Recent calls, DND "allow calls from favourites".
+- 🟢 Mac app: contacts import / export (vCard, CSV, as Windows `Interchange`), optional macOS Contacts lookup, T9 in the dialer.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), echo test / mic level,
-  "ring on the headset too", history CSV export, contacts.
+  "ring on the headset too", history CSV export.
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟢 `web/dialer/mac/` static page (forwards to `ivrtop-dialer://setup`) and later the AASA file: needs the owner's approval for the live site.

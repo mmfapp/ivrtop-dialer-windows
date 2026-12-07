@@ -458,6 +458,22 @@ mac('Block_Invalid', 'זה לא נראה כמו מספר טלפון.', 'That doe
 mac('Block_Empty', 'אין עדיין מספרים ברשימה', 'No numbers on the list yet')
 mac('Block_AllowListHint', 'במצב הזה רק מספרים שסומנו כמורשים יכולים להתקשר.', 'In this mode only numbers marked as allowed can call.')
 mac('History_Unblock', 'ביטול החסימה', 'Unblock number')
+# Contacts (contacts.json)
+for k, win in [('Nav_Contacts', 'Nav_Contacts.Content'), ('Contacts_Search', 'Contacts_Search.PlaceholderText'),
+               ('Contacts_Add', 'Contacts_Add.Label'), ('Contacts_Empty', 'Contacts_Empty.Text'),
+               ('Contacts_DeleteConfirmTitle', 'Contacts_DeleteConfirmTitle'), ('Contacts_Delete', 'Contacts_Delete.Text'),
+               ('Contacts_Call', 'Contacts_Call' + AN), ('Contacts_Edit', 'Contacts_Edit' + AN),
+               ('Contacts_ToggleFavorite', 'Contacts_ToggleFavorite.Text'), ('ContactEditor', 'ContactEditor.Title'),
+               ('ContactEditor_Save', 'ContactEditor.PrimaryButtonText'), ('ContactEditor_FirstName', 'ContactEditor_FirstName.Header'),
+               ('ContactEditor_LastName', 'ContactEditor_LastName.Header'), ('ContactEditor_Company', 'ContactEditor_Company.Header'),
+               ('ContactEditor_Phones', 'ContactEditor_Phones.Text'), ('ContactEditor_AddPhone', 'ContactEditor_AddPhone.Content'),
+               ('ContactEditor_Email', 'ContactEditor_Email.Header'), ('ContactEditor_Notes', 'ContactEditor_Notes.Header'),
+               ('ContactEditor_Favorite', 'ContactEditor_Favorite.Content'), ('History_CreateContact', 'History_CreateContact.Text'),
+               ('Settings_DndFavorites', 'Settings_DndFavorites.Header')]:
+    mac(k, win=win)
+for k in ['Mobile', 'Work', 'Home', 'Extension', 'Fax', 'Other']:
+    mac('PhoneLabel_' + k, win='PhoneLabel_' + k)   # PhoneLabel raw values
+mac('Contacts_Invalid', 'צריך שם, חברה או מספר טלפון.', 'Add a name, a company or a phone number.')
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))
