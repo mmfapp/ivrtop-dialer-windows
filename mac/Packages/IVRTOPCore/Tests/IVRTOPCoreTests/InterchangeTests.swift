@@ -24,9 +24,11 @@ final class InterchangeTests: XCTestCase {
 
     func testVcfRoundTrip() {
         let back = ContactInterchange.importVcf(ContactInterchange.exportVcf(sample))
-        // vCard maps an extension to TYPE=WORK, so it comes back as a work number.
+        // vCard maps an extension to TYPE=WORK, so it comes back as a work number, and it has no favourite field
+        // (as on Windows; the CSV keeps it).
         var expected = sample
         expected[0].phones[2].label = .work
+        expected[0].isFavorite = false
         XCTAssertEqual(back.map(fields), expected.map(fields))
     }
 

@@ -24,7 +24,9 @@
 - Mac app: Contacts has an import / export menu (vCard or CSV), Recent calls an "Export CSV" button. Files go through
   NSOpenPanel / NSSavePanel only; the sandbox gets `com.apple.security.files.user-selected.read-write`. Files over 10 MB are
   refused; the file is read and parsed off the main thread.
-- Not compiled yet (no Swift toolchain on the Windows dev box).
+- Codemagic run 10 (commit 522c9a5): everything compiled; 65 of 66 Swift tests passed, including the shared `interchange.json`
+  vectors. `testVcfRoundTrip` failed because the test expected the favourite mark to survive a vCard round trip; vCard has no
+  such field (Windows does not write one either). Fixed the test's expectation; the code is unchanged. Needs the next run.
 
 ## 2026-12-07 – macOS: contacts (passed in Codemagic run 9)
 - Codemagic run 8 of `macos` (commit 2fcc1f0) passed every step, including the new engine test [6]: on the Mac, the INVITE's
