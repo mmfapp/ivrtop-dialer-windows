@@ -132,10 +132,15 @@ xcodebuild -create-xcframework -library "$DIST/libivrtop_sip.a" -headers "$DIST/
 
 log "Checks"
 lipo -info "$DIST/libivrtop_sip.a"
+# Symbols go to a file first: "nm | grep -q" fails under pipefail (grep exits early, nm gets SIGPIPE).
 missing=0
-for sym in ivr_abi_version ivr_init ivr_shutdown ivr_account_add ivr_call_make ivr_buddy_add ivr_audio_set_devices; do
-  if ! nm -gU "$DIST/libivrtop_sip.a" 2>/dev/null | grep -q " _$sym$"; then echo "missing symbol: $sym"; missing=1; fi
+for arch in arm64 x86_64; do
+  nm -gU -arch "$arch" "$DIST/libivrtop_sip.a" > "$B/dist-symbols-$arch.txt" 2>/dev/null || true
+  for sym in ivr_abi_version ivr_init ivr_shutdown ivr_account_add ivr_call_make ivr_buddy_add ivr_audio_set_devices; do
+    if ! grep -q " T _$sym$" "$B/dist-symbols-$arch.txt"; then echo "missing symbol ($arch): $sym"; missing=1; fi
+  done
 done
+echo "exported ivr_* functions: $(grep -c ' T _ivr_' "$B/dist-symbols-arm64.txt" || true) (arm64)"
 [ "$missing" = 0 ] || exit 1
 echo "engine: $(ls "$B/spike-out"/libivrtop_sip_bs.dylib) and $(ls "$B/spike-out/ivr_spike")"
 echo "xcframework: $DIST/IVRTOPSip.xcframework.zip ($(du -h "$DIST/IVRTOPSip.xcframework.zip" | cut -f1))"

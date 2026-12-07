@@ -10,6 +10,12 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-07 – First Codemagic run of the macOS engine
+- ✅ On Codemagic (Mac mini M2): OpenSSL 3.5.10, Opus 1.5.2, libre and baresip 4.13.0 and the IVRTOP engine **built** for arm64 + x86_64;
+  `libivrtop_sip.a` is universal (lipo: x86_64 arm64) and the xcframework was packed.
+- ❌ The run stopped at the final symbol check with a false "missing symbol": `nm | grep -q` under `set -o pipefail` (grep exits early,
+  nm gets SIGPIPE). Fixed: symbols go to a file per architecture first. Needs a new run; the engine tests (`test-engine.sh`) have not run yet.
+
 ## 2026-12-06 – macOS engine CI on Codemagic (written, not run yet)
 - `codemagic.yaml` (workflow `macos-engine`, Mac mini M2), `mac/scripts/build-engine.sh` (OpenSSL 3.5.10, Opus 1.5.2, libre + baresip
   4.13.0, universal arm64 + x86_64, packs `IVRTOPSip.xcframework`) and `mac/scripts/test-engine.sh` (loopback calls, BLF and the Fail2Ban
