@@ -15,11 +15,24 @@ public struct AppSettings: Codable, Equatable {
     public var ringerDeviceUID: String?
     /// Local sound for keypad presses (the dialer and DTMF in a call).
     public var keypadTones = true
+    /// Do Not Disturb (manual switch, schedule, exceptions). The Mac app offers "silence" and "reject" only.
+    public var dnd = DndSettings()
+    public var blockMode: BlockListMode = .blockList
+    public var blockAnonymous = false
+    public var blockRules: [BlockRule] = []
+
+    public static let maxBlockRules = 1000
 
     public init() {}
 
+    /// The incoming-call decision with these settings (IncomingCallPolicy).
+    public func decide(_ ctx: IncomingContext) -> IncomingDecision {
+        IncomingCallPolicy.decide(ctx, dnd: dnd, blockMode: blockMode, blockAnonymous: blockAnonymous, rules: blockRules)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones
+        case dnd, blockMode, blockAnonymous, blockRules
     }
 
     public init(from decoder: Decoder) throws {
@@ -34,6 +47,16 @@ public struct AppSettings: Codable, Equatable {
         outputDeviceUID = Self.validUID(value(String.self, .outputDeviceUID))
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
+        if var v = value(DndSettings.self, .dnd) {
+            // The Mac engine cannot redirect a call yet: voicemail / forward (from a newer or shared file) become "silence".
+            if v.action == .voicemail || v.action == .forward { v.action = .silenceRinger }
+            dnd = v
+        }
+        if let v = value(String.self, .blockMode), let m = BlockListMode(rawValue: v) { blockMode = m }
+        if let v = value(Bool.self, .blockAnonymous) { blockAnonymous = v }
+        if let list = value([LossyItem<BlockRule>].self, .blockRules) {
+            blockRules = Array(list.compactMap(\.value).prefix(Self.maxBlockRules))
+        }
     }
 
     /// A device UID as CoreAudio gives it: non-blank, at most 512 UTF-16 units, no control characters.

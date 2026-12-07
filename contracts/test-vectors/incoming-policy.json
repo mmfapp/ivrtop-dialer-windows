@@ -1,0 +1,516 @@
+{
+  "_comment": "IncomingCallPolicy.Decide (windows/src/IVRTOP.Dialer.Core/Policies) and its Swift port (IVRTOPCore/IncomingCallPolicy.swift). Defaults when a field is missing: anonymous false, favorite false, activeCalls 0, callWaiting true, now 2026-12-07T12:00:00+02:00, tzOffsetMinutes 120 (the time zone the schedule is read in), account {acceptIncoming true, dnd false, voicemail null}, dnd {manualOn false, until null, action SilenceRinger, forwardTo null, allowFavorites true, repeatCallerMinutes 0, schedule disabled}, blockMode BlockList, blockAnonymous false, rules [] (allow false), recent [] (earlier incoming calls from the same number), country code 972.",
+  "cases": [
+    {
+      "name": "plain call rings",
+      "number": "0501234567",
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "account does not accept incoming",
+      "number": "0501234567",
+      "account": {
+        "acceptIncoming": false
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "account-incoming-disabled"
+      }
+    },
+    {
+      "name": "exact block matches another format",
+      "number": "+972501234567",
+      "rules": [
+        {
+          "kind": "ExactNumber",
+          "pattern": "050-123-4567"
+        }
+      ],
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "prefix block",
+      "number": "031234567",
+      "rules": [
+        {
+          "kind": "Prefix",
+          "pattern": "03"
+        }
+      ],
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "prefix block does not match other numbers",
+      "number": "0501234567",
+      "rules": [
+        {
+          "kind": "Prefix",
+          "pattern": "03"
+        }
+      ],
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "allow rule wins over a block rule",
+      "number": "0501234567",
+      "rules": [
+        {
+          "kind": "Prefix",
+          "pattern": "05"
+        },
+        {
+          "kind": "ExactNumber",
+          "pattern": "0501234567",
+          "allow": true
+        }
+      ],
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "allow-list only: not on the list",
+      "number": "0521111111",
+      "blockMode": "AllowListOnly",
+      "rules": [
+        {
+          "kind": "ExactNumber",
+          "pattern": "0501234567",
+          "allow": true
+        }
+      ],
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "allow-list only: on the list",
+      "number": "0501234567",
+      "blockMode": "AllowListOnly",
+      "rules": [
+        {
+          "kind": "ExactNumber",
+          "pattern": "0501234567",
+          "allow": true
+        }
+      ],
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "anonymous rings by default",
+      "number": "",
+      "anonymous": true,
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "anonymous blocked by the setting",
+      "number": "",
+      "anonymous": true,
+      "blockAnonymous": true,
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "anonymous blocked by a rule",
+      "number": "",
+      "anonymous": true,
+      "rules": [
+        {
+          "kind": "Anonymous",
+          "pattern": ""
+        }
+      ],
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "anonymous blocked in allow-list mode",
+      "number": "",
+      "anonymous": true,
+      "blockMode": "AllowListOnly",
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    },
+    {
+      "name": "manual DND silences",
+      "number": "0501234567",
+      "dnd": {
+        "manualOn": true
+      },
+      "expect": {
+        "kind": "RingSilently",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "manual DND rejects",
+      "number": "0501234567",
+      "dnd": {
+        "manualOn": true,
+        "action": "Reject"
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "manual DND that expired",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "dnd": {
+        "manualOn": true,
+        "until": "2026-12-11T23:00:00+02:00"
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "manual DND until later",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "dnd": {
+        "manualOn": true,
+        "until": "2026-12-12T08:00:00+02:00"
+      },
+      "expect": {
+        "kind": "RingSilently",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "DND to voicemail",
+      "number": "0501234567",
+      "account": {
+        "voicemail": "*97"
+      },
+      "dnd": {
+        "manualOn": true,
+        "action": "Voicemail"
+      },
+      "expect": {
+        "kind": "RedirectVoicemail",
+        "reason": "dnd",
+        "target": "*97"
+      }
+    },
+    {
+      "name": "DND to voicemail without a voicemail number",
+      "number": "0501234567",
+      "dnd": {
+        "manualOn": true,
+        "action": "Voicemail"
+      },
+      "expect": {
+        "kind": "RingSilently",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "DND forward",
+      "number": "0501234567",
+      "dnd": {
+        "manualOn": true,
+        "action": "Forward",
+        "forwardTo": "0529999999"
+      },
+      "expect": {
+        "kind": "Forward",
+        "reason": "dnd",
+        "target": "0529999999"
+      }
+    },
+    {
+      "name": "DND forward without a target",
+      "number": "0501234567",
+      "dnd": {
+        "manualOn": true,
+        "action": "Forward"
+      },
+      "expect": {
+        "kind": "RingSilently",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "DND lets a favorite through",
+      "number": "0501234567",
+      "favorite": true,
+      "dnd": {
+        "manualOn": true,
+        "action": "Reject"
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "DND favorites not allowed",
+      "number": "0501234567",
+      "favorite": true,
+      "dnd": {
+        "manualOn": true,
+        "action": "Reject",
+        "allowFavorites": false
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "DND repeat caller within the window",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "recent": [
+        "2026-12-11T23:25:00+02:00"
+      ],
+      "dnd": {
+        "manualOn": true,
+        "action": "Reject",
+        "repeatCallerMinutes": 10
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "DND repeat caller outside the window",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "recent": [
+        "2026-12-11T23:05:00+02:00"
+      ],
+      "dnd": {
+        "manualOn": true,
+        "action": "Reject",
+        "repeatCallerMinutes": 10
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "account DND",
+      "number": "0501234567",
+      "account": {
+        "dnd": true
+      },
+      "expect": {
+        "kind": "RingSilently",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "overnight schedule, Friday night",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Friday",
+              "from": "22:00",
+              "to": "07:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "overnight schedule, Saturday early morning",
+      "number": "0501234567",
+      "now": "2026-12-12T06:59:00+02:00",
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Friday",
+              "from": "22:00",
+              "to": "07:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "overnight schedule ends at 07:00",
+      "number": "0501234567",
+      "now": "2026-12-12T07:00:00+02:00",
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Friday",
+              "from": "22:00",
+              "to": "07:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "overnight schedule, other night",
+      "number": "0501234567",
+      "now": "2026-12-10T23:30:00+02:00",
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Friday",
+              "from": "22:00",
+              "to": "07:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "schedule disabled",
+      "number": "0501234567",
+      "now": "2026-12-11T23:30:00+02:00",
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": false,
+          "windows": [
+            {
+              "day": "Friday",
+              "from": "22:00",
+              "to": "07:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "schedule uses the local time zone",
+      "number": "0501234567",
+      "now": "2026-12-07T10:00:00Z",
+      "tzOffsetMinutes": 120,
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Monday",
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Reject",
+        "reason": "dnd"
+      }
+    },
+    {
+      "name": "schedule local time zone, after hours",
+      "number": "0501234567",
+      "now": "2026-12-07T15:30:00Z",
+      "tzOffsetMinutes": 120,
+      "dnd": {
+        "action": "Reject",
+        "schedule": {
+          "enabled": true,
+          "windows": [
+            {
+              "day": "Monday",
+              "from": "09:00",
+              "to": "17:00"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "busy without call waiting",
+      "number": "0501234567",
+      "activeCalls": 1,
+      "callWaiting": false,
+      "expect": {
+        "kind": "Reject",
+        "reason": "busy"
+      }
+    },
+    {
+      "name": "call waiting rings",
+      "number": "0501234567",
+      "activeCalls": 1,
+      "callWaiting": true,
+      "expect": {
+        "kind": "Ring"
+      }
+    },
+    {
+      "name": "block is checked before DND",
+      "number": "031234567",
+      "rules": [
+        {
+          "kind": "Prefix",
+          "pattern": "03"
+        }
+      ],
+      "dnd": {
+        "manualOn": true
+      },
+      "expect": {
+        "kind": "Block",
+        "reason": "blocked"
+      }
+    }
+  ]
+}

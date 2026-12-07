@@ -5,7 +5,8 @@ import IVRTOPSip
 /// Engine events, copied out of the C callbacks (their strings are valid only during the callback).
 enum EngineEvent {
     case registration(account: Int32, code: Int, reason: String, active: Bool)
-    case incoming(account: Int32, call: Int32, remote: String, sipCallId: String)
+    /// assertedIdentity: P-Asserted-Identity from the PBX ("" when the native layer does not report it).
+    case incoming(account: Int32, call: Int32, remote: String, sipCallId: String, assertedIdentity: String)
     case callState(call: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String, remote: String)
     case media(call: Int32, active: Bool, localHold: Bool, remoteHold: Bool)
     case dtmf(call: Int32, digit: Character)
@@ -42,8 +43,9 @@ final class SipEngine {
         cb.on_reg_state = { acc, code, reason, _, active in
             SipEngine.post(.registration(account: acc, code: Int(code), reason: SipEngine.text(reason), active: active != 0))
         }
-        cb.on_incoming_call = { acc, call, remote, sipCallId, _, _, _ in
-            SipEngine.post(.incoming(account: acc, call: call, remote: SipEngine.text(remote), sipCallId: SipEngine.text(sipCallId)))
+        cb.on_incoming_call = { acc, call, remote, sipCallId, assertedIdentity, _, _ in
+            SipEngine.post(.incoming(account: acc, call: call, remote: SipEngine.text(remote), sipCallId: SipEngine.text(sipCallId),
+                                     assertedIdentity: SipEngine.text(assertedIdentity)))
         }
         cb.on_call_state = { call, state, last, reason, early, sipCallId, remote in
             SipEngine.post(.callState(call: call, state: Int(state), lastStatus: Int(last), reason: SipEngine.text(reason),

@@ -417,6 +417,47 @@ for k in ['Unknown', 'Answered', 'Missed', 'Rejected', 'Cancelled', 'Failed', 'B
 for k in ['LocatingServer', 'CheckingConnection', 'SigningIn', 'Connected', 'ServerNotFound', 'Unreachable', 'BadCredentials',
           'TlsRequiredButUnavailable', 'Failed']:
     mac('Detect_' + k, win='Detect_' + k)
+# Do not disturb and number blocking (IncomingCallPolicy)
+for k, win in [('Dnd_Label', 'DndLabel.Text'), ('Dnd_Until', 'Dnd_Until'), ('Settings_Dnd', 'Settings_Dnd.Header'),
+               ('Settings_DndAction', 'Settings_DndAction.Header'), ('Dnd_Silence', 'Dnd_Silence.Content'),
+               ('Dnd_Reject', 'Dnd_Reject.Content'), ('Settings_DndSchedule', 'Settings_DndSchedule.Header'),
+               ('Settings_Blocking', 'Settings_Blocking.Header'), ('Settings_BlockAnonymous', 'Settings_BlockAnonymous.Header'),
+               ('Settings_AllowListOnly', 'Settings_AllowListOnly.Header'), ('Settings_BlockNumber', 'Settings_BlockNumber.Header'),
+               ('Settings_BlockPrefix', 'Settings_BlockPrefix.Content'), ('Settings_BlockAdd', 'Settings_BlockAdd.Content'),
+               ('History_Block', 'History_Block.Text'), ('Block_Added', 'Block_Added')]:
+    mac(k, win=win)
+mac('Settings_DndHint_Mac', 'נא לא להפריע של החייגן, נפרד ממצב הריכוז של macOS ומ-DND של המרכזייה.',
+    "The dialer's own Do not disturb, separate from macOS Focus and from PBX DND.")
+mac('Dnd_Now', 'נא לא להפריע עכשיו', 'Do not disturb now')
+mac('Dnd_For1Hour', 'לשעה', 'For 1 hour')
+mac('Dnd_For3Hours', 'לשלוש שעות', 'For 3 hours')
+mac('Dnd_UntilOff', 'עד שאכבה', 'Until I turn it off')
+mac('Dnd_TurnOff', 'כיבוי נא לא להפריע', 'Turn off Do not disturb')
+mac('Dnd_ScheduledNow', 'פעיל עכשיו לפי התזמון', 'On now by the schedule')
+mac('Dnd_SilenceHint_Mac', 'השיחה מופיעה בחלון החייגן ובשיחות האחרונות, בלי צלצול ובלי התראה.',
+    'The call shows in the dialer window and in Recent calls, without a ring or a notification.')
+mac('Dnd_RepeatCaller', 'שיחה חוזרת מאותו מספר תוך', 'Let a number through if it calls again within')
+mac('Dnd_RepeatOff', 'לא', 'Never')
+mac('Dnd_Minutes', '{0} דקות', '{0} minutes')
+mac('Dnd_ScheduleOn', 'הפעלה אוטומטית בשעות שלמטה', 'Turn on automatically at the times below')
+mac('Dnd_From', 'משעה', 'From')
+mac('Dnd_To', 'עד שעה', 'To')
+mac('Dnd_AddWindow', 'הוספת טווח שעות', 'Add a time range')
+mac('Dnd_OvernightHint', 'שעת סיום מוקדמת משעת ההתחלה נמשכת עד למחרת (לדוגמה 22:00 עד 07:00).',
+    'An end time earlier than the start time runs into the next day (for example 22:00 to 07:00).')
+for day, he, en in [('Sunday', 'ראשון', 'Sunday'), ('Monday', 'שני', 'Monday'), ('Tuesday', 'שלישי', 'Tuesday'),
+                    ('Wednesday', 'רביעי', 'Wednesday'), ('Thursday', 'חמישי', 'Thursday'), ('Friday', 'שישי', 'Friday'),
+                    ('Saturday', 'שבת', 'Saturday')]:
+    mac('Day_' + day, he, en)   # Weekday raw values
+mac('Block_Exact', 'מספר מדויק', 'Exact number')
+mac('Block_Anonymous', 'מספר חסוי', 'Anonymous caller')
+mac('Block_IsAllow', 'מורשה (רשימת המורשים)', 'Allowed (allow list)')
+mac('Block_Allowed', 'מורשה', 'Allowed')
+mac('Block_Blocked', 'חסום', 'Blocked')
+mac('Block_Invalid', 'זה לא נראה כמו מספר טלפון.', 'That does not look like a phone number.')
+mac('Block_Empty', 'אין עדיין מספרים ברשימה', 'No numbers on the list yet')
+mac('Block_AllowListHint', 'במצב הזה רק מספרים שסומנו כמורשים יכולים להתקשר.', 'In this mode only numbers marked as allowed can call.')
+mac('History_Unblock', 'ביטול החסימה', 'Unblock number')
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

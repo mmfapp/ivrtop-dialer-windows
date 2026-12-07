@@ -64,6 +64,7 @@ final class AppModel: ObservableObject {
             if settings.inputDeviceUID != oldValue.inputDeviceUID || settings.outputDeviceUID != oldValue.outputDeviceUID {
                 applyAudioDevices(refresh: false)
             }
+            if settings.dnd != oldValue.dnd { scheduleDndExpiry() }
         }
     }
     @Published private(set) var audioDevices: [AudioDevice] = []
@@ -87,6 +88,14 @@ final class AppModel: ObservableObject {
     /// DTMF to send once an outgoing call is answered ("100,,5"), by call id.
     private var pendingPostDial: [UUID: String] = [:]
     private lazy var detector = AutoDetector(engine: engine)
+    /// Incoming calls that ring without a sound, a window or a notification (Do Not Disturb).
+    private var silentCalls = Set<UUID>()
+    /// Turns the manual DND switch off when its time is up (so the menu shows it off).
+    private var dndExpiry: Task<Void, Never>?
+    /// Re-evaluates the DND schedule every minute while a schedule is on (for the menu bar).
+    private var dndClock: Task<Void, Never>?
+    /// The scheduled DND state as last computed (published so the menu follows the clock).
+    @Published private(set) var isScheduledDndActive = false
 
     init() {
         fsm.onStateChanged = { [weak self] change in self?.callChanged(change) }
@@ -109,6 +118,7 @@ final class AppModel: ObservableObject {
         history = HistoryStore.load()
         updateDockBadge()
         deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
+        scheduleDndExpiry()
         engine.onEvent = { [weak self] event in self?.handle(event) }
         engine.start { [weak self] err in
             guard let self else { return }
@@ -437,27 +447,64 @@ final class AppModel: ObservableObject {
         return fsm.find(id)
     }
 
-    private func handleIncoming(account engineId: Int32, call callId: Int32, remote: String, sipCallId: String) {
+    private func handleIncoming(account engineId: Int32, call callId: Int32, remote: String, sipCallId: String,
+                                assertedIdentity: String) {
         guard let accountId = accountId(forEngine: engineId) else {
             engine.hangup(callId, code: 486)
             return
         }
-        if call != nil {   // one call at a time in this version: busy for the second one
-            engine.hangup(callId, code: 486)
+        // P-Asserted-Identity (set by the PBX) is preferred over From, like Windows.
+        let from = SipUri.parseNameAddr(remote)
+        let pai = SipUri.parseNameAddr(assertedIdentity)
+        let uri = pai.uri.isEmpty ? from.uri : pai.uri
+        let display = pai.display ?? from.display
+        let number = SipUri.userPart(uri)
+        let anonymous = BlockListEvaluator.isAnonymousCaller(uriUser: number, displayName: display)
+        let policyNumber = anonymous ? "" : number
+
+        // One call at a time in this version: call waiting is off, so a second call gets 486 (the policy's "busy").
+        let decision = settings.decide(IncomingContext(
+            callerNumber: policyNumber, callerIsAnonymous: anonymous, activeCallCount: fsm.activeCalls.count,
+            callWaitingEnabled: false, recentCallsFromSameNumber: recentIncoming(from: policyNumber)))
+        AppLog.info("incoming call on \(accountId): \(decision.kind.rawValue) (\(decision.reason ?? "-"))")
+
+        switch decision.kind {
+        case .block, .reject:
+            let code: Int32 = decision.reason == "busy" ? 486 : 603
+            engine.hangup(callId, code: code)
+            let now = Date()
+            addToHistory(CallRecord(accountId: accountId, direction: .incoming,
+                                    outcome: decision.kind == .block ? .blocked : .rejected, remoteNumber: number,
+                                    remoteDisplayName: display, startedAt: now, endedAt: now, sipStatus: Int(code),
+                                    sipCallId: sipCallId.isEmpty ? nil : sipCallId))
             return
+        case .ring, .ringSilently, .redirectVoicemail, .forward:
+            break   // the Mac engine cannot redirect yet: a redirect decision rings silently (AppSettings maps it away)
         }
-        let parsed = SipUri.parseNameAddr(remote)
-        let number = SipUri.userPart(parsed.uri)
-        let s = fsm.create(direction: .incoming, accountId: accountId, remoteUri: parsed.uri, remoteNumber: number, displayName: parsed.display)
+
+        let s = fsm.create(direction: .incoming, accountId: accountId, remoteUri: uri, remoteNumber: number, displayName: display)
         s.sipCallId = sipCallId
+        let silent = decision.kind != .ring
+        if silent { silentCalls.insert(s.id) }
         fsm.bindEngineHandle(s, Int(callId))
         fsm.fire(s.id, .incoming)
+        guard !silent else { return }   // DND: it shows in the app and in Recent calls, nothing else
         // The window opens without taking the keyboard from the app the user is typing in; the notification has
         // Answer / Decline. Without notification permission the notifier asks for the window to come to the front instead.
         openWindowAction?(id: "main")
         NSApp.requestUserAttention(.criticalRequest)
         let account = accounts.count > 1 ? accounts.first(where: { $0.id == accountId })?.displayName : nil
         notifier.showIncoming(call: s.id, title: s.title, number: s.remoteNumber, account: account)
+    }
+
+    /// When the same number called before (newest first, last 30 minutes), for DND's "repeat caller".
+    private func recentIncoming(from number: String) -> [Date] {
+        let key = PhoneNumberNormalizer.toMatchKey(number)
+        guard !key.isEmpty else { return [] }
+        let since = Date().addingTimeInterval(-30 * 60)
+        return Array(history.lazy
+            .filter { $0.direction == .incoming && $0.startedAt >= since && PhoneNumberNormalizer.toMatchKey($0.remoteNumber) == key }
+            .map(\.startedAt).prefix(5))
     }
 
     private func handleCallState(call callId: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String) {
@@ -483,8 +530,9 @@ final class AppModel: ObservableObject {
         let s = change.session
         AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
         call = CallSnapshot(s)
+        let silent = silentCalls.contains(s.id)
         if change.to == .incomingRinging {
-            ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
+            if !silent { ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume) }
         } else if change.from == .incomingRinging {
             ringer.stop()
             notifier.removeIncoming(call: s.id)
@@ -496,7 +544,8 @@ final class AppModel: ObservableObject {
         if change.to == .ended {
             ringer.stop()
             pendingPostDial[s.id] = nil
-            if s.direction == .incoming && s.outcome == .missed {
+            silentCalls.remove(s.id)
+            if s.direction == .incoming && s.outcome == .missed && !silent {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)
             }
             addToHistory(CallRecord(session: s))
@@ -515,8 +564,8 @@ final class AppModel: ObservableObject {
         case let .registration(account, code, reason, active):
             if detector.handleRegistration(engineId: account, code: code, active: active) { return }   // a test REGISTER
             handleRegistration(account: account, code: code, reason: reason, active: active)
-        case let .incoming(account, callId, remote, sipCallId):
-            handleIncoming(account: account, call: callId, remote: remote, sipCallId: sipCallId)
+        case let .incoming(account, callId, remote, sipCallId, assertedIdentity):
+            handleIncoming(account: account, call: callId, remote: remote, sipCallId: sipCallId, assertedIdentity: assertedIdentity)
         case let .callState(callId, state, lastStatus, reason, earlyMedia, sipCallId, _):
             handleCallState(call: callId, state: state, lastStatus: lastStatus, reason: reason, earlyMedia: earlyMedia, sipCallId: sipCallId)
         case let .media(callId, active, localHold, remoteHold):
@@ -615,6 +664,97 @@ final class AppModel: ObservableObject {
         let input = audioDevices.first { $0.uid == settings.inputDeviceUID && $0.hasInput }?.name
         let output = audioDevices.first { $0.uid == settings.outputDeviceUID && $0.hasOutput }?.name
         engine.setAudioDevices(input: input, output: output, refresh: refresh)
+    }
+
+    // MARK: - Do Not Disturb
+
+    /// DND is on now: the manual switch (until its time is up) or the weekly schedule.
+    var isDndActive: Bool { settings.dnd.isManualActive(at: Date()) || isScheduledDndActive }
+
+    /// The manual switch. minutes nil = until the user turns it off.
+    func setDnd(minutes: Int?) {
+        settings.dnd.manualOn = true
+        settings.dnd.until = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
+    }
+
+    func turnOffDnd() {
+        settings.dnd.manualOn = false
+        settings.dnd.until = nil
+    }
+
+    private func scheduleDndExpiry() {
+        dndExpiry?.cancel()
+        dndExpiry = nil
+        if settings.dnd.manualOn, let until = settings.dnd.until {
+            // Always from a Task, never from inside the settings didSet (turning it off comes back here). An expired
+            // time (the app was closed) is turned off at once.
+            // The wait is capped (a far date in a hand-edited file must not overflow); after it, check again.
+            let wait = min(max(0, until.timeIntervalSinceNow), 24 * 3600) + 0.5
+            dndExpiry = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard !Task.isCancelled, let self, self.settings.dnd.until == until else { return }
+                if until <= Date() { self.turnOffDnd() } else { self.scheduleDndExpiry() }
+            }
+        }
+        updateScheduledDnd()
+        dndClock?.cancel()
+        dndClock = nil
+        guard settings.dnd.schedule.enabled, !settings.dnd.schedule.windows.isEmpty else { return }
+        dndClock = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard let self else { return }
+                self.updateScheduledDnd()
+            }
+        }
+    }
+
+    private func updateScheduledDnd() {
+        let on = settings.dnd.schedule.enabled
+            && DndEvaluator.isInSchedule(settings.dnd.schedule, now: Date(), timeZone: .current)
+        if on != isScheduledDndActive { isScheduledDndActive = on }
+    }
+
+    // MARK: - blocked numbers
+
+    func isBlocked(_ number: String) -> Bool {
+        let key = PhoneNumberNormalizer.toMatchKey(number)
+        return !key.isEmpty && settings.blockRules.contains {
+            !$0.isAllow && $0.kind == .exactNumber && PhoneNumberNormalizer.toMatchKey($0.pattern) == key
+        }
+    }
+
+    /// Adds a rule; false when the pattern is not a number (or the same rule is there already, which is fine too).
+    @discardableResult
+    func addRule(kind: BlockRuleKind, pattern: String, isAllow: Bool, note: String? = nil) -> Bool {
+        let p = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard BlockRule.isValidPattern(p, kind: kind), settings.blockRules.count < AppSettings.maxBlockRules else { return false }
+        let key = PhoneNumberNormalizer.toMatchKey(p)
+        let exists = settings.blockRules.contains {
+            $0.kind == kind && $0.isAllow == isAllow && (kind == .anonymous || PhoneNumberNormalizer.toMatchKey($0.pattern) == key)
+        }
+        if !exists {
+            let n = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            settings.blockRules.append(BlockRule(kind: kind, pattern: kind == .anonymous ? "" : p,
+                                                 note: (n?.isEmpty ?? true) ? nil : String(n!.prefix(256)), isAllow: isAllow))
+        }
+        return true
+    }
+
+    /// "Block number" in Recent calls.
+    func blockNumber(_ number: String) {
+        addRule(kind: .exactNumber, pattern: number, isAllow: false)
+    }
+
+    func unblockNumber(_ number: String) {
+        let key = PhoneNumberNormalizer.toMatchKey(number)
+        settings.blockRules.removeAll {
+            !$0.isAllow && $0.kind == .exactNumber && PhoneNumberNormalizer.toMatchKey($0.pattern) == key
+        }
+    }
+
+    func removeRule(_ id: UUID) {
+        settings.blockRules.removeAll { $0.id == id }
     }
 
     // MARK: - notifications

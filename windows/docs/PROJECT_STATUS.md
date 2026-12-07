@@ -10,7 +10,28 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: transport auto-detection at setup (written, not compiled yet)
+## 2026-12-07 – macOS: Do Not Disturb and number blocking (written, not compiled yet)
+- Codemagic run 6 of `macos` (commit b2444a1) passed every step: transport auto-detection compiled and `AutoDetectTests` passed.
+- New shared vectors `contracts/test-vectors/incoming-policy.json` (35 cases: account off, exact / prefix / allow rules,
+  allow-list mode, anonymous callers, manual DND with an end time, the DND actions, favourites, repeat callers, weekly and
+  overnight schedules in the local time zone, busy). The Windows test `SharedVectorsTests.Incoming_policy` runs them against the
+  existing C# `IncomingCallPolicy`: **passed on Windows** (5/5 shared-vector tests). One expectation needed the test to set
+  `AppSettings.CallWaitingEnabled` (the policy reads it from the settings, not the context); Windows code unchanged.
+- IVRTOPCore: `IncomingCallPolicy.swift`, a port of the C# policy (same order: account → block list → DND → busy),
+  `DndSettings` / `DndSchedule` / `DndWindow` / `BlockRule`, lenient decoding (a bad rule or window is dropped alone; an empty
+  prefix, which would block every number, is refused). `AppSettings` gained `dnd`, `blockMode`, `blockAnonymous`, `blockRules`.
+  Tests: the shared vectors in `SharedVectorsTests` and `IncomingPolicyTests`.
+- Mac app: every incoming call goes through the policy. Blocked → 603 Decline, logged as "Blocked"; DND "reject" → 603, busy
+  → 486, logged as "Rejected"; DND "silence" → the call shows in the app and in Recent calls, with no ring, window, notification or
+  missed-call notification. Repeat callers come from the history (last 30 minutes). P-Asserted-Identity is preferred over From
+  as on Windows, but the native layer does not report it yet (`TODO(spike)` in `ivrtop_sip_baresip.c`).
+- UI: Settings tabs "Do not disturb" (switch, silence / reject, repeat caller, weekly schedule) and "Number blocking"
+  (anonymous, allow-list only, rules with add / delete); a DND submenu in the menu bar (1 hour, 3 hours, until turned off);
+  a DND line in the main window; Block / Unblock number in the Recent calls menu. Voicemail / forward are Windows only for now
+  (the Mac engine cannot redirect a call); favourites wait for contacts.
+- Not compiled yet (no Swift toolchain on the Windows dev box). Not tested with real calls.
+
+## 2026-12-07 – macOS: transport auto-detection at setup (compiled in Codemagic run 6)
 - Codemagic run 5 of `macos` (commit 9d5c3b9) passed every step: the Recent calls / post-dial code compiled and all core tests passed.
 - A confirmed setup link without a transport now runs auto-detection before the account is saved, like the Windows SetupViewModel:
   1. DNS: SRV `_sips._tcp`, `_sip._tcp`, `_sip._udp` through the system resolver (`dns_sd`, 3 s each), and the host name itself.

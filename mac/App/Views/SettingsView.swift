@@ -9,6 +9,13 @@ struct SettingsView: View {
                 .tabItem { Label("Settings_General", systemImage: "gearshape") }
             AudioSettingsView()
                 .tabItem { Label("Settings_Audio", systemImage: "speaker.wave.2") }
+            // Long lists scroll inside the tab instead of growing the window.
+            DndSettingsView()
+                .frame(height: 520)
+                .tabItem { Label("Settings_Dnd", systemImage: "moon") }
+            BlockingSettingsView()
+                .frame(height: 520)
+                .tabItem { Label("Settings_Blocking", systemImage: "hand.raised") }
         }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)

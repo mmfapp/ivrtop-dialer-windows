@@ -27,6 +27,7 @@ struct MainView: View {
                 SetupView()
             } else {
                 AccountsView()
+                DndBanner()
                 Divider()
                 if let call = model.call {
                     CallView(call: call)
@@ -329,6 +330,7 @@ struct MenuBarView: View {
             model.openWindowAction = openWindow
             model.showMainWindow()
         }
+        DndMenu()
         Divider()
         ForEach(model.accounts) { a in
             Text(verbatim: "\(a.displayName): ") + Text(LocalizedStringKey("Reg_" + (model.states[a.id] ?? .unregistered).rawValue))

@@ -80,7 +80,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 Mac app: manual test on a Mac (setup link → confirm → REGISTER → call) once a PBX test extension exists.
 - ✅ Mac app, Codemagic run 2 of `macos` (commit 36a6499): app icon, Windows ringtones (`ToneSynth` + tests), incoming / missed
   call notifications compiled and the app built (6.15 MB). Not launched on a Mac yet.
-- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): transport auto-detection when a setup link has no transport
+- ✅ Mac app, Codemagic run 6 of `macos` (commit b2444a1): transport auto-detection when a setup link has no transport
   (port of SipAutoDetector: SRV via dns_sd, TLS / TCP / UDP OPTIONS probes, at most 2 test REGISTERs, stop on 401/403/407,
   a rejected password is not saved). `AutoDetect` rules in IVRTOPCore with tests; `SipAccount.registrar` for SRV targets.
   To verify on a Mac against the PBX: SRV for sip.ivr.top, TLS certificate check, the REGISTER count (Fail2Ban).
@@ -92,7 +92,13 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   tel:/callto:/sip:/sips:. `AppSettings` (IVRTOPCore) with lenient decoding + tests. Compiled, tests passed.
 - 🟠 Mac app, to verify on a real Mac: baresip's coreaudio device names match the CoreAudio names (else the default device is
   used, with a log line); `NSWorkspace.setDefaultApplication` from the sandbox; the ringer on a second device.
-- 🟢 Mac app next: Focus / Do Not Disturb (the ringtone still plays under Focus), Time Sensitive notifications (needs the
+- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): in-app Do Not Disturb (switch with 1 h / 3 h / until off, silence or
+  reject, repeat caller, weekly schedule) and number blocking (exact / prefix / allow rules, allow-list only, anonymous), a port
+  of IncomingCallPolicy. Shared vectors `incoming-policy.json` (35 cases) pass on Windows; Swift side runs in `swift test`.
+- 🟢 Mac engine: report P-Asserted-Identity (and Alert-Info, the PBX call id) from the INVITE in `ivrtop_sip_baresip.c`; the
+  app already prefers PAI over From when it is there.
+- 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine; "allow favourites" needs contacts.
+- 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), echo test / mic level,
   "ring on the headset too", history CSV export, contacts.
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.

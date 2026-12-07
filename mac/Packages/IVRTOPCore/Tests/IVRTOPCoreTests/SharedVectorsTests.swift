@@ -114,4 +114,52 @@ final class SharedVectorsTests: XCTestCase {
         }
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
+
+    func testIncomingPolicy() throws {
+        var failures: [String] = []
+        let iso = ISO8601DateFormatter()
+        func time(_ s: String) throws -> Date { try XCTUnwrap(iso.date(from: s), "bad time \(s)") }
+        for c in try cases(load("incoming-policy.json"), "cases") {
+            let name = (c["name"] as? String) ?? "?"
+            let account = (c["account"] as? [String: Any]) ?? [:]
+            var dnd = DndSettings()
+            if let d = c["dnd"] as? [String: Any] {
+                dnd.manualOn = (d["manualOn"] as? Bool) ?? false
+                if let u = d["until"] as? String { dnd.until = try time(u) }
+                if let a = d["action"] as? String { dnd.action = try XCTUnwrap(DndAction(rawValue: a), "action \(a)") }
+                dnd.forwardTo = d["forwardTo"] as? String
+                dnd.allowFavorites = (d["allowFavorites"] as? Bool) ?? true
+                dnd.repeatCallerMinutes = (d["repeatCallerMinutes"] as? Int) ?? 0
+                if let s = d["schedule"] as? [String: Any] {
+                    dnd.schedule.enabled = (s["enabled"] as? Bool) ?? false
+                    for w in (s["windows"] as? [[String: Any]]) ?? [] {
+                        let day = try XCTUnwrap(Weekday(rawValue: (w["day"] as? String) ?? ""), "[\(name)] day")
+                        let from = try XCTUnwrap(DndWindow.parseTime((w["from"] as? String) ?? ""), "[\(name)] from")
+                        let to = try XCTUnwrap(DndWindow.parseTime((w["to"] as? String) ?? ""), "[\(name)] to")
+                        dnd.schedule.windows.append(DndWindow(day: day, from: from, to: to))
+                    }
+                }
+            }
+            let rules = try ((c["rules"] as? [[String: Any]]) ?? []).map { r in
+                BlockRule(kind: try XCTUnwrap(BlockRuleKind(rawValue: (r["kind"] as? String) ?? ""), "[\(name)] kind"),
+                          pattern: (r["pattern"] as? String) ?? "", isAllow: (r["allow"] as? Bool) ?? false)
+            }
+            let mode = try (c["blockMode"] as? String).map { try XCTUnwrap(BlockListMode(rawValue: $0), "[\(name)] mode") }
+            let tz = try XCTUnwrap(TimeZone(secondsFromGMT: ((c["tzOffsetMinutes"] as? Int) ?? 120) * 60))
+            let ctx = IncomingContext(
+                acceptIncoming: (account["acceptIncoming"] as? Bool) ?? true, accountDnd: (account["dnd"] as? Bool) ?? false,
+                voicemailNumber: account["voicemail"] as? String, callerNumber: (c["number"] as? String) ?? "",
+                callerIsAnonymous: (c["anonymous"] as? Bool) ?? false, callerIsFavorite: (c["favorite"] as? Bool) ?? false,
+                activeCallCount: (c["activeCalls"] as? Int) ?? 0, callWaitingEnabled: (c["callWaiting"] as? Bool) ?? true,
+                now: try time((c["now"] as? String) ?? "2026-12-07T12:00:00+02:00"), timeZone: tz,
+                recentCallsFromSameNumber: try ((c["recent"] as? [String]) ?? []).map(time))
+            let d = IncomingCallPolicy.decide(ctx, dnd: dnd, blockMode: mode ?? .blockList,
+                                              blockAnonymous: (c["blockAnonymous"] as? Bool) ?? false, rules: rules)
+            let e = try XCTUnwrap(c["expect"] as? [String: Any])
+            check(&failures, "[\(name)] kind", e["kind"] as? String, d.kind.rawValue)
+            check(&failures, "[\(name)] reason", e["reason"] as? String, d.reason)
+            check(&failures, "[\(name)] target", e["target"] as? String, d.target)
+        }
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
 }

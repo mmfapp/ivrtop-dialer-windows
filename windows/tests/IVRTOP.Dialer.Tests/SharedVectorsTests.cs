@@ -2,6 +2,7 @@ using System.Text.Json;
 using IVRTOP.Dialer.Core.Activation;
 using IVRTOP.Dialer.Core.Infrastructure;
 using IVRTOP.Dialer.Core.Phone;
+using IVRTOP.Dialer.Core.Policies;
 using IVRTOP.Dialer.Domain;
 using Xunit;
 
@@ -119,6 +120,66 @@ public class SharedVectorsTests
             if (!r.Contains("[REDACTED]")) failures.Add($"[{input}] nothing redacted");
             foreach (var s in c.GetProperty("secrets").EnumerateArray())
                 if (r.Contains(s.GetString()!)) failures.Add($"[{input}] still contains {s.GetString()}: {r}");
+        }
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void Incoming_policy()
+    {
+        var failures = new List<string>();
+        foreach (var c in Load("incoming-policy.json").GetProperty("cases").EnumerateArray())
+        {
+            var name = Str(c, "name");
+            bool Bool(JsonElement e, string key, bool def) =>
+                e.TryGetProperty(key, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : def;
+            DateTimeOffset Time(string s) => DateTimeOffset.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+
+            var account = new SipAccount { Username = "101", Domain = "pbx.example.com" };
+            if (c.TryGetProperty("account", out var a))
+            {
+                account.AcceptIncoming = Bool(a, "acceptIncoming", true);
+                account.Dnd = Bool(a, "dnd", false);
+                account.VoicemailNumber = Str(a, "voicemail");
+            }
+            var settings = new AppSettings
+            {
+                DefaultCountryCode = "972", BlockAnonymous = Bool(c, "blockAnonymous", false),
+                CallWaitingEnabled = Bool(c, "callWaiting", true),   // the policy reads it from the settings, not the context
+            };
+            if (Str(c, "blockMode") is { } mode) settings.BlockMode = Enum.Parse<BlockListMode>(mode);
+            if (c.TryGetProperty("dnd", out var d))
+            {
+                settings.Dnd.ManualOn = Bool(d, "manualOn", false);
+                if (Str(d, "until") is { } until) settings.Dnd.Until = Time(until);
+                if (Str(d, "action") is { } action) settings.Dnd.Action = Enum.Parse<DndAction>(action);
+                settings.Dnd.ForwardTo = Str(d, "forwardTo");
+                settings.Dnd.AllowFavorites = Bool(d, "allowFavorites", true);
+                settings.Dnd.RepeatCallerMinutes = Int(d, "repeatCallerMinutes") ?? 0;
+                if (d.TryGetProperty("schedule", out var s))
+                {
+                    settings.Dnd.Schedule.Enabled = Bool(s, "enabled", false);
+                    foreach (var w in s.GetProperty("windows").EnumerateArray())
+                        settings.Dnd.Schedule.Windows.Add(new DndWindow(Enum.Parse<DayOfWeek>(Str(w, "day")!),
+                            TimeOnly.Parse(Str(w, "from")!, System.Globalization.CultureInfo.InvariantCulture),
+                            TimeOnly.Parse(Str(w, "to")!, System.Globalization.CultureInfo.InvariantCulture)));
+                }
+            }
+            var rules = new List<BlockRule>();
+            if (c.TryGetProperty("rules", out var rs))
+                foreach (var r in rs.EnumerateArray())
+                    rules.Add(new BlockRule { Kind = Enum.Parse<BlockRuleKind>(Str(r, "kind")!), Pattern = Str(r, "pattern") ?? "", IsAllow = Bool(r, "allow", false) });
+            var recent = c.TryGetProperty("recent", out var rec) ? rec.EnumerateArray().Select(x => Time(x.GetString()!)).ToArray() : [];
+            var tzOffset = TimeSpan.FromMinutes(Int(c, "tzOffsetMinutes") ?? 120);
+            var tz = TimeZoneInfo.CreateCustomTimeZone("vector", tzOffset, "vector", "vector");
+
+            var ctx = new IncomingContext(account, Str(c, "number") ?? "", Bool(c, "anonymous", false), Bool(c, "favorite", false),
+                Int(c, "activeCalls") ?? 0, Bool(c, "callWaiting", true), Time(Str(c, "now") ?? "2026-12-07T12:00:00+02:00"), tz, recent);
+            var decision = IncomingCallPolicy.Decide(ctx, settings, rules);
+            var e = c.GetProperty("expect");
+            Check(failures, $"[{name}] kind", Str(e, "kind"), decision.Kind.ToString());
+            Check(failures, $"[{name}] reason", Str(e, "reason"), decision.Reason);
+            Check(failures, $"[{name}] target", Str(e, "target"), decision.Target);
         }
         Assert.Empty(failures);
     }

@@ -90,6 +90,16 @@ struct HistoryRow: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(record.remoteNumber, forType: .string)
             }
+            if BlockRule.isValidPattern(record.remoteNumber, kind: .exactNumber) {
+                if model.isBlocked(record.remoteNumber) {
+                    Button("History_Unblock") { model.unblockNumber(record.remoteNumber) }
+                } else {
+                    Button("History_Block") {
+                        model.blockNumber(record.remoteNumber)
+                        model.notice = "Block_Added"
+                    }
+                }
+            }
             Divider()
             Button("History_Delete", role: .destructive) { model.deleteHistory(record.id) }
         }
