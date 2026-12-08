@@ -19,7 +19,8 @@
   No C ABI change (the function was already in `ivrtop_sip.h`).
 - Engine test [11] against `mock_pbx.py --invite` (the mock now logs the Contact of a 3xx): an unsafe URI is refused with
   nothing sent, then 302 with `Contact: <sip:*97@…>`, exactly one final response, and the call reported closed with 302.
-  **Run on Windows** with the local engine build: passed. Not yet run on the Mac.
+  **Run on Windows** with the local engine build: passed. Codemagic run 17 (commit 8512c2a): 50/51 on the Mac; the one
+  failure was the test itself ("exactly one final response" also counted the provisional 180), fixed to count 2xx-6xx.
 - Mac app: DND has the Windows actions "Send to voicemail" (the account's voicemail number) and "Forward elsewhere" (a
   number typed in Settings, checked with `PhoneNumberNormalizer`: no post-dial part, at most 64 characters). The call is
   not shown and goes to Recent calls as declined (302). Without a target, or if the engine refuses, it rings silently;

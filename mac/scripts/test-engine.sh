@@ -168,7 +168,7 @@ check "unsafe target refused by the engine"  has "$D" "! redirect failed"
 check "302 sent to the PBX"                  has "$LOGS/redirect.mock.log" "INVITE -> 302"
 check "Contact names the voicemail number"   has "$LOGS/redirect.mock.log" "redirect Contact: <sip:\*97@"
 check "call reported closed with 302"        has "$D" "DISCONNECTED last=302"
-check "exactly one final response"           test "$(grep -ac 'INVITE -> ' "$LOGS/redirect.mock.log")" = 1
+check "exactly one final response"           test "$(grep -acE 'INVITE -> [2-6][0-9]{2}' "$LOGS/redirect.mock.log")" = 1   # 180 is provisional
 
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
