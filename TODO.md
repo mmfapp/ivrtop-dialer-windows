@@ -121,8 +121,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   To check against Asterisk: the PBX follows the 302 (`Dial` without the `i` option; the endpoint's `redirect_method`).
 - ✅ Mac app, Codemagic run 20 of `macos` (commit 5861235): call waiting (hold and answer / end and answer / decline),
   switching between two calls, at most two calls. Engine tests 58/58 on the Mac, [12] (three engines) included.
-- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): attended transfer ("Consult first", "Complete transfer",
-  cancel). Engine test [13] against the mock PBX passed on the local Windows build. To check against Asterisk.
+- ✅ Mac app, Codemagic run 21 of `macos` (commit d91025c): attended transfer ("Consult first", "Complete transfer",
+  cancel); engine test [13] passed on the Mac (64/64). To check against Asterisk.
 - 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
 - 🟢 Mac engine: a manual REGISTER on an account that is already registered sends un-REGISTER + REGISTER (libre
   replaces the sipreg): with a wrong password that is 2 failed attempts at once. Within the limit of 2; consider a plain refresh.

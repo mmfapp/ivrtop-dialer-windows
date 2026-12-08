@@ -10,7 +10,9 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: attended transfer (written, not compiled yet)
+## 2026-12-08 – macOS: attended transfer (passed in Codemagic run 21)
+- Codemagic run 21 of `macos` (commit d91025c, started and read through the API; it waited ~24 min for a machine)
+  passed every step: Swift core tests 93/93, engine tests 64/64 on the Mac ([13] included), app build.
 - Codemagic run 20 of `macos` (commit 5861235) passed every step: the call waiting step below compiled, its tests passed
   and engine tests 58/58 passed on the Mac, [12] included. From this run on the builds are started and read through the
   Codemagic API (the owner's token in a user environment variable, never in the repo or a log).
