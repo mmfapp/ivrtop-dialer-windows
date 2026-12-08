@@ -167,6 +167,15 @@ final class SipEngine {
         }
     }
 
+    /// Attended transfer: REFER on `call` with Refer-To the consultation call's party and Replaces of that call. The
+    /// result arrives as `.transfer` events on `call`; completion gets 0 when the REFER was sent.
+    func transferReplaces(_ call: Int32, consultation: Int32, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = ivr_call_transfer_replaces(call, consultation)
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
     /// 302 Moved Temporarily to `uri`, for an incoming call that was not answered (DND voicemail / forward). The call
     /// ends with a `.callState` event (DISCONNECTED, 302); completion gets the engine error, 0 when the 302 was sent.
     func redirect(_ call: Int32, to uri: String, completion: @escaping (Int32) -> Void) {

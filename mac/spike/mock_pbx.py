@@ -18,6 +18,9 @@ SUBSCRIBE (Event: message-summary) -> 200 OK, then two MWI NOTIFYs: "Voice-Messa
 with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603"); a 3xx also logs its Contact.
 --refer CODE: with --invite, an in-dialog REFER (blind transfer) from the engine gets 202 Accepted, then one NOTIFY whose
 sipfrag is "SIP/2.0 CODE ..." (200: the transfer worked; 486: it failed), as Asterisk reports a blind transfer.
+An INVITE from the engine (a new call) is answered at once with 200 OK (PCMU). A REFER whose Refer-To has Replaces
+(attended transfer) is checked against those calls ("Replaces dialog matches an answered call"); with --refer 200 the
+replaced call is then ended with BYE, as Asterisk does.
 """
 import socket
 import sys
@@ -69,7 +72,7 @@ def get_all(hdrs, name):
     return [v for k, v in hdrs if k.lower() == name.lower()]
 
 
-def reply(sock, addr, hdrs, code, reason, extra="", totag=None):
+def reply(sock, addr, hdrs, code, reason, extra="", totag=None, body=""):
     to = get(hdrs, "To")
     if totag and ";tag=" not in to:
         to += ";tag=" + totag
@@ -77,8 +80,14 @@ def reply(sock, addr, hdrs, code, reason, extra="", totag=None):
     for v in get_all(hdrs, "Via"):
         msg += "Via: %s\r\n" % v
     msg += "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\n" % (get(hdrs, "From"), to, get(hdrs, "Call-ID"), get(hdrs, "CSeq"))
-    msg += extra + "Content-Length: 0\r\n\r\n"
+    msg += extra + "Content-Length: %d\r\n\r\n%s" % (len(body.encode()), body)
     sock.sendto(msg.encode(), addr)
+    return to
+
+
+def uri_of(nameaddr):
+    """<sip:x@h;p>;tag=1 -> sip:x@h;p"""
+    return nameaddr.split("<")[-1].split(">")[0] if "<" in nameaddr else nameaddr.split(";")[0]
 
 
 def main():
@@ -93,7 +102,8 @@ def main():
     invite_at = None   # (due_time, addr, Contact URI, To) of the test INVITE
     invite = None      # the test INVITE once sent: branch, Call-ID, From, To, target
     refer_code = int(sys.argv[sys.argv.index("--refer") + 1]) if "--refer" in sys.argv else 200
-    refer_notify = []  # (due_time, addr, NOTIFY text, code) for a REFER
+    refer_notify = []  # (due_time, addr, NOTIFY text, code) for a REFER; code 0 = the BYE of a replaced call
+    answered = {}      # Call-ID -> To (with our tag), From, Contact, addr of calls from the engine that we answered
     seconds = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 30
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((ip, port))
@@ -121,7 +131,10 @@ def main():
         while refer_notify and refer_notify[0][0] <= now:
             _, naddr, msg, code = refer_notify.pop(0)
             sock.sendto(msg.encode(), naddr)
-            print("%6.1fs -> NOTIFY sipfrag %d" % (now - t0, code), flush=True)
+            if code:
+                print("%6.1fs -> NOTIFY sipfrag %d" % (now - t0, code), flush=True)
+            else:
+                print("%6.1fs -> BYE to the replaced call" % (now - t0), flush=True)
         if invite_at and invite_at[0] <= now:
             _, iaddr, target, to = invite_at
             invite_at = None
@@ -220,9 +233,38 @@ def main():
                         notify_queue.append((base + i, addr, dlg, "presence", "application/pidf+xml",
                                              pidf(dlg["entity"], note), note))
                 notify_queue.sort(key=lambda n: n[0])
+        elif method == "INVITE" and ";tag=" not in (get(hdrs, "To") or ""):
+            # A call from the engine (e.g. the consultation call of an attended transfer): answered at once with PCMU.
+            callid = get(hdrs, "Call-ID")
+            sdp = ("v=0\r\no=- 2 2 IN IP4 %s\r\ns=-\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio 40002 RTP/AVP 0 101\r\n"
+                   "a=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\na=sendrecv\r\n" % (ip, ip))
+            prev = answered.get(callid)   # a retransmitted INVITE gets the same To tag
+            totag = prev["to"].split(";tag=")[1] if prev else "ans" + uuid.uuid4().hex[:6]
+            to = reply(sock, addr, hdrs, 200, "OK", "Contact: <sip:mock@%s:%d>\r\nContent-Type: application/sdp\r\n" % (ip, port),
+                       totag=totag, body=sdp)
+            answered[callid] = {"to": to, "from": get(hdrs, "From"), "contact": uri_of(get(hdrs, "Contact", "")), "addr": addr}
+            print("%6.1fs -> 200 OK to INVITE %s (Call-ID %s)" % (time.time() - t0, start.split(" ")[1], callid), flush=True)
+        elif method == "ACK":
+            pass   # never answered
         elif method == "REFER":
             # In the call's dialog: From / To swap for our NOTIFY; the REFER's CSeq number is the subscription id.
-            print("%6.1fs    Refer-To: %s" % (time.time() - t0, get(hdrs, "Refer-To", "")), flush=True)
+            refer_to = get(hdrs, "Refer-To", "")
+            print("%6.1fs    Refer-To: %s" % (time.time() - t0, refer_to), flush=True)
+            # Attended transfer: Refer-To <target?Replaces=callid%3Bto-tag%3D..%3Bfrom-tag%3D..>. Like Asterisk, after
+            # a successful transfer the replaced call (one we answered) is ended with BYE.
+            if "Replaces=" in refer_to and refer_code < 300:
+                rep = refer_to.split("Replaces=", 1)[1].split(">")[0].replace("%3B", ";").replace("%3b", ";").replace("%3D", "=").replace("%3d", "=")
+                rcid = rep.split(";")[0]
+                params = dict(p.split("=", 1) for p in rep.split(";")[1:] if "=" in p)
+                d = answered.get(rcid)
+                ok = d is not None and params.get("to-tag") == d["to"].split(";tag=")[1].split(";")[0] \
+                    and params.get("from-tag") == (d["from"].split(";tag=")[1].split(";")[0] if ";tag=" in d["from"] else None)
+                print("%6.1fs    Replaces dialog %s" % (time.time() - t0, "matches an answered call" if ok else "UNKNOWN " + rep), flush=True)
+                if ok:
+                    bye = ("BYE %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
+                           "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+                           % (d["contact"], ip, port, uuid.uuid4().hex[:12], d["to"], d["from"], rcid))
+                    refer_notify.append((time.time() + 0.8, d["addr"], bye, 0))
             reply(sock, addr, hdrs, 202, "Accepted", "Contact: <sip:mock@%s:%d>\r\n" % (ip, port))
             contact = get(hdrs, "Contact", "")
             contact = contact.split("<")[-1].split(">")[0] if "<" in contact else contact.split(";")[0]
@@ -236,6 +278,7 @@ def main():
                    ip, port, (get(hdrs, "CSeq") or "1").split(" ")[0], len(frag.encode()), frag)
             )
             refer_notify.append((time.time() + 0.3, addr, msg, refer_code))
+            refer_notify.sort(key=lambda n: n[0])
         else:
             reply(sock, addr, hdrs, 200, "OK")
 

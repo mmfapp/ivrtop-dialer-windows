@@ -122,6 +122,12 @@ final class AppModel: ObservableObject {
     private var silentCalls = Set<UUID>()
     /// The call in front and the second one (call waiting / on hold); at most two.
     private var focus = CallFocus()
+    /// An attended transfer in progress: the original call (on hold) and the consultation call.
+    struct Consultation: Equatable {
+        let original: UUID
+        let call: UUID
+    }
+    @Published private(set) var consultation: Consultation?
     /// What the ringer plays for the calls now (updateRinging); nil = silent.
     private var ringingTone: String?
     /// Calls being redirected by DND (302): not shown, no ringing.
@@ -423,18 +429,23 @@ final class AppModel: ObservableObject {
         startCall(record.remoteNumber, preferredAccount: record.accountId, displayName: record.remoteDisplayName)
     }
 
-    private func startCall(_ text: String, preferredAccount: UUID?, displayName: String?) {
+    /// Dials `text`. With `consultationOf` (attended transfer) it is the second call, on the original call's account
+    /// only; otherwise only when no call is in progress.
+    @discardableResult
+    private func startCall(_ text: String, preferredAccount: UUID?, displayName: String?,
+                           consultationOf: UUID? = nil) -> CallSession? {
         let target = PhoneNumberNormalizer.parse(text)
         guard target.kind != .empty, target.kind != .invalid else {
             notice = "Dialer_InvalidPaste"
-            return
+            return nil
         }
-        guard focus.count == 0 else { return }   // a second outgoing call comes with attended transfer
+        guard consultationOf != nil ? focus.count == 1 : focus.count == 0 else { return nil }
         let registered = accounts.filter { states[$0.id] == .registered }
-        guard let a = registered.first(where: { $0.id == preferredAccount }) ?? registered.first,
-              let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
+        let chosen = consultationOf != nil ? registered.first(where: { $0.id == preferredAccount })
+            : registered.first(where: { $0.id == preferredAccount }) ?? registered.first
+        guard let a = chosen, let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
             notice = "Dialer_NoRegisteredAccount"
-            return
+            return nil
         }
         notice = nil
         let uri = SipUri.destination(target, account: a)
@@ -443,6 +454,10 @@ final class AppModel: ObservableObject {
         let name = displayName ?? (target.kind == .sipUri ? nil : contact(for: number)?.displayName)
         let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: name)
         focus.add(s.id)
+        if let original = consultationOf {
+            consultation = Consultation(original: original, call: s.id)
+            bringToFront(s.id)   // the held original call becomes the second call
+        }
         let postDial = SipUri.postDialDigits(target)
         if !postDial.isEmpty { pendingPostDial[s.id] = postDial }
         fsm.fire(s.id, .dial)
@@ -457,6 +472,48 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        return s
+    }
+
+    // MARK: - attended transfer
+
+    /// Attended transfer, step 1 (Windows StartConsultationAsync): the call in front goes on hold and `text` is dialled
+    /// on the same account. False when the target is not a number or a consultation cannot start now.
+    @discardableResult
+    func startConsultation(to text: String) -> Bool {
+        guard consultation == nil, focus.count == 1, let s = currentSession(), s.engineCallHandle >= 0,
+              [.active, .localHold, .remoteHold].contains(s.state) else { return false }
+        let target = PhoneNumberNormalizer.parse(text)
+        guard target.kind != .empty, target.kind != .invalid else { return false }
+        if s.state != .localHold { engine.setHold(Int32(s.engineCallHandle), true) }
+        return startCall(text, preferredAccount: s.accountId, displayName: nil, consultationOf: s.id) != nil
+    }
+
+    /// The consultation call answered: the transfer can be completed.
+    var canCompleteTransfer: Bool {
+        guard let c = consultation, let a = fsm.find(c.original), let b = fsm.find(c.call) else { return false }
+        return a.engineCallHandle >= 0 && b.engineCallHandle >= 0
+            && [.active, .localHold].contains(a.state) && [.active, .localHold, .remoteHold].contains(b.state)
+    }
+
+    /// Attended transfer, step 2: REFER on the original call with Replaces of the consultation call. The PBX joins the
+    /// two other parties and ends both of our calls; the original call is recorded as transferred.
+    func completeTransfer() {
+        guard canCompleteTransfer, let c = consultation, let a = fsm.find(c.original), let b = fsm.find(c.call) else { return }
+        let wasHeld = a.state == .localHold
+        guard fsm.fire(a.id, .transferStarted) else { return }
+        if !wasHeld { transferFromActive.insert(a.id) }
+        engine.transferReplaces(Int32(a.engineCallHandle), consultation: Int32(b.engineCallHandle)) { [weak self] err in
+            guard err != 0, let self else { return }
+            AppLog.warning("attended transfer not sent: \(SipEngine.errorText(err))")
+            self.transferFailed(a.id, code: 0)
+        }
+    }
+
+    /// Ends the consultation call; the original call stays on hold in front until the user resumes it.
+    func cancelConsultation() {
+        guard let c = consultation else { return }
+        hangup(c.call)
     }
 
     /// Answers the ringing call: the one in front, or `id` (a call waiting). A call that is talking is put on hold
@@ -682,6 +739,16 @@ final class AppModel: ObservableObject {
             // it is recorded as transferred.
             transferFromActive.remove(s.id)
             fsm.markTransferred(s.id)
+            if let c = consultation, c.original == s.id {
+                // Asterisk ends the replaced (consultation) call itself with BYE. If it is still up after 5 s, end it.
+                let consult = c.call
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    guard let self, let b = self.fsm.find(consult), !b.isTerminal else { return }
+                    AppLog.warning("consultation call still up after the transfer: hanging up")
+                    self.hangup(consult)
+                }
+            }
         } else {
             transferFailed(s.id, code: code)
         }
@@ -887,6 +954,7 @@ final class AppModel: ObservableObject {
             silentCalls.remove(s.id)
             redirectingCalls.remove(s.id)
             transferFromActive.remove(s.id)
+            if let c = consultation, c.original == s.id || c.call == s.id { consultation = nil }
             if s.direction == .incoming && s.outcome == .missed && !silent {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)
             }

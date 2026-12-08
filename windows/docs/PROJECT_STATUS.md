@@ -10,7 +10,27 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: call waiting, hold and switch between two calls (written, not compiled yet)
+## 2026-12-08 – macOS: attended transfer (written, not compiled yet)
+- Codemagic run 20 of `macos` (commit 5861235) passed every step: the call waiting step below compiled, its tests passed
+  and engine tests 58/58 passed on the Mac, [12] included. From this run on the builds are started and read through the
+  Codemagic API (the owner's token in a user environment variable, never in the repo or a log).
+- Mac engine: no change. `ivr_call_transfer_replaces` (baresip `call_replace_transfer`) was untested until now: Refer-To is
+  `<target?Replaces=call-id%3Bto-tag%3D..%3Bfrom-tag%3D..>`, to-tag = the other side's tag, from-tag = ours (RFC 3891).
+- `mock_pbx.py`: answers an INVITE from the engine with 200 OK (PCMU), no longer answers ACK, and on a REFER with Replaces
+  checks the dialog against the calls it answered, then (with `--refer 200`) ends the replaced call with BYE, as Asterisk.
+  The spike got `T <id>` (attended transfer of the selected call, replacing call `id`).
+- Engine test [13]: the mock's call is answered and held, a consultation call to 200 is made, then REFER with Replaces.
+  Checks: consultation answered, Refer-To with Replaces, Replaces matches the consultation dialog, transfer reported 200,
+  both calls ended. **Run on Windows** with the local engine build: all 6 passed; [7] and [11] re-run with the changed
+  mock: unchanged.
+- Mac app (as Windows StartConsultationAsync / CompleteAttendedTransferAsync): "Consult first" in the transfer panel holds
+  the call and dials the target on the same account; a bar offers "Complete transfer" (once the consultation call is
+  answered) and Cancel (ends the consultation call; the original stays on hold). The original call is recorded as
+  transferred. If the PBX has not ended the consultation call 5 s after a successful transfer, the app ends it.
+- Not compiled yet (no Swift toolchain on the Windows dev box). To check against Asterisk: REFER with Replaces between
+  two calls on the PBX (attended transfer in `res_pjsip_refer`).
+
+## 2026-12-08 – macOS: call waiting, hold and switch between two calls (passed in Codemagic run 20)
 - Codemagic run 19 of `macos` (commit a2c0a61) passed every step: the redirect step below compiled, its tests passed and
   engine tests [1]-[11] passed on the Mac.
 - Mac engine: no change. baresip already allows several calls (`call_max_calls` 4) and a held call sends no audio

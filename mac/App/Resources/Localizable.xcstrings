@@ -630,6 +630,23 @@
         }
       }
     },
+    "Call_CompleteTransfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete transfer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השלמת ההעברה"
+          }
+        }
+      }
+    },
     "Call_Connecting": {
       "extractionState": "manual",
       "localizations": {
@@ -643,6 +660,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "מתחבר…"
+          }
+        }
+      }
+    },
+    "Call_Consult": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consult first"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התייעצות לפני העברה"
           }
         }
       }

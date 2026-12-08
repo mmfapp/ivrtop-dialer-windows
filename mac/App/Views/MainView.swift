@@ -370,6 +370,26 @@ struct SecondCallBar: View {
     }
 }
 
+/// During an attended transfer: complete it (REFER with Replaces) or cancel (end the consultation call).
+struct ConsultationBar: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.swap").foregroundStyle(Brand.ocean)
+            Text("Call_Consult").font(.callout.weight(.semibold))
+            Spacer()
+            Button("Common_Cancel") { model.cancelConsultation() }
+            Button("Call_CompleteTransfer") { model.completeTransfer() }
+                .buttonStyle(.borderedProminent)
+                .tint(Brand.callGreen)
+                .disabled(!model.canCompleteTransfer)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.12)))
+    }
+}
+
 struct CallView: View {
     @EnvironmentObject private var model: AppModel
     let call: CallSnapshot
@@ -382,6 +402,9 @@ struct CallView: View {
         VStack(spacing: 14) {
             if let other = model.otherCall, other.state != .ended {
                 SecondCallBar(other: other, frontIsLive: isLive)
+            }
+            if model.consultation != nil {
+                ConsultationBar()
             }
             Text(verbatim: call.title).font(.title.bold()).ltr()
             if call.title != call.number && !call.number.isEmpty {
@@ -445,6 +468,8 @@ struct CallView: View {
                                 .onChange(of: transferTarget) { _ in transferInvalid = false }
                             Button("Call_BlindTransfer", action: transferTyped)
                                 .disabled(transferTarget.trimmingCharacters(in: .whitespaces).isEmpty)
+                            Button("Call_Consult", action: consultTyped)
+                                .disabled(transferTarget.trimmingCharacters(in: .whitespaces).isEmpty || model.otherCall != nil)
                         }
                         if transferInvalid {
                             Text("Call_TransferInvalid").font(.caption).foregroundStyle(Brand.hangupRed)
@@ -464,9 +489,20 @@ struct CallView: View {
     private var isLive: Bool { [.active, .localHold, .remoteHold].contains(call.state) }
 
     /// The states a blind transfer can start from (CallStateMachine: active or held by us).
-    private var canTransfer: Bool { [.active, .localHold].contains(call.state) }
+    /// Not during an attended transfer: the consultation bar completes or cancels it.
+    private var canTransfer: Bool { [.active, .localHold].contains(call.state) && model.consultation == nil }
 
     private func transferTyped() { transfer(to: transferTarget) }
+
+    /// Attended transfer: holds this call and dials the target; the consultation bar then completes the transfer.
+    private func consultTyped() {
+        if model.startConsultation(to: transferTarget) {
+            showTransfer = false
+            transferTarget = ""
+        } else {
+            transferInvalid = true
+        }
+    }
 
     /// Blind transfer to a number or extension: the call leaves this Mac once the PBX reports success.
     private func transfer(to target: String) {

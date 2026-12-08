@@ -528,6 +528,9 @@ mac('Settings_CallWaitingHint_Mac', 'בזמן שיחה, שיחה נוספת מצ
 mac('Call_HoldAndAnswer', 'החזקה ומענה', 'Hold and answer')
 mac('Call_EndAndAnswer', 'סיום ומענה', 'End and answer')
 mac('Call_Switch', 'מעבר לשיחה', 'Switch to this call')
+# Attended transfer (consult first, then REFER with Replaces)
+for k, win in [('Call_Consult', 'Call_Consult.Content'), ('Call_CompleteTransfer', 'Call_CompleteTransfer.Content')]:
+    mac(k, win=win)
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')

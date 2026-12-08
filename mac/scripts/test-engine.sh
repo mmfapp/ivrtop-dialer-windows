@@ -189,6 +189,19 @@ check "carol's call ended (200)"            has "$LOGS/cw.carol.log" "DISCONNECT
 check "bob's call still up after carol"     grep -aqE "call 0 .*tx_bytes=[1-9]" "$C"
 check "bob's call ended by alice (200)"     has "$LOGS/cw.bob.log" "DISCONNECTED last=200"
 
+echo "[13] attended transfer: the PBX call is held, a consultation call is made, then REFER with Replaces"
+python3 -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 16 > "$LOGS/attxfer.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\no 1\nw 1000\nc 200\nw 2000\nk 0\nT 1\nw 3500\nq\n" | limit 25 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/attxfer.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+T="$LOGS/attxfer.alice.log"
+check "consultation call answered"          has "$T" "\[call\] 1 CONFIRMED"
+check "Refer-To carries Replaces"           has "$LOGS/attxfer.mock.log" "Refer-To: <sip:200@.*?Replaces="
+check "Replaces names the consultation call" has "$LOGS/attxfer.mock.log" "Replaces dialog matches an answered call"
+check "transfer reported done (200, final)" has "$T" "\[transfer\] call=0 code=200 final=1"
+check "first call ended"                    has "$T" "\[call\] 0 DISCONNECTED"
+check "consultation call ended by the PBX"  has "$T" "\[call\] 1 DISCONNECTED"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]
