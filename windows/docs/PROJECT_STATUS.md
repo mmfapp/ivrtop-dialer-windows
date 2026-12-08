@@ -10,7 +10,27 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: blind transfer (written, not compiled yet)
+## 2026-12-08 – macOS: BLF Extensions page (written, not compiled yet)
+- Codemagic run 13 of `macos` (commit 79d9597) passed every step: the blind transfer step below compiled, its tests passed
+  and engine test [7] (transfer accepted / refused against the mock PBX) passed on the Mac.
+- The native layer already had BLF (`ivr_buddy_add` / `ivr_buddy_remove`, `on_buddy_state`; engine test [4]). The C ABI is
+  unchanged.
+- IVRTOPCore `Blf.swift`: `BlfState` (the engine's `ivr_blf` values) and `BlfExtensions`: parse a typed list ("101, 102";
+  commas, semicolons, spaces or new lines), keep ASCII letters, digits and `*#-_.`, up to 32 characters, drop duplicates,
+  128 at most; `uri()` builds `sip:<ext>@<PBX host:port>` with the account's transport. `AppSettings.blfExtensions` is
+  saved in settings.json (a bad entry in the file is dropped, not the whole list). Tests: `BlfTests`.
+- Mac app: a new "Extensions" tab with the list field, each extension's state (dot colour and text), its contact name
+  and a call button (a user click, as everywhere). The transfer panel in a call shows the monitored extensions as buttons:
+  one click transfers there. `AppModel.syncBuddies` re-subscribes when the list or the accounts change; answers for an
+  older list are dropped. The engine sends SUBSCRIBE only after an account registered and stops after 401/403/407 until
+  the next REGISTER (Fail2Ban).
+- Differences from Windows: the list keeps the user's order (Windows sorts it); 128 extensions at most, the engine's slot
+  count (Windows takes 200); the URI's host comes from the first enabled account, and the engine subscribes through the
+  first registered account.
+- New strings: the Windows `Nav_Extensions`, `Extensions_*` and `Blf_*` texts, plus `Extensions_Skipped` (234 Mac strings).
+- Not compiled yet (no Swift toolchain on the Windows dev box). Not tested against Asterisk hints yet.
+
+## 2026-12-08 – macOS: blind transfer (passed in Codemagic run 13)
 - Codemagic run 12 of `macos` (commit a948364) passed every step: the T9 step below compiled and its tests passed.
 - Native (`ivrtop_sip_baresip.c`): when a REFER we sent is accepted (NOTIFY with a 2xx sipfrag), baresip closes the call
   itself with "Call transfered" (`call.c` `sipsub_notify_handler`). The wrapper now reports `on_transfer_status(id, 200, 1)`

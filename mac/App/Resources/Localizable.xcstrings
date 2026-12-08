@@ -120,6 +120,108 @@
         }
       }
     },
+    "Blf_Available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זמין"
+          }
+        }
+      }
+    },
+    "Blf_Busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busy"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תפוס"
+          }
+        }
+      }
+    },
+    "Blf_Offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא מחובר"
+          }
+        }
+      }
+    },
+    "Blf_OnHold": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On hold"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהמתנה"
+          }
+        }
+      }
+    },
+    "Blf_Ringing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringing"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מצלצל"
+          }
+        }
+      }
+    },
+    "Blf_Unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ידוע"
+          }
+        }
+      }
+    },
     "Block_Added": {
       "extractionState": "manual",
       "localizations": {
@@ -2058,6 +2160,125 @@
         }
       }
     },
+    "Extensions_Call": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיוג"
+          }
+        }
+      }
+    },
+    "Extensions_Empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter extension numbers to see who is available, busy or ringing. Requires BLF support on the PBX."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הזינו מספרי שלוחות כדי לראות מי זמין, תפוס או מצלצל. נדרשת תמיכת BLF במרכזייה."
+          }
+        }
+      }
+    },
+    "Extensions_Manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensions to monitor (BLF)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שלוחות למעקב (BLF)"
+          }
+        }
+      }
+    },
+    "Extensions_Placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "101, 102, 103"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "101, 102, 103"
+          }
+        }
+      }
+    },
+    "Extensions_Skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some entries are not extension numbers and were not added (allowed: digits, English letters and * # - _ .)."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חלק מהערכים אינם מספרי שלוחות ולא נוספו (מותר: ספרות, אותיות באנגלית ו-* # - _ .)."
+          }
+        }
+      }
+    },
+    "Extensions_Subscribe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעקב"
+          }
+        }
+      }
+    },
+    "Extensions_Transfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer current call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברת השיחה הנוכחית"
+          }
+        }
+      }
+    },
     "History_All": {
       "extractionState": "manual",
       "localizations": {
@@ -2445,6 +2666,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "חייגן"
+          }
+        }
+      }
+    },
+    "Nav_Extensions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensions"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שלוחות"
           }
         }
       }

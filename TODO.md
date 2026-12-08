@@ -106,8 +106,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   `files.user-selected.read-write` (open / save panels only).
 - ✅ Mac app, Codemagic run 12 of `macos` (commit a948364): T9 in the dialer (contact and recent-call suggestions while typing,
   letters on the keys), a port of Windows `T9` / `DialerViewModel`; shared vectors `t9.json` pass on Windows.
-- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): blind transfer (REFER) from a call, engine test [7] against the
-  mock PBX (accepted / refused). Passed on the local Windows engine build. Next: attended transfer (needs a second call).
+- ✅ Mac app, Codemagic run 13 of `macos` (commit 79d9597): blind transfer (REFER) from a call; engine test [7] against the
+  mock PBX (accepted / refused) passed on the Mac. Next: attended transfer (needs a second call).
+- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): BLF Extensions page (monitored extensions, their state, call
+  button) and monitored extensions as quick targets in the transfer panel. To check against Asterisk: hints for the extensions.
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.
 - 🟢 Mac app: optional macOS Contacts lookup.

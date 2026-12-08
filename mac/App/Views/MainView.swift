@@ -35,6 +35,7 @@ struct MainView: View {
                     Picker(selection: $model.mainTab) {
                         Text("Nav_Dialer").tag(MainTab.dialer)
                         Text("Nav_Contacts").tag(MainTab.contacts)
+                        Text("Nav_Extensions").tag(MainTab.extensions)
                         recentLabel.tag(MainTab.recent)
                     } label: {
                         Text("AppTitle")
@@ -44,6 +45,7 @@ struct MainView: View {
                     switch model.mainTab {
                     case .dialer: DialerView()
                     case .contacts: ContactsView()
+                    case .extensions: ExtensionsView()
                     case .recent: HistoryView()
                     }
                 }
@@ -355,14 +357,15 @@ struct CallView: View {
                             TextField("Call_TransferPlaceholder", text: $transferTarget)
                                 .textFieldStyle(.roundedBorder)
                                 .ltr()
-                                .onSubmit(transfer)
+                                .onSubmit(transferTyped)
                                 .onChange(of: transferTarget) { _ in transferInvalid = false }
-                            Button("Call_BlindTransfer", action: transfer)
+                            Button("Call_BlindTransfer", action: transferTyped)
                                 .disabled(transferTarget.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                         if transferInvalid {
                             Text("Call_TransferInvalid").font(.caption).foregroundStyle(Brand.hangupRed)
                         }
+                        TransferTargets { ext in transfer(to: ext) }
                     }
                 }
                 Button { model.hangup() } label: { Label("Call_Hangup", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
@@ -379,9 +382,11 @@ struct CallView: View {
     /// The states a blind transfer can start from (CallStateMachine: active or held by us).
     private var canTransfer: Bool { [.active, .localHold].contains(call.state) }
 
-    /// Blind transfer to the number typed: the call leaves this Mac once the PBX reports success.
-    private func transfer() {
-        if model.blindTransfer(to: transferTarget) {
+    private func transferTyped() { transfer(to: transferTarget) }
+
+    /// Blind transfer to a number or extension: the call leaves this Mac once the PBX reports success.
+    private func transfer(to target: String) {
+        if model.blindTransfer(to: target) {
             showTransfer = false
             transferTarget = ""
         } else {

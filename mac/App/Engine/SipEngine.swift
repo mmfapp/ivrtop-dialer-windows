@@ -13,6 +13,8 @@ enum EngineEvent {
     /// A blind transfer's progress: isFinal with a 2xx code = the transfer target took the call (the engine then ends
     /// this call itself); isFinal with another code = it failed and the call goes on.
     case transfer(call: Int32, code: Int, isFinal: Bool)
+    /// A monitored extension changed state (BLF). note: the PBX's PIDF note ("Ready", "On the phone", ...).
+    case buddy(id: Int32, state: BlfState, note: String)
 }
 
 /// Swift side of the ivrtop_sip C ABI (implemented over baresip in mac/native/ivrtop_sip_baresip.c).
@@ -61,6 +63,9 @@ final class SipEngine {
             if let scalar = Unicode.Scalar(UInt32(truncatingIfNeeded: digit)) {
                 SipEngine.post(.dtmf(call: call, digit: Character(scalar)))
             }
+        }
+        cb.on_buddy_state = { id, state, note in
+            SipEngine.post(.buddy(id: id, state: BlfState(engineValue: Int(state)), note: SipEngine.text(note)))
         }
         cb.on_transfer_status = { call, code, isFinal in
             SipEngine.post(.transfer(call: call, code: Int(code), isFinal: isFinal != 0))
@@ -156,6 +161,20 @@ final class SipEngine {
             DispatchQueue.main.async { completion(err) }
         }
     }
+
+    // MARK: - BLF (presence)
+
+    /// SUBSCRIBEs to an extension's presence. The engine waits for a registered account, and stops a buddy after an
+    /// authentication failure until the account registers again (Fail2Ban). completion: (error, buddy id).
+    func addBuddy(_ uri: String, completion: @escaping (Int32, Int32) -> Void) {
+        queue.async {
+            var id: Int32 = -1
+            let err = uri.withCString { ivr_buddy_add($0, &id) }
+            DispatchQueue.main.async { completion(err, id) }
+        }
+    }
+
+    func removeBuddy(_ id: Int32) { run { ivr_buddy_remove(id) } }
 
     func answer(_ call: Int32) { run { ivr_call_answer(call, 200) } }
     /// code 0: the engine picks BYE / CANCEL / 603 Decline / 486 Busy as appropriate.

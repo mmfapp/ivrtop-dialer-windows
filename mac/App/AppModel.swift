@@ -33,7 +33,7 @@ struct SetupProgress: Equatable {
 
 /// The two pages of the main window when there is no call.
 enum MainTab: Hashable {
-    case dialer, contacts, recent
+    case dialer, contacts, extensions, recent
 }
 
 /// Per-account runtime state (engine handle, Fail2Ban policy, pending retry).
@@ -46,7 +46,9 @@ private struct AccountRuntime {
 /// The app's state and actions. Everything here runs on the main thread; engine work goes through SipEngine's queue.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var accounts: [SipAccount] = []
+    @Published private(set) var accounts: [SipAccount] = [] {
+        didSet { if accounts != oldValue { syncBuddies() } }
+    }
     @Published private(set) var states: [UUID: RegistrationState] = [:]
     @Published private(set) var call: CallSnapshot?
     @Published private(set) var engineError: String?
@@ -60,6 +62,12 @@ final class AppModel: ObservableObject {
     /// Contacts (T9 / number) and recent calls for the digits in the dialer, as on Windows.
     @Published private(set) var dialSuggestions: [DialSuggestion] = []
     private var suggestTask: Task<Void, Never>?
+    /// BLF: the state of each monitored extension (settings.blfExtensions).
+    @Published private(set) var blfStates: [String: BlfState] = [:]
+    private var buddies: [Int32: String] = [:]             // engine buddy id -> extension
+    private var buddyUris: [String] = []                   // the presence URIs subscribed now, in order
+    private var pendingBuddyStates: [Int32: BlfState] = [:] // a state that arrived before addBuddy's answer
+    private var buddyGeneration = 0                         // bumped on every re-subscribe; late answers are dropped
     /// Calls being transferred that were talking (not on hold) when the transfer started.
     private var transferFromActive = Set<UUID>()
     @Published var setupText = ""
@@ -72,6 +80,7 @@ final class AppModel: ObservableObject {
                 applyAudioDevices(refresh: false)
             }
             if settings.dnd != oldValue.dnd { scheduleDndExpiry() }
+            if settings.blfExtensions != oldValue.blfExtensions { syncBuddies() }
         }
     }
     @Published private(set) var audioDevices: [AudioDevice] = []
@@ -145,6 +154,7 @@ final class AppModel: ObservableObject {
             self.engineReady = true
             if self.settings.inputDeviceUID != nil || self.settings.outputDeviceUID != nil { self.applyAudioDevices(refresh: false) }
             for a in self.accounts where a.isEnabled { self.attach(a, register: true) }
+            self.syncBuddies()
         }
     }
 
@@ -464,6 +474,47 @@ final class AppModel: ObservableObject {
         startCall(s.number, preferredAccount: nil, displayName: s.isFromHistory ? nil : s.name)
     }
 
+    // MARK: - BLF (extensions)
+
+    /// Replaces the monitored extensions with the ones in the text. Returns how many entries were not extensions.
+    @discardableResult
+    func setBlfExtensions(_ text: String) -> Int {
+        let r = BlfExtensions.parse(text)
+        settings.blfExtensions = r.list
+        return r.invalid
+    }
+
+    /// Subscribes the engine to settings.blfExtensions on the first account's PBX (Windows uses the default account),
+    /// after the engine started. Runs again when the list or the accounts change; an unchanged list is left alone.
+    /// The engine sends the SUBSCRIBEs once an account is registered and stops after an authentication failure.
+    private func syncBuddies() {
+        guard engineReady else { return }
+        let account = accounts.first(where: \.isEnabled) ?? accounts.first
+        let list = account == nil ? [] : settings.blfExtensions
+        let wanted = account.map { a in list.map { BlfExtensions.uri($0, account: a) } } ?? []
+        guard wanted != buddyUris else { return }
+        for id in buddies.keys { engine.removeBuddy(id) }
+        buddies = [:]
+        pendingBuddyStates = [:]
+        buddyUris = wanted
+        buddyGeneration += 1
+        let generation = buddyGeneration
+        blfStates = Dictionary(list.map { ($0, BlfState.unknown) }, uniquingKeysWith: { a, _ in a })
+        for (ext, uri) in zip(list, wanted) {
+            engine.addBuddy(uri) { [weak self] err, id in
+                guard let self else { return }
+                guard err == 0 else {
+                    AppLog.warning("BLF \(ext): \(SipEngine.errorText(err))")
+                    return
+                }
+                // The list changed while this SUBSCRIBE was being set up: drop it.
+                guard self.buddyGeneration == generation else { self.engine.removeBuddy(id); return }
+                self.buddies[id] = ext
+                if let state = self.pendingBuddyStates.removeValue(forKey: id) { self.blfStates[ext] = state }
+            }
+        }
+    }
+
     // MARK: - transfer
 
     /// Blind transfer of the current call to a number or extension (Windows BlindTransferAsync): the PBX gets a REFER.
@@ -654,6 +705,8 @@ final class AppModel: ObservableObject {
             break
         case let .transfer(callId, code, isFinal):
             handleTransfer(call: callId, code: code, isFinal: isFinal)
+        case let .buddy(id, state, _):
+            if let ext = buddies[id] { blfStates[ext] = state } else { pendingBuddyStates[id] = state }
         }
     }
 

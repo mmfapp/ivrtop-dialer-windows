@@ -20,6 +20,8 @@ public struct AppSettings: Codable, Equatable {
     public var blockMode: BlockListMode = .blockList
     public var blockAnonymous = false
     public var blockRules: [BlockRule] = []
+    /// Extensions monitored with BLF (the Extensions page), in the order the user typed them.
+    public var blfExtensions: [String] = []
 
     public static let maxBlockRules = 1000
 
@@ -32,7 +34,7 @@ public struct AppSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones
-        case dnd, blockMode, blockAnonymous, blockRules
+        case dnd, blockMode, blockAnonymous, blockRules, blfExtensions
     }
 
     public init(from decoder: Decoder) throws {
@@ -56,6 +58,9 @@ public struct AppSettings: Codable, Equatable {
         if let v = value(Bool.self, .blockAnonymous) { blockAnonymous = v }
         if let list = value([LossyItem<BlockRule>].self, .blockRules) {
             blockRules = Array(list.compactMap(\.value).prefix(Self.maxBlockRules))
+        }
+        if let list = value([LossyItem<String>].self, .blfExtensions) {
+            blfExtensions = BlfExtensions.cleaned(list.compactMap(\.value))
         }
     }
 

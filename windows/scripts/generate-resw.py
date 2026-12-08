@@ -484,6 +484,16 @@ for k, win in [('Call_Transfer', 'Call_Transfer' + AN), ('Call_TransferTarget', 
                ('Call_TransferPlaceholder', 'Call_TransferTarget.PlaceholderText'),
                ('Call_BlindTransfer', 'Call_BlindTransfer.Content'), ('Call_TransferInvalid', 'Error_invalid-number')]:
     mac(k, win=win)
+# BLF: the Extensions page
+for k, win in [('Nav_Extensions', 'Nav_Extensions.Content'), ('Extensions_Manual', 'Extensions_Manual.Header'),
+               ('Extensions_Placeholder', 'Extensions_Manual.PlaceholderText'), ('Extensions_Subscribe', 'Extensions_Subscribe.Content'),
+               ('Extensions_Call', 'Extensions_Call' + AN), ('Extensions_Transfer', 'Extensions_Transfer' + AN),
+               ('Extensions_Empty', 'Extensions_Empty.Text')]:
+    mac(k, win=win)
+for k in ['Unknown', 'Available', 'Busy', 'Ringing', 'Offline', 'OnHold']:
+    mac('Blf_' + k, win='Blf_' + k)   # BlfState raw values
+mac('Extensions_Skipped', 'חלק מהערכים אינם מספרי שלוחות ולא נוספו (מותר: ספרות, אותיות באנגלית ו-* # - _ .).',
+    'Some entries are not extension numbers and were not added (allowed: digits, English letters and * # - _ .).')
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')
