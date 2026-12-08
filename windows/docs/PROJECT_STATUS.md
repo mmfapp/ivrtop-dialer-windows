@@ -14,7 +14,7 @@
 - Codemagic run 25 of `macos` (commit d1ff3c4) passed every step: the baresip patch applied, engine tests 88/88 on the
   Mac ([17] included), Core tests 96/96, app build (36 exported ivr_* functions).
 - Windows: `ivrtop_sip.c` with the ABI 4 stubs checked locally with `cl /Zs` (no errors). The GitHub windows-ci run
-  cannot check it: since this morning it fails for every commit at the PJSIP build, because the runner image now has
+  cannot check it: it has not passed in its last 40 runs; now it stops at the PJSIP build because the runner has
   Visual Studio 2026 without the v143 toolset (MSB8020). Unrelated to this change; to fix in the workflow.
 - Owner decision: when the PBX or the other side sends a REFER during a call, the Mac asks the user ("Transfer of this call
   to X was requested" with Transfer / Stay on this call). Nothing is dialed before the user acts (rule 4).
