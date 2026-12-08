@@ -361,6 +361,10 @@ struct CallView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                if model.canSendToVoicemail {
+                    Button { model.sendToVoicemail() } label: { Label("Incoming_Voicemail", systemImage: "recordingtape") }
+                        .buttonStyle(.link)
+                }
             } else if call.state != .ended {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
@@ -474,6 +478,7 @@ struct MenuBarView: View {
             Text(verbatim: c.title)
             Button("Call_Answer") { model.answer() }
             Button("Call_Decline") { model.hangup() }
+            if model.canSendToVoicemail { Button("Incoming_Voicemail") { model.sendToVoicemail() } }
             Divider()
         }
         Button("Menu_OpenDialer") {

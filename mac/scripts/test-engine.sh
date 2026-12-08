@@ -158,6 +158,18 @@ check "401 reported to the app"             has "$R" "code=401"
 check "subscriptions stopped"               has "$R" "subscriptions stopped"
 check "no SUBSCRIBE after the rejection"    bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qv SUBSCRIBE"
 
+echo "[11] redirect (302) an unanswered call to voicemail; a URI that could inject a header is refused"
+python3 -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\nf sip:a>b@x\nf *97\nw 2000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/redirect.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+D="$LOGS/redirect.alice.log"
+check "unsafe target refused by the engine"  has "$D" "! redirect failed"
+check "302 sent to the PBX"                  has "$LOGS/redirect.mock.log" "INVITE -> 302"
+check "Contact names the voicemail number"   has "$LOGS/redirect.mock.log" "redirect Contact: <sip:\*97@"
+check "call reported closed with 302"        has "$D" "DISCONNECTED last=302"
+check "exactly one final response"           test "$(grep -ac 'INVITE -> ' "$LOGS/redirect.mock.log")" = 1
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

@@ -7,7 +7,7 @@
  * Nothing is sent to the PBX until you type "r". Every REGISTER is one deliberate action (Fail2Ban, rule 6).
  *
  * Commands:  r register · u unregister · c <number> call · a answer · h hang up · o hold/resume
- *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · s stats · w <ms> wait · q quit
+ *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · f <number> redirect (302) an unanswered call ·s stats · w <ms> wait · q quit
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
  * When stdin is not a console (scripted test), the first stdin line is the password.
@@ -189,6 +189,7 @@ int main(int argc, char **argv)
         case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
         case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
+        case 'f': dest_uri(arg, uri, sizeof(uri)); check("redirect", ivr_call_redirect(g_call, uri)); break;
         case 's': {
             ivr_call_stats s;
             if (!ivr_call_get_stats(g_call, &s))

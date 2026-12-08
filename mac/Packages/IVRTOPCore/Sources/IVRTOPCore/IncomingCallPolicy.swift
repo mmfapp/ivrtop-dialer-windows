@@ -134,6 +134,16 @@ public struct DndSettings: Codable, Equatable, Sendable {
         if let v = value(DndSchedule.self, .schedule) { schedule = v }
     }
 
+    /// The DND forward target as typed, trimmed: a phone number, extension, feature code or SIP URI without a post-dial
+    /// part, at most 64 characters (what the decoder keeps). nil when it is not one.
+    public static func validForwardTarget(_ raw: String) -> String? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, s.dotNetLength <= 64, !s.unicodeScalars.contains(where: \.isControl) else { return nil }
+        let t = PhoneNumberNormalizer.parse(s)
+        guard t.kind != .empty, t.kind != .invalid, !t.value.contains(",") else { return nil }
+        return s
+    }
+
     /// True while the manual switch is on and has not expired.
     public func isManualActive(at now: Date) -> Bool {
         manualOn && (until.map { $0 > now } ?? true)

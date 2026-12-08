@@ -15,7 +15,7 @@ is registered and subscribed). The totals then also list what arrived after that
 --sub-expires N: answer SUBSCRIBEs with Expires: N, so the engine refreshes them after 0.9 * N seconds.
 SUBSCRIBE (Event: message-summary) -> 200 OK, then two MWI NOTIFYs: "Voice-Message: 2/5 (1/0)", then "0/7 (0/0)".
 --invite: 1 s after the first successful REGISTER, send one INVITE to the registered Contact, the way Asterisk does,
-with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603").
+with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603"); a 3xx also logs its Contact.
 --refer CODE: with --invite, an in-dialog REFER (blind transfer) from the engine gets 202 Accepted, then one NOTIFY whose
 sipfrag is "SIP/2.0 CODE ..." (200: the transfer worked; 486: it failed), as Asterisk reports a blind transfer.
 """
@@ -152,6 +152,8 @@ def main():
             if invite and get(hdrs, "Call-ID") == invite["callid"] and "INVITE" in (get(hdrs, "CSeq") or ""):
                 code = int(start.split(" ")[1])
                 print("%6.1fs <- INVITE -> %d" % (time.time() - t0, code), flush=True)
+                if 300 <= code < 400:   # a redirect: the engine names the target in Contact
+                    print("%6.1fs    redirect Contact: %s" % (time.time() - t0, get(hdrs, "Contact", "")), flush=True)
                 if code >= 300:   # ACK for a final non-2xx response: same branch, To with the response's tag
                     ack = ("ACK %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=%s\r\nMax-Forwards: 70\r\n"
                            "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"

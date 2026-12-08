@@ -57,10 +57,41 @@ final class IncomingPolicyTests: XCTestCase {
         XCTAssertEqual(s.dnd.schedule.windows, [DndWindow(day: .friday, from: 22 * 60, to: 7 * 60)])
     }
 
-    func testRedirectActionsBecomeSilenceOnMac() throws {
-        XCTAssertEqual(try decode(#"{"dnd":{"action":"Voicemail"}}"#).dnd.action, .silenceRinger)
-        XCTAssertEqual(try decode(#"{"dnd":{"action":"Forward","forwardTo":"0501234567"}}"#).dnd.action, .silenceRinger)
+    func testRedirectActionsAreKept() throws {
+        XCTAssertEqual(try decode(#"{"dnd":{"action":"Voicemail"}}"#).dnd.action, .voicemail)
+        let fwd = try decode(#"{"dnd":{"action":"Forward","forwardTo":"0501234567"}}"#).dnd
+        XCTAssertEqual(fwd.action, .forward)
+        XCTAssertEqual(fwd.forwardTo, "0501234567")
         XCTAssertEqual(try decode(#"{"dnd":{"action":"Reject"}}"#).dnd.action, .reject)
+        // a forward target with a control character (it would reach a SIP header) is dropped
+        XCTAssertNil(try decode(#"{"dnd":{"action":"Forward","forwardTo":"050\r\nX: 1"}}"#).dnd.forwardTo)
+    }
+
+    func testForwardTargetValidation() {
+        XCTAssertEqual(DndSettings.validForwardTarget(" 052-111 2222 "), "052-111 2222")
+        XCTAssertEqual(DndSettings.validForwardTarget("200"), "200")
+        XCTAssertEqual(DndSettings.validForwardTarget("*97"), "*97")
+        XCTAssertNil(DndSettings.validForwardTarget(""))
+        XCTAssertNil(DndSettings.validForwardTarget("   "))
+        XCTAssertNil(DndSettings.validForwardTarget("call me"))
+        XCTAssertNil(DndSettings.validForwardTarget("100,,5"))           // a post-dial part cannot be redirected
+        XCTAssertNil(DndSettings.validForwardTarget("050\u{0007}1234567"))
+        XCTAssertNil(DndSettings.validForwardTarget(String(repeating: "1", count: 65)))
+    }
+
+    func testDndRedirectNeedsATarget() {
+        var s = AppSettings()
+        s.dnd.manualOn = true
+        s.dnd.action = .voicemail
+        XCTAssertEqual(s.decide(IncomingContext(voicemailNumber: "*97", callerNumber: "0501234567")).kind, .redirectVoicemail)
+        XCTAssertEqual(s.decide(IncomingContext(voicemailNumber: "*97", callerNumber: "0501234567")).target, "*97")
+        XCTAssertNotEqual(s.decide(IncomingContext(callerNumber: "0501234567")).kind, .redirectVoicemail)
+        s.dnd.action = .forward
+        XCTAssertNotEqual(s.decide(IncomingContext(callerNumber: "0501234567")).kind, .forward)
+        s.dnd.forwardTo = "0521112222"
+        let d = s.decide(IncomingContext(callerNumber: "0501234567"))
+        XCTAssertEqual(d.kind, .forward)
+        XCTAssertEqual(d.target, "0521112222")
     }
 
     func testManualDndExpires() {

@@ -118,6 +118,8 @@ final class AppModel: ObservableObject {
     private lazy var detector = AutoDetector(engine: engine)
     /// Incoming calls that ring without a sound, a window or a notification (Do Not Disturb).
     private var silentCalls = Set<UUID>()
+    /// Calls being redirected by DND (302): not shown, no ringing.
+    private var redirectingCalls = Set<UUID>()
     /// Turns the manual DND switch off when its time is up (so the menu shows it off).
     private var dndExpiry: Task<Void, Never>?
     /// Re-evaluates the DND schedule every minute while a schedule is on (for the menu bar).
@@ -648,8 +650,9 @@ final class AppModel: ObservableObject {
         let policyNumber = anonymous ? "" : number
 
         // One call at a time in this version: call waiting is off, so a second call gets 486 (the policy's "busy").
+        let account = accounts.first(where: { $0.id == accountId })
         let decision = settings.decide(IncomingContext(
-            callerNumber: policyNumber, callerIsAnonymous: anonymous, callerIsFavorite: known?.isFavorite == true,
+            voicemailNumber: account?.voicemailNumber, callerNumber: policyNumber, callerIsAnonymous: anonymous, callerIsFavorite: known?.isFavorite == true,
             activeCallCount: fsm.activeCalls.count,
             callWaitingEnabled: false, recentCallsFromSameNumber: recentIncoming(from: policyNumber)))
         AppLog.info("incoming call on \(accountId): \(decision.kind.rawValue) (\(decision.reason ?? "-"))")
@@ -665,22 +668,81 @@ final class AppModel: ObservableObject {
                                     sipCallId: sipCallId.isEmpty ? nil : sipCallId))
             return
         case .ring, .ringSilently, .redirectVoicemail, .forward:
-            break   // the Mac engine cannot redirect yet: a redirect decision rings silently (AppSettings maps it away)
+            break
         }
 
         let s = fsm.create(direction: .incoming, accountId: accountId, remoteUri: uri, remoteNumber: number, displayName: display)
         s.sipCallId = sipCallId
         let silent = decision.kind != .ring
         if silent { silentCalls.insert(s.id) }
+        // DND voicemail / forward (as Windows): 302 to the target. The call ends with the engine's 302 event and goes to
+        // Recent calls as declined; nothing is shown. If the target or the redirect fails, it rings silently instead.
+        let redirectUri = (decision.kind == .redirectVoicemail || decision.kind == .forward)
+            ? account.flatMap { redirectTarget(decision.target, account: $0) } : nil
+        if redirectUri != nil {
+            redirectingCalls.insert(s.id)
+            s.hangupRequestedLocally = true
+        }
         fsm.bindEngineHandle(s, Int(callId))
         fsm.fire(s.id, .incoming)
+        if let redirectUri {
+            AppLog.info("incoming call on \(accountId): redirected (\(decision.kind.rawValue))")
+            redirect(s, to: redirectUri)
+            return
+        }
         guard !silent else { return }   // DND: it shows in the app and in Recent calls, nothing else
         // The window opens without taking the keyboard from the app the user is typing in; the notification has
         // Answer / Decline. Without notification permission the notifier asks for the window to come to the front instead.
         openWindowAction?(id: "main")
         NSApp.requestUserAttention(.criticalRequest)
-        let account = accounts.count > 1 ? accounts.first(where: { $0.id == accountId })?.displayName : nil
-        notifier.showIncoming(call: s.id, title: s.title, number: s.remoteNumber, account: account)
+        notifier.showIncoming(call: s.id, title: s.title, number: s.remoteNumber,
+                              account: accounts.count > 1 ? account?.displayName : nil)
+    }
+
+    /// The SIP URI a call is redirected to: a dialable number or SIP URI (as the dialer takes it), nil otherwise.
+    private func redirectTarget(_ target: String?, account: SipAccount) -> String? {
+        let t = PhoneNumberNormalizer.parse(target)
+        guard t.kind != .empty, t.kind != .invalid else { return nil }
+        return SipUri.destination(t, account: account)
+    }
+
+    /// Sends 302 for a ringing call. On failure (the caller hung up first, or the engine refused) the call is shown
+    /// again, ringing silently, so it is not lost.
+    private func redirect(_ s: CallSession, to uri: String) {
+        engine.redirect(Int32(s.engineCallHandle), to: uri) { [weak self] err in
+            guard let self, err != 0 else { return }
+            AppLog.warning("redirect failed: \(SipEngine.errorText(err))")
+            self.redirectingCalls.remove(s.id)
+            guard s.state == .incomingRinging else { return }
+            if self.fsm.activeCalls.contains(where: { $0.id != s.id }) {
+                self.engine.hangup(Int32(s.engineCallHandle), code: 486)   // one call at a time: busy, as without DND
+                return
+            }
+            s.hangupRequestedLocally = false
+            self.silentCalls.insert(s.id)
+            self.ringer.stop()
+            self.call = CallSnapshot(s)
+        }
+    }
+
+    /// "Send to voicemail" is offered for a ringing call when its account has a voicemail number.
+    var canSendToVoicemail: Bool {
+        guard let s = currentSession(), s.state == .incomingRinging, s.engineCallHandle >= 0,
+              let account = accounts.first(where: { $0.id == s.accountId }) else { return false }
+        return redirectTarget(account.voicemailNumber, account: account) != nil
+    }
+
+    func sendToVoicemail() {
+        guard canSendToVoicemail, let s = currentSession(),
+              let account = accounts.first(where: { $0.id == s.accountId }),
+              let uri = redirectTarget(account.voicemailNumber, account: account) else { return }
+        s.hangupRequestedLocally = true
+        ringer.stop()
+        engine.redirect(Int32(s.engineCallHandle), to: uri) { [weak self] err in
+            guard let self, err != 0 else { return }
+            AppLog.warning("send to voicemail failed: \(SipEngine.errorText(err))")
+            if s.state == .incomingRinging { s.hangupRequestedLocally = false }
+        }
     }
 
     /// When the same number called before (newest first, last 30 minutes), for DND's "repeat caller".
@@ -715,7 +777,7 @@ final class AppModel: ObservableObject {
     private func callChanged(_ change: CallStateChange) {
         let s = change.session
         AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
-        call = CallSnapshot(s)
+        if !redirectingCalls.contains(s.id) { call = CallSnapshot(s) }
         let silent = silentCalls.contains(s.id)
         if change.to == .incomingRinging {
             if !silent { ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume) }
@@ -731,6 +793,7 @@ final class AppModel: ObservableObject {
             ringer.stop()
             pendingPostDial[s.id] = nil
             silentCalls.remove(s.id)
+            redirectingCalls.remove(s.id)
             transferFromActive.remove(s.id)
             if s.direction == .incoming && s.outcome == .missed && !silent {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)

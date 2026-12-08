@@ -15,7 +15,7 @@ public struct AppSettings: Codable, Equatable {
     public var ringerDeviceUID: String?
     /// Local sound for keypad presses (the dialer and DTMF in a call).
     public var keypadTones = true
-    /// Do Not Disturb (manual switch, schedule, exceptions). The Mac app offers "silence" and "reject" only.
+    /// Do Not Disturb (manual switch, schedule, exceptions, and the action: silence, reject, voicemail or forward).
     public var dnd = DndSettings()
     public var blockMode: BlockListMode = .blockList
     public var blockAnonymous = false
@@ -49,11 +49,7 @@ public struct AppSettings: Codable, Equatable {
         outputDeviceUID = Self.validUID(value(String.self, .outputDeviceUID))
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
-        if var v = value(DndSettings.self, .dnd) {
-            // The Mac engine cannot redirect a call yet: voicemail / forward (from a newer or shared file) become "silence".
-            if v.action == .voicemail || v.action == .forward { v.action = .silenceRinger }
-            dnd = v
-        }
+        if let v = value(DndSettings.self, .dnd) { dnd = v }
         if let v = value(String.self, .blockMode), let m = BlockListMode(rawValue: v) { blockMode = m }
         if let v = value(Bool.self, .blockAnonymous) { blockAnonymous = v }
         if let list = value([LossyItem<BlockRule>].self, .blockRules) {

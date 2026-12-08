@@ -10,7 +10,27 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: account editor and "Call voicemail" (written, not compiled yet)
+## 2026-12-08 – macOS: call redirect (302), DND voicemail / forward (written, not compiled yet)
+- Codemagic run 16 of `macos` (commit 5ac277c) passed every step: the account editor step below compiled and its tests
+  passed.
+- Mac engine: `ivr_call_redirect` (it returned "not supported") sends 302 Moved Temporarily with `Contact: <target>` for
+  an incoming call that was not answered, as pjsua does on Windows. The target must be a `sip:` / `sips:` URI without
+  `< > " CR LF space tab`, so it cannot end the header or add another one. An answered or outgoing call is refused.
+  No C ABI change (the function was already in `ivrtop_sip.h`).
+- Engine test [11] against `mock_pbx.py --invite` (the mock now logs the Contact of a 3xx): an unsafe URI is refused with
+  nothing sent, then 302 with `Contact: <sip:*97@…>`, exactly one final response, and the call reported closed with 302.
+  **Run on Windows** with the local engine build: passed. Not yet run on the Mac.
+- Mac app: DND has the Windows actions "Send to voicemail" (the account's voicemail number) and "Forward elsewhere" (a
+  number typed in Settings, checked with `PhoneNumberNormalizer`: no post-dial part, at most 64 characters). The call is
+  not shown and goes to Recent calls as declined (302). Without a target, or if the engine refuses, it rings silently;
+  during another call it gets 486 Busy, as without DND. Settings files with voicemail / forward are no longer turned
+  into "silence". A ringing call has "Send to voicemail" (window and menu bar) when its account has a voicemail number.
+- Tests: `IncomingPolicyTests` (actions kept on decode, a forward target with CR LF dropped, the policy needs a target,
+  forward target validation).
+- Not compiled yet (no Swift toolchain on the Windows dev box). To check against Asterisk: that the PBX follows the 302
+  (`Dial` follows it unless the `i` option is set; the endpoint's `redirect_method` decides how the target is dialled).
+
+## 2026-12-08 – macOS: account editor and "Call voicemail" (passed in Codemagic run 16)
 - Codemagic run 15 of `macos` (commit d45c9da) passed every step: the MWI step below compiled, its tests passed and
   engine tests [8] [9] [10] passed on the Mac.
 - IVRTOPCore: `SipAccount.voicemailNumber` (optional: older accounts.json files decode); `AccountEdit`, the editable
@@ -166,8 +186,8 @@
   as on Windows, but the native layer does not report it yet (`TODO(spike)` in `ivrtop_sip_baresip.c`).
 - UI: Settings tabs "Do not disturb" (switch, silence / reject, repeat caller, weekly schedule) and "Number blocking"
   (anonymous, allow-list only, rules with add / delete); a DND submenu in the menu bar (1 hour, 3 hours, until turned off);
-  a DND line in the main window; Block / Unblock number in the Recent calls menu. Voicemail / forward are Windows only for now
-  (the Mac engine cannot redirect a call); favourites wait for contacts.
+  a DND line in the main window; Block / Unblock number in the Recent calls menu. Voicemail / forward were Windows only at
+  first (added on the Mac with call redirect, 2026-12-08); favourites wait for contacts.
 - Not compiled yet (no Swift toolchain on the Windows dev box). Not tested with real calls.
 
 ## 2026-12-07 – macOS: transport auto-detection at setup (compiled in Codemagic run 6)

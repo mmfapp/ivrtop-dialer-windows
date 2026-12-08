@@ -98,7 +98,6 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac engine, Codemagic run 8 of `macos` (commit 2fcc1f0): P-Asserted-Identity / Remote-Party-ID, Alert-Info and the PBX call id
   from the INVITE (baresip `ua_add_xhdr_filter`), with engine test [6] against `mock_pbx.py --invite`. Passed on the local
   Windows engine build. To check against Asterisk: the PAI format the PBX sends for internal and external callers.
-- 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine.
 - ✅ Mac app, Codemagic run 9 of `macos` (commit 8cb77ff): local contacts (contacts.json): Contacts page, editor, favourites,
   caller-ID names in calls and Recent calls, "Create contact" from Recent calls, DND "allow calls from favourites".
 - ✅ Mac app, Codemagic run 11 of `macos` (commit 97f3b8c): contacts import / export (vCard, CSV) and history CSV export, a port
@@ -115,8 +114,11 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   un-SUBSCRIBE at quit / account removal). Engine tests [8] [9] [10] passed on the Mac.
 - 🟢 Mac engine: unsolicited MWI NOTIFYs (no SUBSCRIBE) get 481 from libre. Check how the PBX sends MWI (Asterisk
   `mailboxes` on the endpoint = unsolicited, on the AOR = SUBSCRIBE) before adding a listener (another libre patch).
-- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): account editor (name, phone number, voicemail number, dial
+- ✅ Mac app, Codemagic run 16 of `macos` (commit 5ac277c): account editor (name, phone number, voicemail number, dial
   format) and "Call voicemail". Connection details still come only from setup links.
+- 🟠 Mac (2026-12-08, written, needs a Codemagic run): call redirect (302) in the engine, DND "Send to voicemail" /
+  "Forward elsewhere" and "Send to voicemail" on a ringing call. Engine test [11] passed on the local Windows engine build.
+  To check against Asterisk: the PBX follows the 302 (`Dial` without the `i` option; the endpoint's `redirect_method`).
 - 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
 - 🟢 Mac engine: a manual REGISTER on an account that is already registered sends un-REGISTER + REGISTER (libre
   replaces the sipreg): with a wrong password that is 2 failed attempts at once. Within the limit of 2; consider a plain refresh.

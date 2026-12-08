@@ -16,9 +16,12 @@ extension AppModel {
 }
 
 /// Settings > Do not disturb: the manual switch, what happens to calls, repeat callers and the weekly schedule.
-/// The Mac engine cannot redirect calls yet, so the actions are "silence" and "reject" (Windows also has voicemail / forward).
+/// The actions are those of Windows: silence, reject, send to voicemail (the account's voicemail number) and forward
+/// (302 Moved Temporarily to the number typed here).
 struct DndSettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var forwardText = ""
+    @State private var forwardInvalid = false
 
     var body: some View {
         Form {
@@ -35,10 +38,25 @@ struct DndSettingsView: View {
                 Picker("Settings_DndAction", selection: $model.settings.dnd.action) {
                     Text("Dnd_Silence").tag(DndAction.silenceRinger)
                     Text("Dnd_Reject").tag(DndAction.reject)
+                    Text("Dnd_Voicemail").tag(DndAction.voicemail)
+                    Text("Dnd_Forward").tag(DndAction.forward)
                 }
-                if model.settings.dnd.action == .silenceRinger {
-                    Text("Dnd_SilenceHint_Mac").font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                switch model.settings.dnd.action {
+                case .silenceRinger:
+                    hint("Dnd_SilenceHint_Mac")
+                case .voicemail:
+                    hint("Dnd_VoicemailHint_Mac")
+                case .forward:
+                    TextField("Dnd_ForwardTo", text: $forwardText, prompt: Text(verbatim: "0501234567"))
+                        .ltr()
+                        .onSubmit(saveForward)
+                        .onChange(of: forwardText) { _ in saveForward() }
+                    if forwardInvalid {
+                        Text("Dnd_ForwardInvalid").font(.caption).foregroundStyle(Brand.hangupRed)
+                    }
+                    hint("Dnd_ForwardHint_Mac")
+                default:
+                    EmptyView()
                 }
                 Toggle("Settings_DndFavorites", isOn: $model.settings.dnd.allowFavorites)
                 Picker("Dnd_RepeatCaller", selection: $model.settings.dnd.repeatCallerMinutes) {
@@ -71,6 +89,24 @@ struct DndSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { forwardText = model.settings.dnd.forwardTo ?? "" }
+    }
+
+    private func hint(_ key: LocalizedStringKey) -> some View {
+        Text(key).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Saves the forward target while it is valid; an empty field clears it (the call is then only silenced).
+    private func saveForward() {
+        if forwardText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            forwardInvalid = false
+            model.settings.dnd.forwardTo = nil
+        } else if let t = DndSettings.validForwardTarget(forwardText) {
+            forwardInvalid = false
+            if model.settings.dnd.forwardTo != t { model.settings.dnd.forwardTo = t }
+        } else {
+            forwardInvalid = true
+        }
     }
 
     private var repeatOptions: [Int] {

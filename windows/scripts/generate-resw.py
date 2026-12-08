@@ -511,6 +511,16 @@ mac('DialFormat_IsraeliLocal', 'מספר ישראלי מקומי (050…)', 'Isr
 mac('DialFormat_E164', 'פורמט בינלאומי (‎+972…)', 'International format (+972…)')
 mac('AccountEditor_InvalidPhone', 'מספר הטלפון אינו תקין.', 'The phone number is not valid.')
 mac('AccountEditor_InvalidVoicemail', 'מספר התא הקולי אינו תקין (לדוגמה: ‎*97).', 'The voicemail number is not valid (for example: *97).')
+# Redirect (302): DND "send to voicemail" / "forward", and "send to voicemail" on a ringing call
+for k, win in [('Dnd_Voicemail', 'Dnd_Voicemail.Content'), ('Dnd_Forward', 'Dnd_Forward.Content'),
+               ('Incoming_Voicemail', 'Incoming_Voicemail' + AN)]:
+    mac(k, win=win)
+mac('Dnd_ForwardTo', 'מספר להפניה', 'Forward to')
+mac('Dnd_VoicemailHint_Mac', 'השיחה מופנית לתא הקולי של החשבון ונרשמת בשיחות האחרונות. בלי מספר תא קולי (עריכת החשבון), השיחה רק מושתקת.',
+    "The call goes to the account's voicemail and is listed in Recent calls. Without a voicemail number (Edit account), the call is only silenced.")
+mac('Dnd_ForwardHint_Mac', 'השיחה מופנית למספר הזה ונרשמת בשיחות האחרונות. המרכזייה צריכה לאפשר הפניה. בלי מספר, השיחה רק מושתקת.',
+    'The call goes to this number and is listed in Recent calls. The PBX must allow redirects. Without a number, the call is only silenced.')
+mac('Dnd_ForwardInvalid', 'זה לא נראה כמו מספר טלפון או שלוחה.', 'That does not look like a phone number or an extension.')
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')

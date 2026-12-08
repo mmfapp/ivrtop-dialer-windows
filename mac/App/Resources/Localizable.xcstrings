@@ -2092,6 +2092,74 @@
         }
       }
     },
+    "Dnd_Forward": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward elsewhere"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפניה ליעד אחר"
+          }
+        }
+      }
+    },
+    "Dnd_ForwardHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The call goes to this number and is listed in Recent calls. The PBX must allow redirects. Without a number, the call is only silenced."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השיחה מופנית למספר הזה ונרשמת בשיחות האחרונות. המרכזייה צריכה לאפשר הפניה. בלי מספר, השיחה רק מושתקת."
+          }
+        }
+      }
+    },
+    "Dnd_ForwardInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That does not look like a phone number or an extension."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה לא נראה כמו מספר טלפון או שלוחה."
+          }
+        }
+      }
+    },
+    "Dnd_ForwardTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward to"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר להפניה"
+          }
+        }
+      }
+    },
     "Dnd_From": {
       "extractionState": "manual",
       "localizations": {
@@ -2360,6 +2428,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "עד שאכבה"
+          }
+        }
+      }
+    },
+    "Dnd_Voicemail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to voicemail"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפניה לתא קולי"
+          }
+        }
+      }
+    },
+    "Dnd_VoicemailHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The call goes to the account's voicemail and is listed in Recent calls. Without a voicemail number (Edit account), the call is only silenced."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השיחה מופנית לתא הקולי של החשבון ונרשמת בשיחות האחרונות. בלי מספר תא קולי (עריכת החשבון), השיחה רק מושתקת."
           }
         }
       }
@@ -2751,6 +2853,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "שיחה נכנסת מ%1$@ לחשבון %2$@"
+          }
+        }
+      }
+    },
+    "Incoming_Voicemail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to voicemail"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפניה לתא קולי"
           }
         }
       }

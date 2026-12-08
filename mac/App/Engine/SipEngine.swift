@@ -167,6 +167,15 @@ final class SipEngine {
         }
     }
 
+    /// 302 Moved Temporarily to `uri`, for an incoming call that was not answered (DND voicemail / forward). The call
+    /// ends with a `.callState` event (DISCONNECTED, 302); completion gets the engine error, 0 when the 302 was sent.
+    func redirect(_ call: Int32, to uri: String, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = uri.withCString { ivr_call_redirect(call, $0) }
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
     // MARK: - BLF (presence)
 
     /// SUBSCRIBEs to an extension's presence. The engine waits for a registered account, and stops a buddy after an

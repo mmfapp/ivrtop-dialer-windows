@@ -853,10 +853,32 @@ IVR_API int IVR_CALL ivr_call_hangup(int call_id, int code, const char *reason)
     return err;
 }
 
+/* 302 Moved Temporarily with Contact: <target_uri>, for an incoming call that was not answered (as pjsua on Windows:
+   DND "send to voicemail" / "forward"). The PBX follows the redirect, if it allows it. */
 IVR_API int IVR_CALL ivr_call_redirect(int call_id, const char *target_uri)
 {
-    (void)call_id; (void)target_uri;
-    return IVR_E_NOTSUP;   /* TODO(spike): 302 with Contact */
+    struct call *c;
+    size_t len;
+    int err = 0;
+
+    if (!target_uri) return EINVAL;
+    len = strlen(target_uri);
+    /* a SIP URI only, with nothing that could end the header or add another one */
+    if (len < 5 || len > 256 || (strncmp(target_uri, "sip:", 4) && strncmp(target_uri, "sips:", 5))
+        || strpbrk(target_uri, "<>\"\r\n \t"))
+        return EINVAL;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c || call_is_outgoing(c) || g_call[call_id].state == ST_CONFIRMED || g_call[call_id].state == ST_CONNECTING)
+        err = EINVAL;
+    else {
+        g_call[call_id].hangup_code = 302;
+        ua_hangupf(call_get_ua(c), c, 302, "Moved Temporarily", "Contact: <%s>\r\nContent-Length: 0\r\n\r\n", target_uri);
+        /* like ua_hangup: CALL_CLOSED is emitted now and the call is freed */
+    }
+    re_thread_leave();
+    return err;
 }
 
 IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
