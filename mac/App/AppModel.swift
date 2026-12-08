@@ -97,6 +97,8 @@ final class AppModel: ObservableObject {
     private var contactIndex = ContactIndex()
     /// The contact in the editor sheet (new or existing); nil = no editor open.
     @Published var editingContact: Contact?
+    /// The account in the editor sheet; nil = no editor open.
+    @Published var editingAccount: SipAccount?
     /// Not nil while confirmed setup-link accounts are checked (transport auto-detection).
     @Published private(set) var setupProgress: SetupProgress?
     @Published private(set) var isSettingUp = false
@@ -246,7 +248,7 @@ final class AppModel: ObservableObject {
                     }
                     if let w = r.working { AutoDetect.apply(w, to: &acc) }
                 }
-                if save(acc, password: d.password) { saved += 1 }
+                if save(acc, password: d.password, linkHasName: d.displayName != nil) { saved += 1 }
             }
             AccountStore.save(accounts)
             setupProgress = nil
@@ -257,9 +259,11 @@ final class AppModel: ObservableObject {
     }
 
     /// Adds or updates (same user@domain) one account, stores its password and connects it. False if the Keychain failed.
-    private func save(_ account: SipAccount, password: String) -> Bool {
+    /// An update keeps what the link does not carry (voicemail number, dial format, the user's name if the link has none).
+    private func save(_ account: SipAccount, password: String, linkHasName: Bool) -> Bool {
         var acc = account
         if let i = accounts.firstIndex(where: { $0.key == acc.key }) {
+            acc = AccountEdit.keepingLocalFields(acc, existing: accounts[i], linkHasName: linkHasName)
             acc.id = accounts[i].id               // a link updates an existing user@domain
             accounts[i] = acc
         } else {
@@ -331,6 +335,28 @@ final class AppModel: ObservableObject {
 
     func reconnectAll() {
         for a in accounts where a.isEnabled { connect(a.id) }
+    }
+
+    /// Saves the account editor (name, phone number, voicemail number, dial format). Returns the problem to show, or nil.
+    /// Nothing changes in the engine: the SIP display name follows on the next connection (app start, setup link).
+    func updateAccount(_ id: UUID, with edit: AccountEdit) -> AccountEdit.Problem? {
+        guard let i = accounts.firstIndex(where: { $0.id == id }) else { return nil }
+        switch edit.applied(to: accounts[i]) {
+        case .failure(let problem):
+            return problem
+        case .success(let updated):
+            if updated != accounts[i] {
+                accounts[i] = updated
+                AccountStore.save(accounts)
+            }
+            return nil
+        }
+    }
+
+    /// "Call voicemail": dials the account's voicemail number on that account (a user click).
+    func callVoicemail(_ id: UUID) {
+        guard let number = accounts.first(where: { $0.id == id })?.voicemailNumber else { return }
+        startCall(number, preferredAccount: id, displayName: String(localized: "Voicemail_Title"))
     }
 
     func removeAccount(_ id: UUID) {

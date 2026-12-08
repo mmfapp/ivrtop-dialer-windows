@@ -30,11 +30,13 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
     public var srtp: SrtpMode
     public var isEnabled: Bool
     public var dialFormat: DialNumberFormat
+    /// The number that calls the account's voicemail ("*97"), set by the user; nil = none. Not part of setup links.
+    public var voicemailNumber: String?
 
     public init(id: UUID = UUID(), displayName: String, phoneNumber: String = "", username: String, authUsername: String? = nil,
                 domain: String, port: Int? = nil, outboundProxy: String? = nil, transport: SipTransport = .auto,
                 srtp: SrtpMode = .disabled, isEnabled: Bool = true, dialFormat: DialNumberFormat = .asTyped,
-                registrar: String? = nil) {
+                registrar: String? = nil, voicemailNumber: String? = nil) {
         self.id = id
         self.displayName = displayName
         self.phoneNumber = phoneNumber
@@ -48,6 +50,7 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
         self.isEnabled = isEnabled
         self.dialFormat = dialFormat
         self.registrar = registrar
+        self.voicemailNumber = voicemailNumber
     }
 
     /// user@domain, compared case-insensitively to find the account a setup link updates.

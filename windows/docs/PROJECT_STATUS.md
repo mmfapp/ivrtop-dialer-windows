@@ -10,7 +10,22 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: voicemail (MWI) and SUBSCRIBE Fail2Ban (written; engine tests run on Windows)
+## 2026-12-08 – macOS: account editor and "Call voicemail" (written, not compiled yet)
+- Codemagic run 15 of `macos` (commit d45c9da) passed every step: the MWI step below compiled, its tests passed and
+  engine tests [8] [9] [10] passed on the Mac.
+- IVRTOPCore: `SipAccount.voicemailNumber` (optional: older accounts.json files decode); `AccountEdit`, the editable
+  fields of Windows' AccountEditorViewModel (display name, phone number, voicemail number, dial format). Typed numbers
+  are checked with `PhoneNumberNormalizer` and stored normalized; an empty name becomes user@domain (as Windows); control
+  characters are removed and the name is cut at 64. `AccountEdit.keepingLocalFields`: a setup link that updates an
+  account keeps the voicemail number, the dial format and the user's name (unless the link has a name). Tests:
+  `AccountEditTests`.
+- Mac app: a pencil button per account opens the editor (server and user read-only: connection details come from setup
+  links). With a voicemail number, "Call voicemail" under the account dials it on that account (a user click). The SIP
+  display name follows on the next connection; saving does not re-register.
+- New strings: dial format names (Windows shows the enum names) and two validation messages; the rest reuse Windows.
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-08 – macOS: voicemail (MWI) and SUBSCRIBE Fail2Ban (passed in Codemagic run 15)
 - Codemagic run 14 of `macos` (commit e812050) passed every step: the BLF step below compiled and its tests passed.
 - Found while adding MWI: libre asks for the password once per subscription, and retries a refresh whose credentials
   are rejected every minute, 7 times. After a password change on the PBX, 10 BLF extensions would have made about 70

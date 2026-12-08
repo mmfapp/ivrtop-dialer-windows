@@ -75,6 +75,9 @@ struct MainView: View {
         .sheet(item: $model.editingContact) { c in
             ContactEditorView(contact: c).environmentObject(model)
         }
+        .sheet(item: $model.editingAccount) { a in
+            AccountEditorView(account: a).environmentObject(model)
+        }
         .onAppear { model.openWindowAction = openWindow }
     }
 
@@ -152,22 +155,16 @@ struct AccountsView: View {
                         Text(verbatim: a.displayName).font(.headline)
                         Text(verbatim: "\(a.username)@\(a.domain)").font(.caption.monospaced()).foregroundStyle(.secondary).ltr()
                         Text(LocalizedStringKey("Reg_" + state.rawValue)).font(.caption)
-                        if let vm = model.voicemail[a.id], vm.newMessages > 0 {
-                            Label {
-                                Text(verbatim: "\(vm.newMessages) ") + Text("Voicemail_NewMessages")
-                            } icon: {
-                                Image(systemName: "recordingtape")
-                            }
-                            .font(.caption)
-                            .foregroundStyle(Brand.ocean)
-                            .help(Text("Voicemail_Title"))
-                            .accessibilityElement(children: .combine)
-                        }
+                        VoicemailLine(account: a)
                         if model.isAuthStopped(a.id) {
                             Text("Accounts_AuthStopped").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer()
+                    Button { model.editingAccount = a } label: { Image(systemName: "pencil") }
+                        .buttonStyle(.borderless)
+                        .help(Text("Accounts_Edit"))
+                        .accessibilityLabel(Text("Accounts_Edit"))
                     if state == .registered || state == .registering {
                         Button("Accounts_Disconnect") { model.disconnect(a.id) }.controlSize(.small)
                     } else {
@@ -185,6 +182,36 @@ struct AccountsView: View {
         case .authFailed, .failed: return Brand.hangupRed
         case .unreachable: return .orange
         case .unregistered, .disabled: return .gray
+        }
+    }
+}
+
+/// New voicemail of an account (MWI) and, when the account has a voicemail number, a button that calls it.
+struct VoicemailLine: View {
+    @EnvironmentObject private var model: AppModel
+    let account: SipAccount
+
+    var body: some View {
+        let count = model.voicemail[account.id]?.newMessages ?? 0
+        if count > 0 || account.voicemailNumber != nil {
+            HStack(spacing: 8) {
+                if count > 0 {
+                    Label {
+                        Text(verbatim: "\(count) ") + Text("Voicemail_NewMessages")
+                    } icon: {
+                        Image(systemName: "recordingtape")
+                    }
+                    .foregroundStyle(Brand.ocean)
+                    .help(Text("Voicemail_Title"))
+                    .accessibilityElement(children: .combine)
+                }
+                if account.voicemailNumber != nil {
+                    Button("Voicemail_Call") { model.callVoicemail(account.id) }
+                        .buttonStyle(.link)
+                        .disabled(model.call != nil)
+                }
+            }
+            .font(.caption)
         }
     }
 }

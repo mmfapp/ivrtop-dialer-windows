@@ -498,6 +498,19 @@ mac('Extensions_Skipped', 'חלק מהערכים אינם מספרי שלוחו�
 for k, win in [('Voicemail_Title', 'Voicemail_Title.Text'), ('Voicemail_NewMessages', 'Voicemail_NewMessages.Text'),
                ('Notify_Voicemail', 'Notify_Voicemail'), ('Notify_VoicemailBody', 'Notify_VoicemailBody')]:
     mac(k, win=win)
+# Account editor (name, phone number, voicemail number, dial format) and "Call voicemail"
+for k, win in [('AccountEditor.Title', 'AccountEditor.Title'), ('AccountEditor.PrimaryButtonText', 'AccountEditor.PrimaryButtonText'),
+               ('AccountEditor_DisplayName', 'AccountEditor_DisplayName.Header'),
+               ('AccountEditor_DisplayName.PlaceholderText', 'AccountEditor_DisplayName.PlaceholderText'),
+               ('AccountEditor_PhoneNumber', 'AccountEditor_PhoneNumber.Header'), ('AccountEditor_Voicemail', 'AccountEditor_Voicemail.Header'),
+               ('AccountEditor_DialFormat', 'AccountEditor_DialFormat.Header'), ('Accounts_Edit', 'Accounts_Edit' + TT),
+               ('Voicemail_Call', 'Voicemail_Call.Content')]:
+    mac(k, win=win)
+mac('DialFormat_AsTyped', 'כפי שהוקלד', 'As typed')
+mac('DialFormat_IsraeliLocal', 'מספר ישראלי מקומי (050…)', 'Israeli local number (050…)')
+mac('DialFormat_E164', 'פורמט בינלאומי (‎+972…)', 'International format (+972…)')
+mac('AccountEditor_InvalidPhone', 'מספר הטלפון אינו תקין.', 'The phone number is not valid.')
+mac('AccountEditor_InvalidVoicemail', 'מספר התא הקולי אינו תקין (לדוגמה: ‎*97).', 'The voicemail number is not valid (for example: *97).')
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')

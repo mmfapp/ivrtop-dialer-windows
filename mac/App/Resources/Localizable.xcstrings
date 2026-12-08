@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "he",
   "strings": {
+    "AccountEditor.PrimaryButtonText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמירה"
+          }
+        }
+      }
+    },
+    "AccountEditor.Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SIP account"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חשבון SIP"
+          }
+        }
+      }
+    },
+    "AccountEditor_DialFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dial format"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פורמט חיוג"
+          }
+        }
+      }
+    },
+    "AccountEditor_DisplayName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display name"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם תצוגה"
+          }
+        }
+      }
+    },
+    "AccountEditor_DisplayName.PlaceholderText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Office line"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לדוגמה: הקו של המשרד"
+          }
+        }
+      }
+    },
+    "AccountEditor_InvalidPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The phone number is not valid."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר הטלפון אינו תקין."
+          }
+        }
+      }
+    },
+    "AccountEditor_InvalidVoicemail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voicemail number is not valid (for example: *97)."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר התא הקולי אינו תקין (לדוגמה: ‎*97)."
+          }
+        }
+      }
+    },
+    "AccountEditor_PhoneNumber": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone number"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר טלפון"
+          }
+        }
+      }
+    },
+    "AccountEditor_Voicemail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voicemail number"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר תא קולי"
+          }
+        }
+      }
+    },
     "Accounts_AuthStopped": {
       "extractionState": "manual",
       "localizations": {
@@ -48,6 +201,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "התנתקות"
+          }
+        }
+      }
+    },
+    "Accounts_Edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עריכה"
           }
         }
       }
@@ -1646,6 +1816,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "לא ניתן להתחבר"
+          }
+        }
+      }
+    },
+    "DialFormat_AsTyped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As typed"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כפי שהוקלד"
+          }
+        }
+      }
+    },
+    "DialFormat_E164": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "International format (+972…)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פורמט בינלאומי (‎+972…)"
+          }
+        }
+      }
+    },
+    "DialFormat_IsraeliLocal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Israeli local number (050…)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר ישראלי מקומי (050…)"
           }
         }
       }
@@ -4009,6 +4230,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "לא הוגדר חשבון"
+          }
+        }
+      }
+    },
+    "Voicemail_Call": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call voicemail"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיוג לתא הקולי"
           }
         }
       }
