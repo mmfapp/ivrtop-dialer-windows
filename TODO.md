@@ -127,8 +127,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): a manual REGISTER on a registered account no longer sends an
   un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
   Engine tests [10] (new check) and [15] passed on the Mac (72/72).
-- 🟠 Mac: DTMF by SIP INFO (per-account choice in the account editor, RFC 4733 by default); engine test [16] passed on
-  Windows, Codemagic run pending. To check against Asterisk: `dtmf_mode=info` on the endpoint.
+- ✅ Mac, Codemagic run 24 of `macos` (commit 23f6594): DTMF by SIP INFO (per-account choice in the account editor,
+  RFC 4733 by default); engine test [16] passed on the Mac (77/77), Core tests 95/95. To check against Asterisk: `dtmf_mode=info` on the endpoint.
 - 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.

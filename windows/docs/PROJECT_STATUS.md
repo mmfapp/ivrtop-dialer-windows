@@ -10,7 +10,9 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: DTMF by SIP INFO (Codemagic run pending)
+## 2026-12-08 – macOS: DTMF by SIP INFO (passed in Codemagic run 24)
+- Codemagic run 24 of `macos` (commit 23f6594) passed every step: engine tests 77/77 on the Mac ([16] included),
+  Core tests 95/95 (the two new DTMF tests included), app build.
 - Some PBXs (Asterisk endpoints with `dtmf_mode=info`) do not detect RFC 4733 key presses. The Mac engine now sends
   `ivr_call_send_dtmf(..., IVR_DTMF_SIP_INFO)` as one INFO per digit (`application/dtmf-relay`, `Signal=` /
   `Duration=250`, baresip's own format): it sets the account's baresip DTMF mode for that send only and puts it back,
@@ -22,7 +24,8 @@
   Windows still 455). Core tests added (`AccountEditTests`).
 - Spike command `i <digits>`; `mock_pbx.py` logs each INFO. Engine test [16]: INFO for 1, 5, # in order with the
   dtmf-relay body, a bad digit refused with nothing sent, and two engines: the peer received '7' by INFO and '8' by
-  RFC 4733 right after. **Run on Windows** with the local build: passed.
+  RFC 4733 right after. Passed on Windows and on the Mac (run 24).
+- To check against Asterisk: `dtmf_mode=info` on the endpoint.
 
 ## 2026-12-08 – macOS engine: manual re-REGISTER without un-REGISTER (Fail2Ban) (passed in Codemagic run 23)
 - Codemagic run 23 of `macos` (commit 0cbfb82; run 22 was cancelled while queued, this run covers both steps) passed
