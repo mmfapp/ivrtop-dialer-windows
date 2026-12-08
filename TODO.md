@@ -108,8 +108,18 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   letters on the keys), a port of Windows `T9` / `DialerViewModel`; shared vectors `t9.json` pass on Windows.
 - ✅ Mac app, Codemagic run 13 of `macos` (commit 79d9597): blind transfer (REFER) from a call; engine test [7] against the
   mock PBX (accepted / refused) passed on the Mac. Next: attended transfer (needs a second call).
-- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): BLF Extensions page (monitored extensions, their state, call
+- ✅ Mac app, Codemagic run 14 of `macos` (commit e812050): BLF Extensions page (monitored extensions, their state, call
   button) and monitored extensions as quick targets in the transfer panel. To check against Asterisk: hints for the extensions.
+- 🟠 Mac (2026-12-08, written, needs a Codemagic run): voicemail (MWI) count per account and a notification, and Fail2Ban for
+  SUBSCRIBE (libre patch `mac/patches/re-sipsub-auth.patch`, one failed attempt after a password change on the PBX, no
+  un-SUBSCRIBE at quit / account removal). Engine tests [8] [9] [10] passed on the local Windows engine build.
+- 🟢 Mac engine: unsolicited MWI NOTIFYs (no SUBSCRIBE) get 481 from libre. Check how the PBX sends MWI (Asterisk
+  `mailboxes` on the endpoint = unsolicited, on the AOR = SUBSCRIBE) before adding a listener (another libre patch).
+- 🟢 Mac app: voicemail number per account and "Call voicemail" (needs an account editor on the Mac, or the NOTIFY's
+  `Message-Account` passed through the C ABI).
+- 🟢 Mac engine: a manual REGISTER on an account that is already registered sends un-REGISTER + REGISTER (libre
+  replaces the sipreg): with a wrong password that is 2 failed attempts at once. Within the limit of 2; consider a plain refresh.
+- 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.
 - 🟢 Mac app: optional macOS Contacts lookup.

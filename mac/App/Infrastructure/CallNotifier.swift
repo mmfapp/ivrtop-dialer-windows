@@ -17,6 +17,7 @@ final class CallNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     static let incomingCategory = "incoming-call"
     static let missedCategory = "missed-call"
+    static let voicemailCategory = "voicemail"
 
     var onAction: ((Action) -> Void)?
 
@@ -68,6 +69,17 @@ final class CallNotifier: NSObject, UNUserNotificationCenterDelegate {
         post(UNNotificationRequest(identifier: "missed-" + UUID().uuidString, content: c, trigger: nil), fallbackToWindow: false)
     }
 
+    /// New voicemail (MWI): one notification per account, replaced when the count changes. A click opens the app.
+    func showVoicemail(account id: UUID, count: Int, accountName: String?) {
+        let c = UNMutableNotificationContent()
+        c.title = String(localized: "Notify_Voicemail")
+        c.body = localized("Notify_VoicemailBody", String(count))
+        if let accountName { c.subtitle = accountName }
+        c.categoryIdentifier = Self.voicemailCategory
+        c.sound = nil
+        post(UNNotificationRequest(identifier: "vm-" + id.uuidString, content: c, trigger: nil), fallbackToWindow: false)
+    }
+
     /// "Name ⁦number⁩", or just the number; the number always reads left to right inside Hebrew text.
     static func callerLine(title: String, number: String) -> String {
         let ltrNumber = "\u{2066}\(number)\u{2069}"
@@ -92,10 +104,11 @@ final class CallNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - UNUserNotificationCenterDelegate
 
-    /// The app is in front: an incoming call is already on screen; a missed call still gets a banner.
+    /// The app is in front: an incoming call is already on screen; a missed call or new voicemail still gets a banner.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler(notification.request.content.categoryIdentifier == Self.missedCategory ? [.banner, .list] : [])
+        let category = notification.request.content.categoryIdentifier
+        completionHandler(category == Self.missedCategory || category == Self.voicemailCategory ? [.banner, .list] : [])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

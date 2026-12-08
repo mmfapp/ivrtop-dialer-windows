@@ -2721,6 +2721,40 @@
         }
       }
     },
+    "Notify_Voicemail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New voicemail"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הודעה חדשה בתא הקולי"
+          }
+        }
+      }
+    },
+    "Notify_VoicemailBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ new messages"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ הודעות חדשות"
+          }
+        }
+      }
+    },
     "Outcome_Answered": {
       "extractionState": "manual",
       "localizations": {
@@ -3975,6 +4009,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "לא הוגדר חשבון"
+          }
+        }
+      }
+    },
+    "Voicemail_NewMessages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new messages"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הודעות חדשות"
+          }
+        }
+      }
+    },
+    "Voicemail_Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voicemail"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תא קולי"
           }
         }
       }

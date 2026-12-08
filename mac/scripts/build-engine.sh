@@ -43,6 +43,18 @@ clone https://github.com/xiph/opus.git       "$OPUS_TAG"    "$SRC/opus"
 clone https://github.com/baresip/re.git      "$RE_TAG"      "$B/re"
 clone https://github.com/baresip/baresip.git "$BARESIP_TAG" "$B/baresip"
 
+# Our libre patches (mac/patches/re-*.patch), applied once (a cached checkout may have them already).
+# re-sipsub-auth.patch: a SUBSCRIBE whose credentials are rejected ends at once (no retry every minute, no
+# un-SUBSCRIBE), and sipsub_ivr_forget() lets the engine drop a subscription silently (Fail2Ban).
+for p in "$ROOT"/mac/patches/re-*.patch; do
+  if git -C "$B/re" apply --reverse --check "$p" 2>/dev/null; then
+    echo "libre patch already applied: $(basename "$p")"
+  else
+    git -C "$B/re" apply "$p"
+    echo "libre patch applied: $(basename "$p")"
+  fi
+done
+
 # ---------------------------------------------------------------- OpenSSL (static, per arch, then lipo)
 OSSL="$DEPS/openssl-$OPENSSL_TAG"
 if [ ! -f "$OSSL/lib/libssl.a" ]; then

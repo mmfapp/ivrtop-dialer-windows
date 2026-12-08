@@ -16,6 +16,8 @@
  *    retry timer and, because the account is not registered, sends nothing. RegistrationManager owns all retries,
  *    exactly like reg_retry_interval = 0 in the PJSIP build.
  *  - Successful registrations still refresh on their own (as PJSIP does).
+ *  - SUBSCRIBE (BLF, MWI) authenticates with the same password: see "subscriptions" below and
+ *    mac/patches/re-sipsub-auth.patch. A rejected REGISTER or SUBSCRIBE stops all of the account's subscriptions.
  *
  * Secrets: the password never goes into the AOR string or any log. It is passed with account_set_auth_pass().
  */
@@ -25,6 +27,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <re.h>
 #define DEBUG_MODULE "ivr"
 #define DEBUG_LEVEL 4
@@ -50,12 +53,21 @@
 /* implemented per platform: ivr_sysroots_win.c / ivr_sysroots_apple.c */
 int ivr_load_system_roots(struct tls *tls);
 
+/* added to libre by mac/patches/re-sipsub-auth.patch: releasing the subscription afterwards sends no un-SUBSCRIBE */
+void sipsub_ivr_forget(struct sipsub *sub);
+
 typedef struct ivr_acc {
     int        used;
     struct ua *ua;
     int        regint;
     int        unregistering;
     struct tmr stop_tmr;
+    int            subs_blocked;    /* the PBX rejected the credentials: no SUBSCRIBE until a REGISTER succeeds */
+    struct sipsub *mwi_sub;         /* "message-summary" subscription (RFC 3842) */
+    struct tmr     mwi_tmr;
+    int            mwi_failc;
+    int            mwi_queued;      /* waiting for its SUBSCRIBE slot */
+    int            mwi_unsupported; /* 404 / 405 / 489: the PBX has no mailbox for us; not asked again */
 } ivr_acc;
 
 typedef struct ivr_call {
@@ -78,6 +90,8 @@ typedef struct ivr_buddy {
     int            failc;
     int            auth_failed;  /* 401/403/407: no retry until the next successful REGISTER (Fail2Ban) */
     int            state;        /* last reported ivr_blf */
+    int            acc;          /* account of the current subscription, -1 = none */
+    int            queued;       /* waiting for its SUBSCRIBE slot */
 } ivr_buddy;
 
 /* one entry per input or output device of the platform driver (a snapshot; see ivr_audio_refresh) */
@@ -97,6 +111,10 @@ static ivr_buddy     g_buddy[IVR_MAX_BUDDIES];
 static ivr_dev       g_dev[IVR_MAX_DEVS];
 static int           g_dev_count;
 static void          buddies_kick(void);
+static void          mwi_kick(int a);
+static void          subs_block(int a);
+static void          buddy_queue(ivr_buddy *b);
+static struct sipsub *subs_drop(struct sipsub *sub);
 static thrd_t        g_thread;
 static mtx_t         g_start_mtx;
 static cnd_t         g_start_cnd;
@@ -106,6 +124,19 @@ static volatile int  g_running;
 static char          g_conf[2048];
 static char          g_ua_name[128];
 static struct log    g_log;
+static struct mqueue *g_wake;       /* wakes the engine loop after an API thread started a timer */
+
+/* The engine loop sleeps until its next timer or socket event: a timer started from an API thread (under
+   re_thread_enter) would wait for that. Call after such a tmr_start. */
+static void engine_wake(void)
+{
+    if (g_wake) (void)mqueue_push(g_wake, 0, NULL);
+}
+
+static void wake_handler(int id, void *data, void *arg)
+{
+    (void)id; (void)data; (void)arg;   /* waking up is all it is for: due timers run next */
+}
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -290,7 +321,9 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         }
         else {
             if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), g_acc[a].regint, 1);
+            g_acc[a].subs_blocked = 0;   /* the PBX accepted the credentials */
             buddies_kick();   /* registered: start BLF subscriptions that are waiting (and clear auth stops) */
+            mwi_kick(a);
         }
         break;
 
@@ -298,6 +331,10 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         if (a < 0) break;
         g_acc[a].unregistering = 0;
         if (g_cb.on_reg_state) g_cb.on_reg_state(a, code_from_text(txt), reason_from_text(txt), 0, 0);
+        {
+            int code = code_from_text(txt);
+            if (code == 401 || code == 403 || code == 407) subs_block(a);   /* stop its subscriptions too */
+        }
         /* Fail2Ban: no automatic retry. Stop after this handler returns (we are inside sipreg's response handler). */
         tmr_start(&g_acc[a].stop_tmr, 0, stop_reg_handler, &g_acc[a]);
         break;
@@ -392,10 +429,6 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         }
         break;
 
-    case BEVENT_MWI_NOTIFY:
-        /* TODO(spike): parse "Messages-Waiting / Voice-Message: n/m" from txt */
-        break;
-
     default:
         break;
     }
@@ -410,6 +443,9 @@ static int engine_thread(void *arg)
     (void)arg;
 
     err = libre_init();
+    if (err) goto out;
+
+    err = mqueue_alloc(&g_wake, wake_handler, NULL);
     if (err) goto out;
 
     dbg_init(DBG_WARNING, DBG_NONE);
@@ -460,13 +496,15 @@ static int engine_thread(void *arg)
     /* teardown, on the engine thread */
     for (int i = 0; i < IVR_MAX_ACCOUNTS; i++) {
         tmr_cancel(&g_acc[i].stop_tmr);
+        tmr_cancel(&g_acc[i].mwi_tmr);
+        g_acc[i].mwi_sub = subs_drop(g_acc[i].mwi_sub);
         g_acc[i].used = 0;
         g_acc[i].ua = NULL;
     }
     memset(g_call, 0, sizeof(g_call));
     for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
         tmr_cancel(&g_buddy[i].tmr);
-        g_buddy[i].sub = mem_deref(g_buddy[i].sub);
+        g_buddy[i].sub = subs_drop(g_buddy[i].sub);
         g_buddy[i].used = 0;
     }
     bevent_unregister(event_handler);
@@ -476,6 +514,7 @@ static int engine_thread(void *arg)
     baresip_close();
     mod_close();
     log_unregister_handler(&g_log);
+    g_wake = mem_deref(g_wake);
     libre_close();
     return err;
 }
@@ -563,10 +602,14 @@ IVR_API int IVR_CALL ivr_shutdown(void)
 {
     if (!g_running) return 0;
     re_thread_enter();
-    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {        /* un-SUBSCRIBE (Expires: 0) while the loop still runs */
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {        /* dropped silently: see subs_drop() */
         tmr_cancel(&g_buddy[i].tmr);
-        g_buddy[i].sub = mem_deref(g_buddy[i].sub);
+        g_buddy[i].sub = subs_drop(g_buddy[i].sub);
         g_buddy[i].used = 0;
+    }
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++) {
+        tmr_cancel(&g_acc[i].mwi_tmr);
+        g_acc[i].mwi_sub = subs_drop(g_acc[i].mwi_sub);
     }
     ua_stop_all(false);   /* hangs up calls and unregisters; re_main exits when done */
     re_thread_leave();
@@ -676,6 +719,7 @@ IVR_API int IVR_CALL ivr_account_add(const ivr_account_config *cfg, int *out_acc
 
     memset(&g_acc[slot], 0, sizeof(g_acc[slot]));
     tmr_init(&g_acc[slot].stop_tmr);
+    tmr_init(&g_acc[slot].mwi_tmr);
     g_acc[slot].used = 1;
     g_acc[slot].ua = ua;
     g_acc[slot].regint = cfg->reg_expires > 0 ? cfg->reg_expires : 300;
@@ -702,6 +746,16 @@ IVR_API int IVR_CALL ivr_account_remove(int acc_id)
     if (acc_id < 0 || acc_id >= IVR_MAX_ACCOUNTS || !g_acc[acc_id].used) return EINVAL;
     re_thread_enter();
     tmr_cancel(&g_acc[acc_id].stop_tmr);
+    tmr_cancel(&g_acc[acc_id].mwi_tmr);
+    g_acc[acc_id].mwi_sub = subs_drop(g_acc[acc_id].mwi_sub);   /* silently: the password may be the old one */
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {                  /* BLF moves to another registered account */
+        ivr_buddy *b = &g_buddy[i];
+        if (!b->used || b->acc != acc_id) continue;
+        b->sub = subs_drop(b->sub);
+        b->acc = -1;
+        buddy_queue(b);
+    }
+    engine_wake();
     mem_deref(g_acc[acc_id].ua);   /* destructor un-REGISTERs if registered */
     g_acc[acc_id].used = 0;
     g_acc[acc_id].ua = NULL;
@@ -1063,6 +1117,80 @@ IVR_API int IVR_CALL ivr_audio_capture_level(void) { return 0; }
 IVR_API int IVR_CALL ivr_audio_echo_test(int enable) { (void)enable; return IVR_E_NOTSUP; }
 IVR_API int IVR_CALL ivr_codec_set_priority(const char *codec_id, int priority) { (void)codec_id; (void)priority; return IVR_E_NOTSUP; }
 
+/* ------------------------------------------------------------------ subscriptions (BLF, MWI) and Fail2Ban
+ *
+ * A SUBSCRIBE authenticates with the account password, like a REGISTER, and libre asks for the password only once
+ * per subscription. When the password changes on the PBX, every refresh would fail, and stock libre retries a failed
+ * refresh every minute, 7 times. So:
+ *  - mac/patches/re-sipsub-auth.patch: a subscription whose credentials are rejected ends at once, with no retry and
+ *    no un-SUBSCRIBE;
+ *  - a rejection (of a SUBSCRIBE or of a REGISTER) stops every subscription of that account at once and silently
+ *    (sipsub_ivr_forget), until the account registers again;
+ *  - new SUBSCRIBEs go out at least IVR_SUB_GAP_MS apart (checked when one is about to be sent), so their refreshes
+ *    stay apart too: the first rejected refresh stops the others before they are sent (two round trips must fit in
+ *    the gap). One failed attempt, not one per extension;
+ *  - an un-SUBSCRIBE goes out only when the app removes one extension. At shutdown and when an account is removed
+ *    (a new setup link usually brings a new password) subscriptions are dropped silently: un-SUBSCRIBEs with a
+ *    password that changed on the PBX would all fail at once. The PBX ends them itself when they expire or a
+ *    NOTIFY is not answered.
+ */
+#define IVR_SUB_GAP_MS 750
+
+static uint64_t g_sub_last;   /* tmr_jiffies() of the last new SUBSCRIBE */
+
+/* Takes the SUBSCRIBE slot: 0 = send now, else the milliseconds to wait. Checked right before sending, because
+   timers started from an API thread can all fire at once when the engine loop wakes up. */
+static uint64_t sub_slot_wait(void)
+{
+    uint64_t now = tmr_jiffies();
+    if (g_sub_last && now < g_sub_last + IVR_SUB_GAP_MS) return g_sub_last + IVR_SUB_GAP_MS - now;
+    g_sub_last = now;
+    return 0;
+}
+
+/* Releases a subscription without an un-SUBSCRIBE. Returns NULL. */
+static struct sipsub *subs_drop(struct sipsub *sub)
+{
+    if (sub) sipsub_ivr_forget(sub);
+    return mem_deref(sub);
+}
+
+static int sub_auth_rejected(const struct sip_msg *msg)
+{
+    return msg && (msg->scode == 401 || msg->scode == 403 || msg->scode == 407);
+}
+
+/* The first registered account whose credentials were not rejected since, or -1. */
+static int sub_account(void)
+{
+    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++)
+        if (g_acc[i].used && !g_acc[i].subs_blocked && ua_isregistered(g_acc[i].ua)) return i;
+    return -1;
+}
+
+static int sub_auth_handler(char **username, char **password, const char *realm, void *arg)
+{
+    return account_auth(arg, username, password, realm);
+}
+
+static uint32_t sub_backoff(int *failc)
+{
+    uint32_t f = (uint32_t)(*failc < 5 ? *failc : 5);
+    uint32_t wait = 60u << f;                              /* 1, 2, 4 .. 30 min */
+    (*failc)++;
+    return wait > 1800 ? 1800 : wait;
+}
+
+/* case-insensitive: does the n-character text p start with prefix? */
+static int starts_ci(const char *p, size_t n, const char *prefix)
+{
+    size_t k = strlen(prefix);
+    if (n < k) return 0;
+    for (size_t i = 0; i < k; i++)
+        if (tolower((unsigned char)p[i]) != tolower((unsigned char)prefix[i])) return 0;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ presence / BLF
  *
  * SUBSCRIBE to the "presence" event package (PIDF) with the first registered account, like pjsua buddies in the
@@ -1104,11 +1232,6 @@ static int pidf_to_blf(const char *body, char *note, size_t cap)
     return IVR_BLF_UNKNOWN;
 }
 
-static int buddy_auth_handler(char **username, char **password, const char *realm, void *arg)
-{
-    return account_auth(arg, username, password, realm);
-}
-
 static void buddy_notify_handler(struct sip *sip, const struct sip_msg *msg, void *arg)
 {
     ivr_buddy *b = arg;
@@ -1135,47 +1258,44 @@ static void buddy_notify_handler(struct sip *sip, const struct sip_msg *msg, voi
 static void buddy_tmr_handler(void *arg);
 static void buddy_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg);
 
-static uint32_t buddy_backoff(ivr_buddy *b)
-{
-    uint32_t f = (uint32_t)(b->failc < 5 ? b->failc : 5);
-    uint32_t wait = 60u << f;                              /* 1, 2, 4 .. 30 min */
-    b->failc++;
-    return wait > 1800 ? 1800 : wait;
-}
-
 static int buddy_subscribe(ivr_buddy *b)
 {
-    struct ua *ua = NULL;
+    int a = sub_account();
+    struct ua *ua;
     const char *routev[1];
+    int err;
 
-    for (int i = 0; i < IVR_MAX_ACCOUNTS; i++)
-        if (g_acc[i].used && ua_isregistered(g_acc[i].ua)) { ua = g_acc[i].ua; break; }
-    if (!ua) return ENOENT;   /* waits; buddies_kick() runs on the next successful REGISTER */
-
+    if (a < 0) return ENOENT;   /* waits; buddies_kick() runs on the next successful REGISTER */
+    ua = g_acc[a].ua;
     routev[0] = ua_outbound(ua);
-    return sipevent_subscribe(&b->sub, uag_sipevent_sock(), b->uri, NULL, account_aor(ua_account(ua)),
-                              "presence", NULL, 600, ua_cuser(ua), routev, routev[0] ? 1 : 0,
-                              buddy_auth_handler, ua_account(ua), true, NULL,
-                              buddy_notify_handler, buddy_close_handler, b, "Accept: application/pidf+xml\r\n");
+    err = sipevent_subscribe(&b->sub, uag_sipevent_sock(), b->uri, NULL, account_aor(ua_account(ua)),
+                             "presence", NULL, 600, ua_cuser(ua), routev, routev[0] ? 1 : 0,
+                             sub_auth_handler, ua_account(ua), true, NULL,
+                             buddy_notify_handler, buddy_close_handler, b, "Accept: application/pidf+xml\r\n");
+    if (!err) b->acc = a;
+    return err;
 }
 
 static void buddy_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg)
 {
     ivr_buddy *b = arg;
     int id = (int)(b - g_buddy);
+    int a = b->acc;
     uint32_t wait;
 
     b->sub = mem_deref(b->sub);
+    b->acc = -1;
 
-    if (msg && (msg->scode == 401 || msg->scode == 403 || msg->scode == 407)) {
+    if (sub_auth_rejected(msg)) {
         b->auth_failed = 1;   /* Fail2Ban: stop; buddies_kick() clears it after the next successful REGISTER */
         buddy_report(id, IVR_BLF_UNKNOWN, "");
+        subs_block(a);        /* and every other subscription that uses these credentials */
         return;
     }
     if (substate && substate->reason == SIPEVENT_DEACTIVATED) wait = 5;          /* resubscribe soon (RFC 6665) */
     else if (substate && substate->reason == SIPEVENT_TIMEOUT) wait = 5;
     else if (substate && pl_isset(&substate->retry_after)) wait = pl_u32(&substate->retry_after);
-    else wait = buddy_backoff(b);
+    else wait = sub_backoff(&b->failc);
     (void)err;
     buddy_report(id, IVR_BLF_UNKNOWN, "");
     tmr_start(&b->tmr, (uint64_t)wait * 1000, buddy_tmr_handler, b);
@@ -1184,11 +1304,27 @@ static void buddy_close_handler(int err, const struct sip_msg *msg, const struct
 static void buddy_tmr_handler(void *arg)
 {
     ivr_buddy *b = arg;
+    uint64_t wait;
     int err;
+    b->queued = 0;
     if (!b->used || b->sub || b->auth_failed) return;
+    if (sub_account() < 0) return;   /* no registered account: wait for buddies_kick() */
+    if ((wait = sub_slot_wait()) != 0) {
+        b->queued = 1;
+        tmr_start(&b->tmr, wait, buddy_tmr_handler, b);
+        return;
+    }
     err = buddy_subscribe(b);
     /* ENOENT = no registered account: wait for buddies_kick(); other errors: back off */
-    if (err && err != ENOENT) tmr_start(&b->tmr, (uint64_t)buddy_backoff(b) * 1000, buddy_tmr_handler, b);
+    if (err && err != ENOENT) tmr_start(&b->tmr, (uint64_t)sub_backoff(&b->failc) * 1000, buddy_tmr_handler, b);
+}
+
+/* SUBSCRIBE as soon as a slot is free (sub_slot_wait) */
+static void buddy_queue(ivr_buddy *b)
+{
+    tmr_cancel(&b->tmr);
+    b->queued = 1;
+    tmr_start(&b->tmr, 0, buddy_tmr_handler, b);
 }
 
 /* engine thread, after a successful REGISTER */
@@ -1196,11 +1332,10 @@ static void buddies_kick(void)
 {
     for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
         ivr_buddy *b = &g_buddy[i];
-        if (!b->used || b->sub) continue;
+        if (!b->used || b->sub || b->queued) continue;
         b->auth_failed = 0;
         b->failc = 0;
-        tmr_cancel(&b->tmr);
-        (void)buddy_subscribe(b);
+        buddy_queue(b);
     }
 }
 
@@ -1225,10 +1360,11 @@ IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id)
         memset(b, 0, sizeof(*b));
         tmr_init(&b->tmr);
         b->used = 1;
+        b->acc = -1;
         snprintf(b->uri, sizeof(b->uri), "%s", uri);
         *out_buddy_id = slot;
-        int e = buddy_subscribe(b);
-        if (e && e != ENOENT) err = e, b->used = 0;   /* ENOENT = no registered account yet: subscribes later */
+        buddy_queue(b);   /* spaced out; without a registered account it waits for buddies_kick() */
+        engine_wake();
     }
     re_thread_leave();
     return err;
@@ -1245,4 +1381,168 @@ IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id)
     g_buddy[buddy_id].used = 0;
     re_thread_leave();
     return 0;
+}
+
+/* ------------------------------------------------------------------ MWI (RFC 3842)
+ *
+ * One "message-summary" SUBSCRIBE per account with mwi on, once the account registered (pjsua does the same on
+ * Windows). Not handled yet: unsolicited MWI NOTIFYs (no SUBSCRIBE); libre answers them 481 before an application
+ * listener sees them.
+ */
+
+/* "Voice-Message: 2/8 (0/2)" = 2 new, 8 old (urgent in brackets); only "Messages-Waiting: yes" = 1 new. The same
+   results as on_mwi_info() in the PJSIP wrapper. Header names in any case. */
+static void mwi_parse(const char *body, int *nw, int *old)
+{
+    int voice = 0, waiting = 0;
+    const char *p = body;
+
+    *nw = 0;
+    *old = 0;
+    while (*p) {
+        size_t n = strcspn(p, "\r\n");
+        if (starts_ci(p, n, "Voice-Message:")) {
+            const char *v = p + 14;
+            char *e;
+            long a, b = 0;
+            while (*v == ' ' || *v == '\t') v++;
+            a = strtol(v, &e, 10);
+            if (e != v) {
+                if (*e == '/') b = strtol(e + 1, NULL, 10);
+                *nw  = a < 0 ? 0 : a > 9999 ? 9999 : (int)a;
+                *old = b < 0 ? 0 : b > 9999 ? 9999 : (int)b;
+                voice = 1;
+            }
+        }
+        else if (starts_ci(p, n, "Messages-Waiting:")) {
+            const char *v = p + 17;
+            while (*v == ' ' || *v == '\t') v++;
+            waiting = starts_ci(v, n - (size_t)(v - p), "yes");
+        }
+        p += n;
+        while (*p == '\r' || *p == '\n') p++;
+    }
+    if (!voice && waiting) *nw = 1;
+}
+
+static void mwi_tmr_handler(void *arg);
+
+static void mwi_notify_handler(struct sip *sip, const struct sip_msg *msg, void *arg)
+{
+    ivr_acc *acc = arg;
+    int a = (int)(acc - g_acc);
+    const struct sip_hdr *ct = sip_msg_hdr(msg, SIP_HDR_CONTENT_TYPE);
+    char body[2048];
+    size_t n = mbuf_get_left(msg->mb);
+    int nw, old;
+
+    if (ct && !starts_ci(ct->val.p, ct->val.l, "application/simple-message-summary")) {
+        sip_treplyf(NULL, NULL, sip, msg, false, 415, "Unsupported Media Type",
+                    "Accept: application/simple-message-summary\r\nContent-Length: 0\r\n\r\n");
+        return;
+    }
+    (void)sip_treply(NULL, sip, msg, 200, "OK");
+    acc->mwi_failc = 0;
+
+    if (!ct || n == 0) return;   /* empty NOTIFY (pending) */
+    if (n >= sizeof(body)) n = sizeof(body) - 1;
+    memcpy(body, mbuf_buf(msg->mb), n);
+    body[n] = 0;
+    mwi_parse(body, &nw, &old);
+    if (g_cb.on_mwi) g_cb.on_mwi(a, nw, old);
+}
+
+static void mwi_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg)
+{
+    ivr_acc *acc = arg;
+    int a = (int)(acc - g_acc);
+    uint32_t wait;
+    (void)err;
+
+    acc->mwi_sub = mem_deref(acc->mwi_sub);
+
+    if (sub_auth_rejected(msg)) {
+        subs_block(a);   /* Fail2Ban: this account's subscriptions wait for the next successful REGISTER */
+        return;
+    }
+    if (msg && (msg->scode == 404 || msg->scode == 405 || msg->scode == 489)) {
+        acc->mwi_unsupported = 1;   /* no mailbox on the PBX for this account: do not ask on every REGISTER */
+        emit_log(3, "MWI: the PBX has no voicemail subscription for this account\n");
+        return;
+    }
+    if (substate && substate->reason == SIPEVENT_DEACTIVATED) wait = 5;
+    else if (substate && substate->reason == SIPEVENT_TIMEOUT) wait = 5;
+    else if (substate && pl_isset(&substate->retry_after)) wait = pl_u32(&substate->retry_after);
+    else wait = sub_backoff(&acc->mwi_failc);
+    tmr_start(&acc->mwi_tmr, (uint64_t)wait * 1000, mwi_tmr_handler, acc);
+}
+
+static int mwi_subscribe(int a)
+{
+    struct ua *ua = g_acc[a].ua;
+    struct account *acc = ua_account(ua);
+    const char *routev[1];
+    char uri[512];
+
+    if (g_acc[a].subs_blocked || !ua_isregistered(ua)) return ENOENT;
+    /* the account's own URI with its parameters: ;transport=tls stays, never a weaker transport than REGISTER */
+    if (re_snprintf(uri, sizeof(uri), "%H", uri_encode, account_luri(acc)) <= 0) return EINVAL;
+    routev[0] = ua_outbound(ua);
+    return sipevent_subscribe(&g_acc[a].mwi_sub, uag_sipevent_sock(), uri, NULL, account_aor(acc),
+                              "message-summary", NULL, 600, ua_cuser(ua), routev, routev[0] ? 1 : 0,
+                              sub_auth_handler, acc, true, NULL, mwi_notify_handler, mwi_close_handler, &g_acc[a],
+                              "Accept: application/simple-message-summary\r\n");
+}
+
+static void mwi_tmr_handler(void *arg)
+{
+    ivr_acc *acc = arg;
+    uint64_t wait;
+    int err;
+    acc->mwi_queued = 0;
+    if (!acc->used || acc->mwi_sub || acc->mwi_unsupported) return;
+    if (acc->subs_blocked || !ua_isregistered(acc->ua)) return;   /* waits for mwi_kick() */
+    if ((wait = sub_slot_wait()) != 0) {
+        acc->mwi_queued = 1;
+        tmr_start(&acc->mwi_tmr, wait, mwi_tmr_handler, acc);
+        return;
+    }
+    err = mwi_subscribe((int)(acc - g_acc));
+    /* ENOENT = not registered (or blocked): wait for mwi_kick(); other errors: back off */
+    if (err && err != ENOENT) tmr_start(&acc->mwi_tmr, (uint64_t)sub_backoff(&acc->mwi_failc) * 1000, mwi_tmr_handler, acc);
+}
+
+/* engine thread, after account a registered */
+static void mwi_kick(int a)
+{
+    ivr_acc *acc = &g_acc[a];
+    if (!acc->used || acc->mwi_sub || acc->mwi_queued || acc->mwi_unsupported) return;
+    if (!account_mwi(ua_account(acc->ua))) return;
+    acc->mwi_failc = 0;
+    tmr_cancel(&acc->mwi_tmr);
+    acc->mwi_queued = 1;
+    tmr_start(&acc->mwi_tmr, 0, mwi_tmr_handler, acc);
+}
+
+/* The PBX rejected account a's credentials (a REGISTER or a SUBSCRIBE): stop all its subscriptions now, without
+   un-SUBSCRIBE, until it registers again (Fail2Ban). */
+static void subs_block(int a)
+{
+    if (a < 0 || a >= IVR_MAX_ACCOUNTS || !g_acc[a].used) return;
+    if (!g_acc[a].subs_blocked)
+        emit_log(2, "subscriptions stopped: the PBX rejected the credentials (until the next successful REGISTER)\n");
+    g_acc[a].subs_blocked = 1;
+    tmr_cancel(&g_acc[a].mwi_tmr);
+    g_acc[a].mwi_queued = 0;
+    g_acc[a].mwi_sub = subs_drop(g_acc[a].mwi_sub);
+    for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
+        ivr_buddy *b = &g_buddy[i];
+        if (!b->used || b->acc != a) continue;
+        tmr_cancel(&b->tmr);
+        b->queued = 0;
+        b->sub = subs_drop(b->sub);
+        b->acc = -1;
+        b->auth_failed = 1;
+        buddy_report(i, IVR_BLF_UNKNOWN, "");
+    }
 }

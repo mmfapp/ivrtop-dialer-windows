@@ -15,6 +15,8 @@ enum EngineEvent {
     case transfer(call: Int32, code: Int, isFinal: Bool)
     /// A monitored extension changed state (BLF). note: the PBX's PIDF note ("Ready", "On the phone", ...).
     case buddy(id: Int32, state: BlfState, note: String)
+    /// Voicemail counts (MWI) of an account: the engine subscribes after the account registered.
+    case mwi(account: Int32, newMessages: Int, oldMessages: Int)
 }
 
 /// Swift side of the ivrtop_sip C ABI (implemented over baresip in mac/native/ivrtop_sip_baresip.c).
@@ -66,6 +68,9 @@ final class SipEngine {
         }
         cb.on_buddy_state = { id, state, note in
             SipEngine.post(.buddy(id: id, state: BlfState(engineValue: Int(state)), note: SipEngine.text(note)))
+        }
+        cb.on_mwi = { acc, newMessages, oldMessages in
+            SipEngine.post(.mwi(account: acc, newMessages: Int(newMessages), oldMessages: Int(oldMessages)))
         }
         cb.on_transfer_status = { call, code, isFinal in
             SipEngine.post(.transfer(call: call, code: Int(code), isFinal: isFinal != 0))

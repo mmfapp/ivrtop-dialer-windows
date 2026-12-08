@@ -5,7 +5,7 @@
 #
 # Two engine instances call each other on the machine's LAN address (baresip ignores 127.0.0.1), with
 # IVR_TEST_AUDIO=1 (440 Hz tone instead of the microphone, received audio to a WAV file: no audio devices needed).
-# BLF and the Fail2Ban stop run against mac/spike/mock_pbx.py. Logs: mac/build/test-logs. Exit code 1 if any check fails.
+# BLF, MWI, transfer and the Fail2Ban stops run against mac/spike/mock_pbx.py. Logs: mac/build/test-logs. Exit code 1 if any check fails.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -125,6 +125,38 @@ Y="$LOGS/xfer-fail.alice.log"
 check "transfer reported failed (486)"      has "$Y" "\[transfer\] call=0 code=486 final=1"
 check "call still up after the failure"     has "$Y" "codec=PCMU"
 check "BYE after the user hangs up"         has "$LOGS/xfer-fail.mock.log" "<- BYE"
+
+echo "[8] MWI (voicemail): message-summary SUBSCRIBE after REGISTER, counts reach the app"
+python3 -I "$MOCK" "$IP" 5070 --seconds 10 > "$LOGS/mwi.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/mwi.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+W="$LOGS/mwi.alice.log"
+check "MWI NOTIFY sent by the PBX"          has "$LOGS/mwi.mock.log" "NOTIFY MWI 2/5"
+check "2 new / 5 old reported"              has "$W" "\[mwi\] acc=0 new=2 old=5"
+check "then 0 new / 7 old reported"         has "$W" "\[mwi\] acc=0 new=0 old=7"
+
+echo "[9] Fail2Ban: the password changes on the PBX while subscribed (MWI + 2 BLF) -> one failed SUBSCRIBE, no more"
+python3 -I "$MOCK" "$IP" 5070 --sub-expires 6 --auth-fail-after 6 --seconds 16 > "$LOGS/pwchange.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nb 102\nw 18000\nq\n" | limit 30 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pwchange.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+Z="$LOGS/pwchange.alice.log"
+check "subscribed before the change"        bash -c "grep -aq 'AVAILABLE \"Ready\"' '$Z' && grep -aq 'new=2 old=5' '$Z'"
+check "subscriptions stopped"               has "$Z" "subscriptions stopped"
+check "extensions back to UNKNOWN"          has "$Z" "\[blf\] buddy=1 UNKNOWN"
+check "after the change: 1 challenged SUBSCRIBE, no other request" \
+                                            has "$LOGS/pwchange.mock.log" "late: {'SUBSCRIBE': 1, 'SUBSCRIBE with auth': 1}"
+
+echo "[10] Fail2Ban: a re-REGISTER is rejected while subscribed -> subscriptions stop without another request"
+python3 -I "$MOCK" "$IP" 5070 --auth-fail-after 5 --seconds 14 > "$LOGS/regrej.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 4000\nr\nw 9000\nq\n" | limit 25 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/regrej.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+R="$LOGS/regrej.alice.log"
+check "401 reported to the app"             has "$R" "code=401"
+check "subscriptions stopped"               has "$R" "subscriptions stopped"
+check "no SUBSCRIBE after the rejection"    bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qv SUBSCRIBE"
 
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"

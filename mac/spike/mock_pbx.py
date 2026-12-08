@@ -3,12 +3,17 @@
 mock_pbx.py - a tiny UDP SIP registrar + presence notifier for testing the baresip engine without a real PBX.
 Spike/test tool only. Never point it at, or use it instead of, a production system.
 
-  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--invite] [--refer CODE] [--seconds N]
+  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--auth-fail-after S] [--sub-expires N] [--invite] [--refer CODE]
+                     [--seconds N]
 
 Default mode: REGISTER -> 200 OK. SUBSCRIBE (Event: presence) -> 200 OK, then NOTIFYs with Asterisk-style PIDF:
 Ready, On the phone, Ringing, On hold, Unavailable (one per second).
 --auth-fail: every REGISTER/SUBSCRIBE gets 401 (as with a wrong password). The log shows how many requests arrive,
 so you can check the engine's Fail2Ban behaviour: one challenged pair, then silence.
+--auth-fail-after S: as --auth-fail, but only S seconds after the start (a password changed on the PBX while the engine
+is registered and subscribed). The totals then also list what arrived after that point ("late").
+--sub-expires N: answer SUBSCRIBEs with Expires: N, so the engine refreshes them after 0.9 * N seconds.
+SUBSCRIBE (Event: message-summary) -> 200 OK, then two MWI NOTIFYs: "Voice-Message: 2/5 (1/0)", then "0/7 (0/0)".
 --invite: 1 s after the first successful REGISTER, send one INVITE to the registered Contact, the way Asterisk does,
 with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603").
 --refer CODE: with --invite, an in-dialog REFER (blind transfer) from the engine gets 202 Accepted, then one NOTIFY whose
@@ -80,6 +85,10 @@ def main():
     ip = sys.argv[1]
     port = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 5070
     auth_fail = "--auth-fail" in sys.argv
+    fail_after = float(sys.argv[sys.argv.index("--auth-fail-after") + 1]) if "--auth-fail-after" in sys.argv else None
+    sub_expires = sys.argv[sys.argv.index("--sub-expires") + 1] if "--sub-expires" in sys.argv else None
+    dialogs = set()    # Call-IDs of subscriptions seen (NOTIFYs only for a new one, not for refreshes)
+    late = {}          # requests after --auth-fail-after
     send_invite = "--invite" in sys.argv
     invite_at = None   # (due_time, addr, Contact URI, To) of the test INVITE
     invite = None      # the test INVITE once sent: branch, Call-ID, From, To, target
@@ -97,19 +106,18 @@ def main():
     while time.time() - t0 < seconds:
         now = time.time()
         while notify_queue and notify_queue[0][0] <= now:
-            _, addr, dlg, note = notify_queue.pop(0)
+            _, addr, dlg, event, ctype, body, label = notify_queue.pop(0)
             dlg["cseq"] += 1
-            body = pidf(dlg["entity"], note)
             msg = (
                 "NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
                 "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %d NOTIFY\r\nContact: <sip:mock@%s:%d>\r\n"
-                "Event: presence\r\nSubscription-State: active;expires=600\r\n"
-                "Content-Type: application/pidf+xml\r\nContent-Length: %d\r\n\r\n%s"
+                "Event: %s\r\nSubscription-State: active;expires=%s\r\n"
+                "Content-Type: %s\r\nContent-Length: %d\r\n\r\n%s"
                 % (dlg["contact"], ip, port, uuid.uuid4().hex[:12], dlg["from"], dlg["to"], dlg["callid"],
-                   dlg["cseq"], ip, port, len(body.encode()), body)
+                   dlg["cseq"], ip, port, event, dlg["expires"], ctype, len(body.encode()), body)
             )
             sock.sendto(msg.encode(), addr)
-            print("%6.1fs -> NOTIFY %s" % (now - t0, note), flush=True)
+            print("%6.1fs -> NOTIFY %s" % (now - t0, label), flush=True)
         while refer_notify and refer_notify[0][0] <= now:
             _, naddr, msg, code = refer_notify.pop(0)
             sock.sendto(msg.encode(), naddr)
@@ -165,7 +173,11 @@ def main():
         print("%6.1fs <- %s #%d%s expires=%s" % (time.time() - t0, method, counts[method], " (with auth)" if authed else "",
                                              get(hdrs, "Expires", "-")), flush=True)
 
-        if auth_fail and method in ("REGISTER", "SUBSCRIBE"):
+        failing = auth_fail or (fail_after is not None and time.time() - t0 >= fail_after)
+        if fail_after is not None and time.time() - t0 >= fail_after:
+            key = method + (" with auth" if authed else "") + (" expires=0" if get(hdrs, "Expires") == "0" else "")
+            late[key] = late.get(key, 0) + 1
+        if failing and method in ("REGISTER", "SUBSCRIBE"):
             reply(sock, addr, hdrs, 401, "Unauthorized",
                   'WWW-Authenticate: Digest realm="mock", nonce="%s", algorithm=MD5, qop="auth"\r\n' % uuid.uuid4().hex)
             continue
@@ -179,17 +191,33 @@ def main():
                 invite_at = (time.time() + 1.0, addr, target, get(hdrs, "To"))
         elif method == "SUBSCRIBE":
             exp = get(hdrs, "Expires", "600")
+            if sub_expires and exp != "0":
+                exp = sub_expires
+            event = (get(hdrs, "Event") or "").split(";")[0].strip().lower()
             totag = "sub" + uuid.uuid4().hex[:6]
+            to = get(hdrs, "To")
+            if ";tag=" in to:   # a refresh in the dialog: keep its tag
+                totag = to.split(";tag=")[1].split(";")[0]
             reply(sock, addr, hdrs, 200, "OK", "Expires: %s\r\nContact: <sip:mock@%s:%d>\r\n" % (exp, ip, port), totag=totag)
-            if exp != "0":
+            callid = get(hdrs, "Call-ID")
+            if exp != "0" and callid not in dialogs:
+                dialogs.add(callid)
                 contact = get(hdrs, "Contact", "").strip("<>").split(">")[0]
-                to = get(hdrs, "To")
                 entity = to.split("<")[-1].split(">")[0] if "<" in to else to.split(";")[0]
                 dlg = {"contact": contact, "from": to + ";tag=" + totag, "to": get(hdrs, "From"),
-                       "callid": get(hdrs, "Call-ID"), "cseq": 0, "entity": entity}
+                       "callid": callid, "cseq": 0, "entity": entity, "expires": exp}
                 base = time.time() + 0.5
-                for i, note in enumerate(["Ready", "On the phone", "Ringing", "On hold", "Unavailable"]):
-                    notify_queue.append((base + i, addr, dlg, note))
+                if event == "message-summary":
+                    for i, (wait, vm) in enumerate([("yes", "2/5 (1/0)"), ("no", "0/7 (0/0)")]):
+                        body = ("Messages-Waiting: %s\r\nMessage-Account: sip:*97@%s\r\nVoice-Message: %s\r\n"
+                                % (wait, ip, vm))
+                        notify_queue.append((base + i, addr, dlg, "message-summary",
+                                             "application/simple-message-summary", body, "MWI " + vm))
+                else:
+                    for i, note in enumerate(["Ready", "On the phone", "Ringing", "On hold", "Unavailable"]):
+                        notify_queue.append((base + i, addr, dlg, "presence", "application/pidf+xml",
+                                             pidf(dlg["entity"], note), note))
+                notify_queue.sort(key=lambda n: n[0])
         elif method == "REFER":
             # In the call's dialog: From / To swap for our NOTIFY; the REFER's CSeq number is the subscription id.
             print("%6.1fs    Refer-To: %s" % (time.time() - t0, get(hdrs, "Refer-To", "")), flush=True)
@@ -210,6 +238,8 @@ def main():
             reply(sock, addr, hdrs, 200, "OK")
 
     print("totals: %s" % counts, flush=True)
+    if fail_after is not None:
+        print("late: %s" % dict(sorted(late.items())), flush=True)
 
 
 if __name__ == "__main__":

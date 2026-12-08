@@ -10,7 +10,33 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: BLF Extensions page (written, not compiled yet)
+## 2026-12-08 – macOS: voicemail (MWI) and SUBSCRIBE Fail2Ban (written; engine tests run on Windows)
+- Codemagic run 14 of `macos` (commit e812050) passed every step: the BLF step below compiled and its tests passed.
+- Found while adding MWI: libre asks for the password once per subscription, and retries a refresh whose credentials
+  are rejected every minute, 7 times. After a password change on the PBX, 10 BLF extensions would have made about 70
+  failed attempts (a sure Fail2Ban ban). Also, quitting or removing the account sent an un-SUBSCRIBE per subscription,
+  each with the old password.
+- libre patch `mac/patches/re-sipsub-auth.patch` (applied by `build-engine.sh`, once): a SUBSCRIBE whose credentials are
+  rejected (401/407 after authenticating, or 403) ends at once, with no retry and no un-SUBSCRIBE;
+  `sipsub_ivr_forget()` lets the wrapper release a subscription without an un-SUBSCRIBE.
+- Wrapper (`ivrtop_sip_baresip.c`, C ABI unchanged): a rejected REGISTER or SUBSCRIBE stops all of the account's
+  subscriptions silently until it registers again; new SUBSCRIBEs go out at least 750 ms apart (checked at send time), so
+  refreshes stay apart and the first rejected one stops the rest; at quit and on account removal subscriptions are
+  dropped without un-SUBSCRIBE (the PBX ends them); an `mqueue` wakes the engine loop when an API call starts a timer.
+- MWI: one `message-summary` SUBSCRIBE per account after it registers (the account's own URI with its transport, never
+  weaker than the REGISTER); `Voice-Message: new/old` (or `Messages-Waiting: yes` = 1) goes to `on_mwi`, as in the PJSIP
+  wrapper. 404/405/489 = no mailbox: not asked again in this session. Unsolicited MWI NOTIFYs are not handled yet (TODO).
+- `mock_pbx.py`: MWI NOTIFYs, `--sub-expires`, `--auth-fail-after`; NOTIFYs only for a new subscription. Engine tests
+  [8] MWI counts, [9] password changed while subscribed (MWI + 2 BLF: exactly one challenged SUBSCRIBE, then nothing),
+  [10] re-REGISTER rejected while subscribed (no SUBSCRIBE after it). **Run on Windows** with the local engine build:
+  [4] [5] [8] [9] [10] behaved as described. Not yet run on the Mac.
+- IVRTOPCore `VoicemailStatus` (notify only when new messages go up, as Windows); `VoicemailTests`.
+- Mac app: new messages per account under its status ("2 new messages") and a notification "New voicemail" (one per
+  account, replaced). There is no voicemail number on the Mac yet (no account editor), so no "Call voicemail" button.
+- BLF in the app now changes only the difference when the list changes (before, every extension was re-subscribed).
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-08 – macOS: BLF Extensions page (passed in Codemagic run 14)
 - Codemagic run 13 of `macos` (commit 79d9597) passed every step: the blind transfer step below compiled, its tests passed
   and engine test [7] (transfer accepted / refused against the mock PBX) passed on the Mac.
 - The native layer already had BLF (`ivr_buddy_add` / `ivr_buddy_remove`, `on_buddy_state`; engine test [4]). The C ABI is
@@ -21,8 +47,8 @@
   saved in settings.json (a bad entry in the file is dropped, not the whole list). Tests: `BlfTests`.
 - Mac app: a new "Extensions" tab with the list field, each extension's state (dot colour and text), its contact name
   and a call button (a user click, as everywhere). The transfer panel in a call shows the monitored extensions as buttons:
-  one click transfers there. `AppModel.syncBuddies` re-subscribes when the list or the accounts change; answers for an
-  older list are dropped. The engine sends SUBSCRIBE only after an account registered and stops after 401/403/407 until
+  one click transfers there. `AppModel.syncBuddies` re-subscribes when the list or the accounts change (only the
+  difference since the MWI step). The engine sends SUBSCRIBE only after an account registered and stops after 401/403/407 until
   the next REGISTER (Fail2Ban).
 - Differences from Windows: the list keeps the user's order (Windows sorts it); 128 extensions at most, the engine's slot
   count (Windows takes 200); the URI's host comes from the first enabled account, and the engine subscribes through the

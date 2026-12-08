@@ -1,0 +1,36 @@
+diff --git a/src/sipevent/subscribe.c b/src/sipevent/subscribe.c
+index 390b5c0..e966330 100644
+--- a/src/sipevent/subscribe.c
++++ b/src/sipevent/subscribe.c
+@@ -136,6 +136,17 @@ static void tmr_handler(void *arg)
+ }
+ 
+ 
++/* IVRTOP patch (Fail2Ban): the account's credentials were rejected
++   elsewhere. Releasing this subscription afterwards sends no
++   un-SUBSCRIBE, which would fail authentication too. */
++void sipsub_ivr_forget(struct sipsub *sub);
++void sipsub_ivr_forget(struct sipsub *sub)
++{
++	if (sub)
++		sub->subscribed = false;
++}
++
++
+ void sipsub_reschedule(struct sipsub *sub, uint64_t wait)
+ {
+ 	tmr_start(&sub->tmr, wait, tmr_handler, sub);
+@@ -287,6 +298,13 @@ static void response_handler(int err, const struct sip_msg *msg, void *arg)
+ 			mem_deref(sub);
+ 	}
+ 	else {
++		/* IVRTOP patch (Fail2Ban): credentials rejected (401/407 after
++		 * authenticating, or 403): end now, with no retry every
++		 * RESUB_FAIL_WAIT and no un-SUBSCRIBE (both would fail again). */
++		if (!err && msg && (msg->scode == 401 || msg->scode == 403 ||
++				    msg->scode == 407))
++			sub->subscribed = false;
++
+ 		if (sub->subscribed && ++sub->failc < RESUB_FAILC_MAX)
+ 			sipsub_reschedule(sub, RESUB_FAIL_WAIT);
+ 		else

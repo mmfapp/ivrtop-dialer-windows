@@ -494,6 +494,10 @@ for k in ['Unknown', 'Available', 'Busy', 'Ringing', 'Offline', 'OnHold']:
     mac('Blf_' + k, win='Blf_' + k)   # BlfState raw values
 mac('Extensions_Skipped', 'חלק מהערכים אינם מספרי שלוחות ולא נוספו (מותר: ספרות, אותיות באנגלית ו-* # - _ .).',
     'Some entries are not extension numbers and were not added (allowed: digits, English letters and * # - _ .).')
+# MWI: new voicemail count per account and its notification
+for k, win in [('Voicemail_Title', 'Voicemail_Title.Text'), ('Voicemail_NewMessages', 'Voicemail_NewMessages.Text'),
+               ('Notify_Voicemail', 'Notify_Voicemail'), ('Notify_VoicemailBody', 'Notify_VoicemailBody')]:
+    mac(k, win=win)
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')

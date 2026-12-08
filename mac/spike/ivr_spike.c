@@ -66,6 +66,7 @@ static void IVR_CALL on_media(int call, int active, int lh, int rh)
 
 static void IVR_CALL on_dtmf(int call, int d) { printf("[dtmf] call=%d '%c'\n", call, d); }
 static void IVR_CALL on_xfer(int call, int code, int fin) { printf("[transfer] call=%d code=%d final=%d\n", call, code, fin); }
+static void IVR_CALL on_mwi(int acc, int nw, int old) { printf("[mwi] acc=%d new=%d old=%d\n", acc, nw, old); }
 static void IVR_CALL on_buddy(int id, int st, const char *note)
 {
     static const char *n[] = { "UNKNOWN", "AVAILABLE", "BUSY", "RINGING", "OFFLINE", "HOLD" };
@@ -151,7 +152,7 @@ int main(int argc, char **argv)
     memset(&cb, 0, sizeof(cb));
     cb.on_reg_state = on_reg; cb.on_incoming_call = on_inc; cb.on_call_state = on_state;
     cb.on_call_media_state = on_media; cb.on_dtmf = on_dtmf; cb.on_transfer_status = on_xfer; cb.on_log = on_log;
-    cb.on_buddy_state = on_buddy;
+    cb.on_buddy_state = on_buddy; cb.on_mwi = on_mwi;
 
     err = ivr_init(&ic, &cb);
     if (err) { check("ivr_init", err); return 1; }
@@ -167,6 +168,7 @@ int main(int argc, char **argv)
     ac.reg_expires = 300;
     ac.srtp = strcmp(srtp, "srtp-mand") == 0 ? IVR_SRTP_MANDATORY : strcmp(srtp, "none") == 0 ? IVR_SRTP_DISABLED : IVR_SRTP_OPTIONAL;
     ac.register_on_add = 0;   /* never REGISTER without an explicit "r" */
+    ac.mwi = getenv("IVR_MWI") ? 1 : 0;   /* voicemail SUBSCRIBE after REGISTER (engine test [8]) */
 
     err = ivr_account_add(&ac, &g_acc);
     memset(pass, 0, sizeof(pass));

@@ -152,6 +152,17 @@ struct AccountsView: View {
                         Text(verbatim: a.displayName).font(.headline)
                         Text(verbatim: "\(a.username)@\(a.domain)").font(.caption.monospaced()).foregroundStyle(.secondary).ltr()
                         Text(LocalizedStringKey("Reg_" + state.rawValue)).font(.caption)
+                        if let vm = model.voicemail[a.id], vm.newMessages > 0 {
+                            Label {
+                                Text(verbatim: "\(vm.newMessages) ") + Text("Voicemail_NewMessages")
+                            } icon: {
+                                Image(systemName: "recordingtape")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(Brand.ocean)
+                            .help(Text("Voicemail_Title"))
+                            .accessibilityElement(children: .combine)
+                        }
                         if model.isAuthStopped(a.id) {
                             Text("Accounts_AuthStopped").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                         }
