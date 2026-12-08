@@ -20,6 +20,7 @@
  *    mac/patches/re-sipsub-auth.patch. A rejected REGISTER or SUBSCRIBE stops all of the account's subscriptions.
  *  - Unsolicited MWI (a NOTIFY without SUBSCRIBE) is taken through mac/patches/re-sipevent-unsolicited.patch; it sends
  *    no request.
+ *  - A manual REGISTER on a registered account sends no un-REGISTER first (mac/patches/re-sipreg-keep-binding.patch).
  *
  * Secrets: the password never goes into the AOR string or any log. It is passed with account_set_auth_pass().
  */
@@ -58,6 +59,8 @@ int ivr_load_system_roots(struct tls *tls);
 /* added to libre by mac/patches/re-sipsub-auth.patch: releasing the subscription afterwards sends no un-SUBSCRIBE */
 void sipsub_ivr_forget(struct sipsub *sub);
 /* mac/patches/re-sipevent-unsolicited.patch: out-of-dialog NOTIFY hook */
+/* mac/patches/re-sipreg-keep-binding.patch: replace a registered client without un-REGISTER */
+extern bool sipreg_ivr_keep_binding;
 extern bool (*sipevent_ivr_notify_h)(struct sip *sip, const struct sip_msg *msg, const struct sipevent_event *event);
 static bool unsolicited_notify_handler(struct sip *sip, const struct sip_msg *msg, const struct sipevent_event *event);
 
@@ -779,7 +782,12 @@ IVR_API int IVR_CALL ivr_account_set_registration(int acc_id, int renew)
     tmr_cancel(&g_acc[acc_id].stop_tmr);
     if (renew) {
         g_acc[acc_id].unregistering = 0;
+        /* ua_register replaces the registration client. On a registered account the old one would send an
+           un-REGISTER first: with a password changed on the PBX that is a second rejected attempt (Fail2Ban). The new
+           REGISTER has the same Contact and replaces the binding, so the un-REGISTER is skipped. */
+        sipreg_ivr_keep_binding = ua_isregistered(g_acc[acc_id].ua);
         err = ua_register(g_acc[acc_id].ua);      /* one REGISTER (+ one auth retry on 401) */
+        sipreg_ivr_keep_binding = false;
     }
     else if (ua_isregistered(g_acc[acc_id].ua)) {
         g_acc[acc_id].unregistering = 1;

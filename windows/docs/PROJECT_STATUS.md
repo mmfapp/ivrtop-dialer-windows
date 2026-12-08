@@ -10,6 +10,18 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-08 – macOS engine: manual re-REGISTER without un-REGISTER (Fail2Ban)
+- Found with engine test [10] on Windows: a manual REGISTER on a registered account (the app's Connect / Reconnect)
+  made baresip replace its registration client, and the old client sent an un-REGISTER first. After a password change
+  on the PBX that was 2 rejected attempts with credentials per click (un-REGISTER + REGISTER).
+- New libre patch `mac/patches/re-sipreg-keep-binding.patch`: a flag `sipreg_ivr_keep_binding`; while it is set the
+  sipreg destructor sends no un-REGISTER. The engine sets it only around `ua_register` on a registered account. The new
+  REGISTER has the same Contact, so it replaces the binding on the PBX. Disconnect still sends un-REGISTER.
+- Measured on Windows against the mock: before, `late: {'REGISTER': 2, 'REGISTER with auth': 2}`; after,
+  `{'REGISTER': 1, 'REGISTER with auth': 1}`. Engine test [10] got a check for it (it fails on the old build), and test
+  [15]: re-REGISTER with the right password (registered twice, 3 REGISTERs in all) and disconnect (expires 0). Passed
+  on Windows; not yet run on the Mac.
+
 ## 2026-12-08 – macOS: unsolicited MWI (written, not run on the Mac yet)
 - Asterisk with `mailboxes` on the endpoint sends MWI as a NOTIFY outside any dialog, without a SUBSCRIBE. libre answered
   it 481 (or 400 without Subscription-State), so the Mac never showed those counts.

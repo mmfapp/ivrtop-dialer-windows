@@ -157,6 +157,8 @@ R="$LOGS/regrej.alice.log"
 check "401 reported to the app"             has "$R" "code=401"
 check "subscriptions stopped"               has "$R" "subscriptions stopped"
 check "no SUBSCRIBE after the rejection"    bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qv SUBSCRIBE"
+# the manual REGISTER on a registered account sends no un-REGISTER first: one challenged attempt, not two
+check "one rejected attempt (no un-REGISTER)" bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qE \"'REGISTER with auth': 1[,}]\""
 
 echo "[11] redirect (302) an unanswered call to voicemail; a URI that could inject a header is refused"
 python3 -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
@@ -216,6 +218,15 @@ check "NOTIFY to the Contact answered 200"   has "$LOGS/umwi.mock.log" "unsolici
 check "3 new / 4 old reported"               has "$U" "\[mwi\] acc=0 new=3 old=4"
 check "NOTIFY to another user not taken"     bash -c "! grep -aq 'unsolicited MWI to unknown user -> 200' '$LOGS/umwi.mock.log' && ! grep -aq 'new=9' '$U'"
 check "not taken without MWI on the account" bash -c "! grep -aq 'unsolicited MWI to contact -> 200' '$LOGS/umwi-off.mock.log' && ! grep -aq '\[mwi\]' '$LOGS/umwi-off.alice.log'"
+
+echo "[15] manual re-REGISTER with the right password, then disconnect"
+python3 -I "$MOCK" "$IP" 5070 --seconds 9 > "$LOGS/rereg.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nr\nw 1500\nu\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rereg.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+check "registered twice"                     test "$(grep -ac 'code=200 OK expires=300 active=1' "$LOGS/rereg.alice.log")" = 2
+check "exactly 3 REGISTERs (no un-REGISTER in between)" has "$LOGS/rereg.mock.log" "totals: {'REGISTER': 3}"
+check "disconnect unregistered (expires 0)"  has "$LOGS/rereg.alice.log" "code=200 OK expires=0 active=0"
 
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"

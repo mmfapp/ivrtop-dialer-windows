@@ -124,8 +124,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac app, Codemagic run 21 of `macos` (commit d91025c): attended transfer ("Consult first", "Complete transfer",
   cancel); engine test [13] passed on the Mac (64/64). To check against Asterisk.
 - 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
-- 🟢 Mac engine: a manual REGISTER on an account that is already registered sends un-REGISTER + REGISTER (libre
-  replaces the sipreg): with a wrong password that is 2 failed attempts at once. Within the limit of 2; consider a plain refresh.
+- 🟠 Mac engine (2026-12-08, needs a Codemagic run): a manual REGISTER on a registered account no longer sends an
+  un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
+  Engine tests [10] (new check) and [15] passed on Windows.
 - 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.

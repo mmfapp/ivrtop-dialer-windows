@@ -1,0 +1,30 @@
+diff --git a/src/sipreg/reg.c b/src/sipreg/reg.c
+index a7cd5fa..3b6a8bf 100644
+--- a/src/sipreg/reg.c
++++ b/src/sipreg/reg.c
+@@ -57,6 +57,13 @@ struct sipreg {
+ static int request(struct sipreg *reg, bool reset_ls);
+ 
+ 
++/* IVRTOP: set by the application only while it replaces a registered client
++   with a new one for the same Contact (a manual re-REGISTER). The old client
++   then goes without an un-REGISTER, so a changed password costs one rejected
++   attempt instead of two (Fail2Ban). */
++bool sipreg_ivr_keep_binding = false;
++
++
+ static void dummy_handler(int err, const struct sip_msg *msg, void *arg)
+ {
+ 	(void)err;
+@@ -81,7 +88,10 @@ static void destructor(void *arg)
+ 			return;
+ 		}
+ 
+-		if (reg->registered && !request(reg, true)) {
++		/* IVRTOP: no un-REGISTER while the binding is renewed (see
++		   sipreg_ivr_keep_binding) */
++		if (reg->registered && !sipreg_ivr_keep_binding &&
++		    !request(reg, true)) {
+ 			mem_ref(reg);
+ 			return;
+ 		}
