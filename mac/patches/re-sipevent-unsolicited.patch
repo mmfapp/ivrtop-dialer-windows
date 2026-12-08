@@ -1,0 +1,30 @@
+diff --git a/src/sipevent/listen.c b/src/sipevent/listen.c
+index ab35d95..259467c 100644
+--- a/src/sipevent/listen.c
++++ b/src/sipevent/listen.c
+@@ -18,6 +18,12 @@
+ #include "sipevent.h"
+ 
+ 
++/* IVRTOP: set by the application (mac/native/ivrtop_sip_baresip.c). Returns
++   true when it handled (and answered) an out-of-dialog NOTIFY. */
++bool (*sipevent_ivr_notify_h)(struct sip *sip, const struct sip_msg *msg,
++			      const struct sipevent_event *event) = NULL;
++
++
+ struct subcmp {
+ 	const struct sipevent_event *evt;
+ 	const struct sip_msg *msg;
+@@ -145,6 +151,12 @@ static void notify_handler(struct sipevent_sock *sock,
+ 		return;
+ 	}
+ 
++	/* IVRTOP: a NOTIFY outside any dialog (no To tag), e.g. Asterisk's
++	   unsolicited MWI, may be taken by the application before the 481. */
++	if (!pl_isset(&msg->to.tag) && sipevent_ivr_notify_h &&
++	    sipevent_ivr_notify_h(sip, msg, &event))
++		return;
++
+ 	hdr = sip_msg_hdr(msg, SIP_HDR_SUBSCRIPTION_STATE);
+ 	if (!hdr || sipevent_substate_decode(&state, &hdr->val)) {
+ 		(void)sip_reply(sip, msg, 400,"Bad Subscription-State Header");

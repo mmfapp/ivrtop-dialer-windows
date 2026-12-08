@@ -21,6 +21,9 @@ sipfrag is "SIP/2.0 CODE ..." (200: the transfer worked; 486: it failed), as Ast
 An INVITE from the engine (a new call) is answered at once with 200 OK (PCMU). A REFER whose Refer-To has Replaces
 (attended transfer) is checked against those calls ("Replaces dialog matches an answered call"); with --refer 200 the
 replaced call is then ended with BYE, as Asterisk does.
+--unsolicited-mwi: 1.5 s after the first successful REGISTER, an out-of-dialog MWI NOTIFY (no SUBSCRIBE, no To tag, no
+Subscription-State, as Asterisk with "mailboxes" on the endpoint) to the registered Contact ("Voice-Message: 3/4"), and
+one to a user that is not registered ("9/9"). The responses are logged ("unsolicited MWI to contact -> 200").
 """
 import socket
 import sys
@@ -99,6 +102,9 @@ def main():
     dialogs = set()    # Call-IDs of subscriptions seen (NOTIFYs only for a new one, not for refreshes)
     late = {}          # requests after --auth-fail-after
     send_invite = "--invite" in sys.argv
+    unsolicited = "--unsolicited-mwi" in sys.argv
+    unsol_at = None    # (due_time, addr, Contact URI, To) of the unsolicited MWI NOTIFYs
+    unsol_ids = {}     # Call-ID -> label, to log their responses
     invite_at = None   # (due_time, addr, Contact URI, To) of the test INVITE
     invite = None      # the test INVITE once sent: branch, Call-ID, From, To, target
     refer_code = int(sys.argv[sys.argv.index("--refer") + 1]) if "--refer" in sys.argv else 200
@@ -135,6 +141,22 @@ def main():
                 print("%6.1fs -> NOTIFY sipfrag %d" % (now - t0, code), flush=True)
             else:
                 print("%6.1fs -> BYE to the replaced call" % (now - t0), flush=True)
+        if unsol_at and unsol_at[0] <= now:
+            _, uaddr, target, to = unsol_at
+            unsol_at = None
+            host = target.split("@", 1)[1] if "@" in target else target[4:]
+            for label, ruri, vm in [("to contact", target, "3/4 (0/0)"), ("to unknown user", "sip:nobody@" + host, "9/9 (0/0)")]:
+                callid = uuid.uuid4().hex + "@mock"
+                unsol_ids[callid] = label
+                body = "Messages-Waiting: yes\r\nMessage-Account: sip:*97@%s\r\nVoice-Message: %s\r\n" % (ip, vm)
+                msg = ("NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
+                       "From: <sip:asterisk@%s>;tag=mwi%s\r\nTo: <%s>\r\nCall-ID: %s\r\nCSeq: 1 NOTIFY\r\n"
+                       "Contact: <sip:mock@%s:%d>\r\nEvent: message-summary\r\n"
+                       "Content-Type: application/simple-message-summary\r\nContent-Length: %d\r\n\r\n%s"
+                       % (ruri, ip, port, uuid.uuid4().hex[:12], ip, uuid.uuid4().hex[:6], ruri, callid, ip, port,
+                          len(body.encode()), body))
+                sock.sendto(msg.encode(), uaddr)
+                print("%6.1fs -> unsolicited MWI %s %s" % (now - t0, label, vm), flush=True)
         if invite_at and invite_at[0] <= now:
             _, iaddr, target, to = invite_at
             invite_at = None
@@ -162,6 +184,10 @@ def main():
         start, hdrs, _ = parse(data.decode(errors="replace"))
         if start.startswith("SIP/2.0"):
             # responses to our NOTIFYs, or to the test INVITE
+            if get(hdrs, "Call-ID") in unsol_ids:
+                print("%6.1fs <- unsolicited MWI %s -> %s" % (time.time() - t0, unsol_ids[get(hdrs, "Call-ID")],
+                                                             start.split(" ")[1]), flush=True)
+                continue
             if invite and get(hdrs, "Call-ID") == invite["callid"] and "INVITE" in (get(hdrs, "CSeq") or ""):
                 code = int(start.split(" ")[1])
                 print("%6.1fs <- INVITE -> %d" % (time.time() - t0, code), flush=True)
@@ -201,6 +227,8 @@ def main():
             contact = get(hdrs, "Contact", "")
             exp = get(hdrs, "Expires", "300")
             reply(sock, addr, hdrs, 200, "OK", "Contact: %s;expires=%s\r\nExpires: %s\r\n" % (contact, exp, exp), totag="reg1")
+            if unsolicited and not unsol_ids and unsol_at is None and exp != "0":
+                unsol_at = (time.time() + 1.5, addr, uri_of(contact), get(hdrs, "To"))
             if send_invite and invite is None and invite_at is None and exp != "0":
                 target = contact.split("<")[-1].split(">")[0] if "<" in contact else contact.split(";")[0]
                 invite_at = (time.time() + 1.0, addr, target, get(hdrs, "To"))

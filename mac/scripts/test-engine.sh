@@ -202,6 +202,21 @@ check "transfer reported done (200, final)" has "$T" "\[transfer\] call=0 code=2
 check "first call ended"                    has "$T" "\[call\] 0 DISCONNECTED"
 check "consultation call ended by the PBX"  has "$T" "\[call\] 1 DISCONNECTED"
 
+echo "[14] unsolicited MWI (no SUBSCRIBE, as Asterisk with mailboxes on the endpoint): taken only for the account's Contact"
+python3 -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 9 > "$LOGS/umwi.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 6000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+python3 -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 7 > "$LOGS/umwi-off.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi-off.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+U="$LOGS/umwi.alice.log"
+check "NOTIFY to the Contact answered 200"   has "$LOGS/umwi.mock.log" "unsolicited MWI to contact -> 200"
+check "3 new / 4 old reported"               has "$U" "\[mwi\] acc=0 new=3 old=4"
+check "NOTIFY to another user not taken"     bash -c "! grep -aq 'unsolicited MWI to unknown user -> 200' '$LOGS/umwi.mock.log' && ! grep -aq 'new=9' '$U'"
+check "not taken without MWI on the account" bash -c "! grep -aq 'unsolicited MWI to contact -> 200' '$LOGS/umwi-off.mock.log' && ! grep -aq '\[mwi\]' '$LOGS/umwi-off.alice.log'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

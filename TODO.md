@@ -112,8 +112,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac, Codemagic run 15 of `macos` (commit d45c9da): voicemail (MWI) count per account and a notification, and Fail2Ban
   for SUBSCRIBE (libre patch `mac/patches/re-sipsub-auth.patch`, one failed attempt after a password change on the PBX, no
   un-SUBSCRIBE at quit / account removal). Engine tests [8] [9] [10] passed on the Mac.
-- 🟢 Mac engine: unsolicited MWI NOTIFYs (no SUBSCRIBE) get 481 from libre. Check how the PBX sends MWI (Asterisk
-  `mailboxes` on the endpoint = unsolicited, on the AOR = SUBSCRIBE) before adding a listener (another libre patch).
+- 🟠 Mac engine (2026-12-08, needs a Codemagic run): unsolicited MWI NOTIFYs (no SUBSCRIBE) are taken for the account's
+  Contact (libre patch `re-sipevent-unsolicited.patch`, engine test [14] passed on Windows). Check how the PBX sends MWI.
 - ✅ Mac app, Codemagic run 16 of `macos` (commit 5ac277c): account editor (name, phone number, voicemail number, dial
   format) and "Call voicemail". Connection details still come only from setup links.
 - ✅ Mac, Codemagic run 19 of `macos` (commit a2c0a61): call redirect (302) in the engine, DND "Send to voicemail" /

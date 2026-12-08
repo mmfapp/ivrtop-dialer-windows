@@ -10,6 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-08 – macOS: unsolicited MWI (written, not run on the Mac yet)
+- Asterisk with `mailboxes` on the endpoint sends MWI as a NOTIFY outside any dialog, without a SUBSCRIBE. libre answered
+  it 481 (or 400 without Subscription-State), so the Mac never showed those counts.
+- New libre patch `mac/patches/re-sipevent-unsolicited.patch`: a hook in the sipevent NOTIFY handler, called only for a
+  NOTIFY without a To tag, before the Subscription-State check. Applies to a clean v4.13.0 with the other patch.
+- Mac engine: `unsolicited_notify_handler` takes a `message-summary` NOTIFY only when its Request-URI user is the contact
+  user of a registered account, that account has MWI on and its subscriptions are not stopped (Fail2Ban); the body goes
+  through the same parser as solicited MWI (`mwi_deliver`). Anything else goes back to libre. No request is sent; a
+  forged NOTIFY can at most change the count shown. No C ABI change.
+- `mock_pbx.py --unsolicited-mwi`; engine test [14]: NOTIFY to the Contact answered 200 and reported (3 new / 4 old), a
+  NOTIFY to another user and one to an account without MWI not taken. **Run on Windows** with the local build: passed.
+- To check against Asterisk: which way the PBX sends MWI for our endpoints (unsolicited or by subscription).
+
 ## 2026-12-08 – macOS: attended transfer (passed in Codemagic run 21)
 - Codemagic run 21 of `macos` (commit d91025c, started and read through the API; it waited ~24 min for a machine)
   passed every step: Swift core tests 93/93, engine tests 64/64 on the Mac ([13] included), app build.

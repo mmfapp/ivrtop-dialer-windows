@@ -18,6 +18,8 @@
  *  - Successful registrations still refresh on their own (as PJSIP does).
  *  - SUBSCRIBE (BLF, MWI) authenticates with the same password: see "subscriptions" below and
  *    mac/patches/re-sipsub-auth.patch. A rejected REGISTER or SUBSCRIBE stops all of the account's subscriptions.
+ *  - Unsolicited MWI (a NOTIFY without SUBSCRIBE) is taken through mac/patches/re-sipevent-unsolicited.patch; it sends
+ *    no request.
  *
  * Secrets: the password never goes into the AOR string or any log. It is passed with account_set_auth_pass().
  */
@@ -55,6 +57,9 @@ int ivr_load_system_roots(struct tls *tls);
 
 /* added to libre by mac/patches/re-sipsub-auth.patch: releasing the subscription afterwards sends no un-SUBSCRIBE */
 void sipsub_ivr_forget(struct sipsub *sub);
+/* mac/patches/re-sipevent-unsolicited.patch: out-of-dialog NOTIFY hook */
+extern bool (*sipevent_ivr_notify_h)(struct sip *sip, const struct sip_msg *msg, const struct sipevent_event *event);
+static bool unsolicited_notify_handler(struct sip *sip, const struct sip_msg *msg, const struct sipevent_event *event);
 
 typedef struct ivr_acc {
     int        used;
@@ -447,6 +452,7 @@ static int engine_thread(void *arg)
 
     err = mqueue_alloc(&g_wake, wake_handler, NULL);
     if (err) goto out;
+    sipevent_ivr_notify_h = unsolicited_notify_handler;
 
     dbg_init(DBG_WARNING, DBG_NONE);
     dbg_handler_set(dbg_handler, NULL);
@@ -514,6 +520,7 @@ static int engine_thread(void *arg)
     baresip_close();
     mod_close();
     log_unregister_handler(&g_log);
+    sipevent_ivr_notify_h = NULL;
     g_wake = mem_deref(g_wake);
     libre_close();
     return err;
@@ -1449,10 +1456,10 @@ static void mwi_parse(const char *body, int *nw, int *old)
 
 static void mwi_tmr_handler(void *arg);
 
-static void mwi_notify_handler(struct sip *sip, const struct sip_msg *msg, void *arg)
+/* Answers a message-summary NOTIFY (415 for another body type, else 200) and reports its counts for account a.
+   Returns 0 when it was answered with 200. */
+static int mwi_deliver(struct sip *sip, const struct sip_msg *msg, int a)
 {
-    ivr_acc *acc = arg;
-    int a = (int)(acc - g_acc);
     const struct sip_hdr *ct = sip_msg_hdr(msg, SIP_HDR_CONTENT_TYPE);
     char body[2048];
     size_t n = mbuf_get_left(msg->mb);
@@ -1461,17 +1468,44 @@ static void mwi_notify_handler(struct sip *sip, const struct sip_msg *msg, void 
     if (ct && !starts_ci(ct->val.p, ct->val.l, "application/simple-message-summary")) {
         sip_treplyf(NULL, NULL, sip, msg, false, 415, "Unsupported Media Type",
                     "Accept: application/simple-message-summary\r\nContent-Length: 0\r\n\r\n");
-        return;
+        return EPROTO;
     }
     (void)sip_treply(NULL, sip, msg, 200, "OK");
-    acc->mwi_failc = 0;
 
-    if (!ct || n == 0) return;   /* empty NOTIFY (pending) */
+    if (!ct || n == 0) return 0;   /* empty NOTIFY (pending) */
     if (n >= sizeof(body)) n = sizeof(body) - 1;
     memcpy(body, mbuf_buf(msg->mb), n);
     body[n] = 0;
     mwi_parse(body, &nw, &old);
     if (g_cb.on_mwi) g_cb.on_mwi(a, nw, old);
+    return 0;
+}
+
+static void mwi_notify_handler(struct sip *sip, const struct sip_msg *msg, void *arg)
+{
+    ivr_acc *acc = arg;
+    if (!mwi_deliver(sip, msg, (int)(acc - g_acc))) acc->mwi_failc = 0;
+}
+
+/* Unsolicited MWI (Asterisk: "mailboxes" on the endpoint): a NOTIFY outside any dialog, without a SUBSCRIBE. libre
+   would answer 481. Taken only when its Request-URI is the Contact of a registered account (the contact user that
+   only the registrar was given), that account wants MWI and its subscriptions are not stopped (Fail2Ban). Sends no
+   request; at worst a forged NOTIFY changes the count shown. Anything else goes back to libre (400 / 481). */
+static bool unsolicited_notify_handler(struct sip *sip, const struct sip_msg *msg, const struct sipevent_event *event)
+{
+    struct ua *ua;
+    int a;
+
+    if (!event || pl_strcasecmp(&event->event, "message-summary")) return false;
+    ua = uag_find_msg(msg);
+    a = ua ? acc_index(ua) : -1;
+    if (a < 0 || !ua_local_cuser(ua) || pl_strcasecmp(&msg->uri.user, ua_local_cuser(ua)) || !ua_isregistered(ua)
+        || g_acc[a].subs_blocked || !account_mwi(ua_account(ua))) {
+        emit_log(4, "MWI: unsolicited NOTIFY not for a registered account with voicemail, not taken\n");
+        return false;
+    }
+    (void)mwi_deliver(sip, msg, a);
+    return true;
 }
 
 static void mwi_close_handler(int err, const struct sip_msg *msg, const struct sipevent_substate *substate, void *arg)
