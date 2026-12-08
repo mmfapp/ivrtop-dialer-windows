@@ -10,7 +10,25 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: T9 in the dialer (written, not compiled yet)
+## 2026-12-08 – macOS: blind transfer (written, not compiled yet)
+- Codemagic run 12 of `macos` (commit a948364) passed every step: the T9 step below compiled and its tests passed.
+- Native (`ivrtop_sip_baresip.c`): when a REFER we sent is accepted (NOTIFY with a 2xx sipfrag), baresip closes the call
+  itself with "Call transfered" (`call.c` `sipsub_notify_handler`). The wrapper now reports `on_transfer_status(id, 200, 1)`
+  just before the DISCONNECTED state, as pjsua does on Windows. Failures (3xx-6xx sipfrag) were already reported as final.
+  The C ABI is unchanged.
+- `mock_pbx.py --refer CODE` answers the engine's REFER with 202 and a NOTIFY (`message/sipfrag`, `Event: refer;id=<CSeq>`,
+  `Subscription-State: terminated`), and now ACKs a 2xx to its INVITE. Engine test [7] in `test-engine.sh` (8 checks): an
+  accepted transfer reports 200 final, ends the call and sends BYE; a refused one (486) reports 486 and the call stays up
+  until the user hangs up. **Run on Windows** with the local engine build against the mock: both cases behaved as described
+  (BYE right after the 200 NOTIFY; with 486 the call kept sending RTP until the hangup). Not yet run on the Mac.
+- IVRTOPCore: `CallStateMachine.markTransferred` (Windows sets `Outcome = Transferred`); `testBlindTransfer`.
+- Mac app: a "Transfer" button in the call (active or on hold) opens a field for the number or extension and "Blind
+  transfer". On success the call is recorded as transferred; on failure a message is shown and the call goes on. One
+  difference from Windows: the state machine puts a failed transfer on hold (as Windows); the Mac returns a call that was
+  talking before the transfer straight to active, since no hold re-INVITE was sent. Attended transfer is not done yet.
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-08 – macOS: T9 in the dialer (passed in Codemagic run 12)
 - New shared vectors `contracts/test-vectors/t9.json` (Latin and Hebrew letters, final forms, word separators, dropped
   characters, word-start and whole-name matches). **Run on Windows:** `SharedVectorsTests.T9_search` passed against the
   existing `T9` class (7/7 shared-vector tests, no Windows code changed).

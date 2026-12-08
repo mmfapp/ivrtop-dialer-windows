@@ -93,6 +93,16 @@ public final class CallStateMachine {
         s.engineCallHandle = handle
     }
 
+    /// A blind transfer of this call was accepted (final 2xx NOTIFY): the call is recorded as transferred when it ends
+    /// (Windows sets Outcome = Transferred in the same case). Only while the call is being transferred.
+    @discardableResult
+    public func markTransferred(_ id: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let s = sessions.first(where: { $0.id == id }), s.state == .transferring else { return false }
+        s.outcome = .transferred
+        return true
+    }
+
     @discardableResult
     public func fire(_ id: UUID, _ trigger: CallTrigger, sipStatus: Int = 0, reason: String? = nil) -> Bool {
         var change: CallStateChange?

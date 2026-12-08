@@ -3,7 +3,7 @@
 mock_pbx.py - a tiny UDP SIP registrar + presence notifier for testing the baresip engine without a real PBX.
 Spike/test tool only. Never point it at, or use it instead of, a production system.
 
-  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--invite] [--seconds N]
+  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--invite] [--refer CODE] [--seconds N]
 
 Default mode: REGISTER -> 200 OK. SUBSCRIBE (Event: presence) -> 200 OK, then NOTIFYs with Asterisk-style PIDF:
 Ready, On the phone, Ringing, On hold, Unavailable (one per second).
@@ -11,6 +11,8 @@ Ready, On the phone, Ringing, On hold, Unavailable (one per second).
 so you can check the engine's Fail2Ban behaviour: one challenged pair, then silence.
 --invite: 1 s after the first successful REGISTER, send one INVITE to the registered Contact, the way Asterisk does,
 with P-Asserted-Identity, Alert-Info and X-Asterisk-Linkedid. Final responses are ACKed and logged ("INVITE -> 603").
+--refer CODE: with --invite, an in-dialog REFER (blind transfer) from the engine gets 202 Accepted, then one NOTIFY whose
+sipfrag is "SIP/2.0 CODE ..." (200: the transfer worked; 486: it failed), as Asterisk reports a blind transfer.
 """
 import socket
 import sys
@@ -81,6 +83,8 @@ def main():
     send_invite = "--invite" in sys.argv
     invite_at = None   # (due_time, addr, Contact URI, To) of the test INVITE
     invite = None      # the test INVITE once sent: branch, Call-ID, From, To, target
+    refer_code = int(sys.argv[sys.argv.index("--refer") + 1]) if "--refer" in sys.argv else 200
+    refer_notify = []  # (due_time, addr, NOTIFY text, code) for a REFER
     seconds = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 30
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((ip, port))
@@ -106,6 +110,10 @@ def main():
             )
             sock.sendto(msg.encode(), addr)
             print("%6.1fs -> NOTIFY %s" % (now - t0, note), flush=True)
+        while refer_notify and refer_notify[0][0] <= now:
+            _, naddr, msg, code = refer_notify.pop(0)
+            sock.sendto(msg.encode(), naddr)
+            print("%6.1fs -> NOTIFY sipfrag %d" % (now - t0, code), flush=True)
         if invite_at and invite_at[0] <= now:
             _, iaddr, target, to = invite_at
             invite_at = None
@@ -142,6 +150,14 @@ def main():
                            % (invite["target"], ip, port, invite["branch"], invite["from"], get(hdrs, "To"),
                               invite["callid"]))
                     sock.sendto(ack.encode(), addr)
+                elif code >= 200:  # ACK for a 2xx: a new transaction to the answerer's Contact
+                    contact = get(hdrs, "Contact", "")
+                    contact = contact.split("<")[-1].split(">")[0] if "<" in contact else contact.split(";")[0]
+                    ack = ("ACK %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
+                           "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 1 ACK\r\nContent-Length: 0\r\n\r\n"
+                           % (contact or invite["target"], ip, port, uuid.uuid4().hex[:12], invite["from"],
+                              get(hdrs, "To"), invite["callid"]))
+                    sock.sendto(ack.encode(), addr)
             continue
         method = start.split(" ", 1)[0]
         authed = get(hdrs, "Authorization") is not None or get(hdrs, "Proxy-Authorization") is not None
@@ -174,6 +190,22 @@ def main():
                 base = time.time() + 0.5
                 for i, note in enumerate(["Ready", "On the phone", "Ringing", "On hold", "Unavailable"]):
                     notify_queue.append((base + i, addr, dlg, note))
+        elif method == "REFER":
+            # In the call's dialog: From / To swap for our NOTIFY; the REFER's CSeq number is the subscription id.
+            print("%6.1fs    Refer-To: %s" % (time.time() - t0, get(hdrs, "Refer-To", "")), flush=True)
+            reply(sock, addr, hdrs, 202, "Accepted", "Contact: <sip:mock@%s:%d>\r\n" % (ip, port))
+            contact = get(hdrs, "Contact", "")
+            contact = contact.split("<")[-1].split(">")[0] if "<" in contact else contact.split(";")[0]
+            frag = "SIP/2.0 %d %s\r\n" % (refer_code, "OK" if refer_code < 300 else "Busy Here")
+            msg = (
+                "NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
+                "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: 2 NOTIFY\r\nContact: <sip:mock@%s:%d>\r\n"
+                "Event: refer;id=%s\r\nSubscription-State: terminated;reason=noresource\r\n"
+                "Content-Type: message/sipfrag;version=2.0\r\nContent-Length: %d\r\n\r\n%s"
+                % (contact, ip, port, uuid.uuid4().hex[:12], get(hdrs, "To"), get(hdrs, "From"), get(hdrs, "Call-ID"),
+                   ip, port, (get(hdrs, "CSeq") or "1").split(" ")[0], len(frag.encode()), frag)
+            )
+            refer_notify.append((time.time() + 0.3, addr, msg, refer_code))
         else:
             reply(sock, addr, hdrs, 200, "OK")
 

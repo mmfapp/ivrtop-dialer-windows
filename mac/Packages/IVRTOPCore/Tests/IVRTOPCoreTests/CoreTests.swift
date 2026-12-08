@@ -123,6 +123,33 @@ final class CallStateMachineTests: XCTestCase {
         XCTAssertEqual(end(.incoming, 603, local: true), .rejected)
     }
 
+    func testBlindTransfer() {
+        func answered() -> (CallStateMachine, CallSession) {
+            let fsm = CallStateMachine()
+            let s = fsm.create(direction: .incoming, accountId: UUID(), remoteUri: "", remoteNumber: "1", displayName: nil)
+            fsm.fire(s.id, .incoming)
+            fsm.fire(s.id, .answer)
+            fsm.fire(s.id, .confirmed, sipStatus: 200)
+            return (fsm, s)
+        }
+        // Accepted: transferring, marked, then the engine ends the call.
+        let (fsm, s) = answered()
+        XCTAssertFalse(fsm.markTransferred(s.id))                 // not while the call is not being transferred
+        XCTAssertTrue(fsm.fire(s.id, .transferStarted))
+        XCTAssertEqual(s.state, .transferring)
+        XCTAssertTrue(fsm.markTransferred(s.id))
+        fsm.fire(s.id, .disconnected, sipStatus: 200, reason: "Normal call clearing")
+        XCTAssertEqual(s.outcome, .transferred)
+        // Refused: back on hold, the call goes on and ends as answered.
+        let (fsm2, s2) = answered()
+        fsm2.fire(s2.id, .transferStarted)
+        XCTAssertTrue(fsm2.fire(s2.id, .transferFailed, sipStatus: 486))
+        XCTAssertEqual(s2.state, .localHold)
+        XCTAssertTrue(fsm2.fire(s2.id, .resumeLocal))
+        fsm2.fire(s2.id, .disconnected, sipStatus: 200)
+        XCTAssertEqual(s2.outcome, .answered)
+    }
+
     func testInvalidTriggerIsIgnored() {
         let fsm = CallStateMachine()
         let s = fsm.create(direction: .outgoing, accountId: UUID(), remoteUri: "", remoteNumber: "1", displayName: nil)

@@ -10,6 +10,9 @@ enum EngineEvent {
     case callState(call: Int32, state: Int, lastStatus: Int, reason: String, earlyMedia: Bool, sipCallId: String, remote: String)
     case media(call: Int32, active: Bool, localHold: Bool, remoteHold: Bool)
     case dtmf(call: Int32, digit: Character)
+    /// A blind transfer's progress: isFinal with a 2xx code = the transfer target took the call (the engine then ends
+    /// this call itself); isFinal with another code = it failed and the call goes on.
+    case transfer(call: Int32, code: Int, isFinal: Bool)
 }
 
 /// Swift side of the ivrtop_sip C ABI (implemented over baresip in mac/native/ivrtop_sip_baresip.c).
@@ -58,6 +61,9 @@ final class SipEngine {
             if let scalar = Unicode.Scalar(UInt32(truncatingIfNeeded: digit)) {
                 SipEngine.post(.dtmf(call: call, digit: Character(scalar)))
             }
+        }
+        cb.on_transfer_status = { call, code, isFinal in
+            SipEngine.post(.transfer(call: call, code: Int(code), isFinal: isFinal != 0))
         }
         cb.on_log = { level, msg in
             AppLog.engine(level: Int(level), SipEngine.text(msg))
@@ -140,6 +146,14 @@ final class SipEngine {
             var callId: Int32 = -1
             let err = uri.withCString { ivr_call_make(account, $0, nil, &callId) }
             DispatchQueue.main.async { completion(err, callId) }
+        }
+    }
+
+    /// Blind transfer (REFER). completion gets 0 when the REFER was sent; the result arrives as `.transfer` events.
+    func transfer(_ call: Int32, to uri: String, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = uri.withCString { ivr_call_transfer(call, $0) }
+            DispatchQueue.main.async { completion(err) }
         }
     }
 

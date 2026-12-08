@@ -295,6 +295,9 @@ struct CallView: View {
     @EnvironmentObject private var model: AppModel
     let call: CallSnapshot
     @State private var showKeypad = false
+    @State private var showTransfer = false
+    @State private var transferTarget = ""
+    @State private var transferInvalid = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -319,19 +322,48 @@ struct CallView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             } else if call.state != .ended {
-                HStack(spacing: 10) {
-                    Button { model.toggleMute() } label: {
-                        Label(LocalizedStringKey(call.isMuted ? "Call_Unmute" : "Call_Mute"), systemImage: call.isMuted ? "mic.slash.fill" : "mic.fill")
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button { model.toggleMute() } label: {
+                            Label(LocalizedStringKey(call.isMuted ? "Call_Unmute" : "Call_Mute"), systemImage: call.isMuted ? "mic.slash.fill" : "mic.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        Button { model.toggleHold() } label: {
+                            Label(LocalizedStringKey(call.state == .localHold ? "Call_Resume" : "Call_Hold"), systemImage: call.state == .localHold ? "play.fill" : "pause.fill")
+                                .frame(maxWidth: .infinity)
+                        }
                     }
-                    Button { model.toggleHold() } label: {
-                        Label(LocalizedStringKey(call.state == .localHold ? "Call_Resume" : "Call_Hold"), systemImage: call.state == .localHold ? "play.fill" : "pause.fill")
+                    HStack(spacing: 8) {
+                        Button { showKeypad.toggle(); showTransfer = false } label: {
+                            Label("Call_Keypad", systemImage: "circle.grid.3x3.fill").frame(maxWidth: .infinity)
+                        }
+                        Button { showTransfer.toggle(); showKeypad = false; transferInvalid = false } label: {
+                            Label("Call_Transfer", systemImage: "arrow.turn.up.right").frame(maxWidth: .infinity)
+                        }
+                        .disabled(!canTransfer)
                     }
-                    Button { showKeypad.toggle() } label: { Label("Call_Keypad", systemImage: "circle.grid.3x3.fill") }
                 }
                 .buttonStyle(.bordered)
                 .disabled(!isLive)
                 if showKeypad && isLive {
                     Keypad(keys: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]) { model.sendDTMF($0) }
+                }
+                if showTransfer && canTransfer {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Call_TransferTarget").font(.callout.weight(.semibold))
+                        HStack {
+                            TextField("Call_TransferPlaceholder", text: $transferTarget)
+                                .textFieldStyle(.roundedBorder)
+                                .ltr()
+                                .onSubmit(transfer)
+                                .onChange(of: transferTarget) { _ in transferInvalid = false }
+                            Button("Call_BlindTransfer", action: transfer)
+                                .disabled(transferTarget.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        if transferInvalid {
+                            Text("Call_TransferInvalid").font(.caption).foregroundStyle(Brand.hangupRed)
+                        }
+                    }
                 }
                 Button { model.hangup() } label: { Label("Call_Hangup", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
@@ -343,6 +375,19 @@ struct CallView: View {
     }
 
     private var isLive: Bool { [.active, .localHold, .remoteHold].contains(call.state) }
+
+    /// The states a blind transfer can start from (CallStateMachine: active or held by us).
+    private var canTransfer: Bool { [.active, .localHold].contains(call.state) }
+
+    /// Blind transfer to the number typed: the call leaves this Mac once the PBX reports success.
+    private func transfer() {
+        if model.blindTransfer(to: transferTarget) {
+            showTransfer = false
+            transferTarget = ""
+        } else {
+            transferInvalid = true
+        }
+    }
 
     private var stateKey: String {
         switch call.state {

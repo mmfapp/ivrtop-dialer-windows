@@ -307,6 +307,23 @@
         }
       }
     },
+    "Call_BlindTransfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blind transfer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברה ישירה"
+          }
+        }
+      }
+    },
     "Call_CallBack": {
       "extractionState": "manual",
       "localizations": {
@@ -592,6 +609,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "מצלצל…"
+          }
+        }
+      }
+    },
+    "Call_Transfer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברת שיחה"
+          }
+        }
+      }
+    },
+    "Call_TransferFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The transfer failed. The call is still with you."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההעברה נכשלה. השיחה עדיין אצלכם."
+          }
+        }
+      }
+    },
+    "Call_TransferInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid number"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המספר אינו תקין"
+          }
+        }
+      }
+    },
+    "Call_TransferPlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number or extension"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר או שלוחה"
+          }
+        }
+      }
+    },
+    "Call_TransferTarget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer to"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברה אל"
           }
         }
       }

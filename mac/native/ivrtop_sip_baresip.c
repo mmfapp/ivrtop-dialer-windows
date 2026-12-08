@@ -380,6 +380,11 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         if (id >= 0) {
             int code;
             const char *reason;
+            /* A blind transfer we sent was accepted (NOTIFY with a 2xx sipfrag): baresip closes the call itself, with
+               this text (call.c sipsub_notify_handler). Report the final 2xx first, as pjsua's on_call_transfer_status
+               does on Windows, so the app records the call as transferred. */
+            if (txt && strcmp(txt, "Call transfered") == 0 && g_cb.on_transfer_status)
+                g_cb.on_transfer_status(id, 200, 1);
             closed_status(id, txt, &code, &reason);
             report_call_state(id, ST_DISCONNECTED, code, reason);
             g_call[id].used = 0;    /* baresip frees the call right after this event */

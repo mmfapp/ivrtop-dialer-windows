@@ -479,6 +479,12 @@ for k, win in [('Contacts_Import', 'Contacts_Import.Label'), ('Contacts_Export',
                ('Contacts_Imported', 'Contacts_Imported'), ('Contacts_Exported', 'Contacts_Exported'),
                ('History_Export', 'History_Export.Label'), ('History_Exported', 'History_Exported')]:
     mac(k, win=win)
+# Blind transfer (REFER) in a call
+for k, win in [('Call_Transfer', 'Call_Transfer' + AN), ('Call_TransferTarget', 'Call_TransferTarget.Header'),
+               ('Call_TransferPlaceholder', 'Call_TransferTarget.PlaceholderText'),
+               ('Call_BlindTransfer', 'Call_BlindTransfer.Content'), ('Call_TransferInvalid', 'Error_invalid-number')]:
+    mac(k, win=win)
+mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')
 mac('Contacts_ImportFailed', 'לא ניתן לקרוא את הקובץ. בחרו קובץ vCard או CSV.', 'The file could not be read. Choose a vCard or CSV file.')

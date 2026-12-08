@@ -60,6 +60,8 @@ final class AppModel: ObservableObject {
     /// Contacts (T9 / number) and recent calls for the digits in the dialer, as on Windows.
     @Published private(set) var dialSuggestions: [DialSuggestion] = []
     private var suggestTask: Task<Void, Never>?
+    /// Calls being transferred that were talking (not on hold) when the transfer started.
+    private var transferFromActive = Set<UUID>()
     @Published var setupText = ""
     /// Saved on every change; changing the call devices applies them at once (also to the active call).
     @Published var settings = SettingsStore.load() {
@@ -446,7 +448,6 @@ final class AppModel: ObservableObject {
         keyTone(digit)
     }
 
-    /// A keypad press in the dialer.
     /// Rebuilds the suggestions shortly after the last key (Windows waits 120 ms too), so fast typing does not search on
     /// every key.
     private func scheduleDialSuggestions() {
@@ -463,6 +464,50 @@ final class AppModel: ObservableObject {
         startCall(s.number, preferredAccount: nil, displayName: s.isFromHistory ? nil : s.name)
     }
 
+    // MARK: - transfer
+
+    /// Blind transfer of the current call to a number or extension (Windows BlindTransferAsync): the PBX gets a REFER.
+    /// False when the target is not a number or the call cannot be transferred now; the caller shows a message.
+    @discardableResult
+    func blindTransfer(to text: String) -> Bool {
+        guard let s = currentSession(), s.engineCallHandle >= 0,
+              let account = accounts.first(where: { $0.id == s.accountId }) else { return false }
+        let target = PhoneNumberNormalizer.parse(text)
+        guard target.kind != .empty, target.kind != .invalid else { return false }
+        let uri = SipUri.destination(target, account: account)
+        let wasHeld = s.state == .localHold
+        guard fsm.fire(s.id, .transferStarted) else { return false }
+        if !wasHeld { transferFromActive.insert(s.id) }
+        engine.transfer(Int32(s.engineCallHandle), to: uri) { [weak self] err in
+            guard err != 0, let self else { return }
+            AppLog.warning("transfer not sent: \(SipEngine.errorText(err))")
+            self.transferFailed(s.id, code: 0)
+        }
+        return true
+    }
+
+    private func handleTransfer(call callId: Int32, code: Int, isFinal: Bool) {
+        // Non-final reports (100 Trying, or a REFER the other side sent us) change nothing.
+        guard isFinal, let s = fsm.find(engineHandle: Int(callId)), s.state == .transferring else { return }
+        if code / 100 == 2 {
+            // The target took the call. The engine ends this call itself (baresip closes it after the 2xx NOTIFY);
+            // it is recorded as transferred.
+            transferFromActive.remove(s.id)
+            fsm.markTransferred(s.id)
+        } else {
+            transferFailed(s.id, code: code)
+        }
+    }
+
+    /// The transfer failed: the call goes on. The state machine puts it on hold (as Windows); a call that was not held
+    /// before the transfer is still talking (no re-INVITE was sent), so it goes straight back to active.
+    private func transferFailed(_ id: UUID, code: Int) {
+        fsm.fire(id, .transferFailed, sipStatus: code)
+        if transferFromActive.remove(id) != nil { fsm.fire(id, .resumeLocal) }
+        notice = "Call_TransferFailed"
+    }
+
+    /// A keypad press in the dialer.
     func pressKey(_ digit: Character) {
         dialText.append(digit)
         keyTone(digit)
@@ -579,6 +624,7 @@ final class AppModel: ObservableObject {
             ringer.stop()
             pendingPostDial[s.id] = nil
             silentCalls.remove(s.id)
+            transferFromActive.remove(s.id)
             if s.direction == .incoming && s.outcome == .missed && !silent {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)
             }
@@ -606,6 +652,8 @@ final class AppModel: ObservableObject {
             handleMedia(call: callId, active: active, localHold: localHold, remoteHold: remoteHold)
         case .dtmf:
             break
+        case let .transfer(callId, code, isFinal):
+            handleTransfer(call: callId, code: code, isFinal: isFinal)
         }
     }
 

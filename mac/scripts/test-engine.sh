@@ -106,6 +106,26 @@ check "Alert-Info reported"                 has "$P" 'alert=\[<http://example.in
 check "X-Asterisk-Linkedid as PBX call id"  has "$P" 'pbx=\[1700000000.42\]'
 check "declined with 603"                   has "$LOGS/pai.mock.log" "INVITE -> 603"
 
+echo "[7] blind transfer (REFER): accepted -> the call ends; refused -> the call stays until hangup"
+python3 -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 14 > "$LOGS/xfer-ok.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-ok.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+X="$LOGS/xfer-ok.alice.log"
+check "answered the PBX call"               has "$X" "CONFIRMED"
+check "REFER to the target sent"            has "$LOGS/xfer-ok.mock.log" "Refer-To: sip:200@"
+check "transfer reported done (200, final)" has "$X" "\[transfer\] call=0 code=200 final=1"
+check "call ended after the transfer"       has "$X" "DISCONNECTED last=200"
+check "BYE sent to the PBX"                 has "$LOGS/xfer-ok.mock.log" "<- BYE"
+python3 -I "$MOCK" "$IP" 5070 --invite --refer 486 --seconds 14 > "$LOGS/xfer-fail.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 2500\ns\nh\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-fail.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+Y="$LOGS/xfer-fail.alice.log"
+check "transfer reported failed (486)"      has "$Y" "\[transfer\] call=0 code=486 final=1"
+check "call still up after the failure"     has "$Y" "codec=PCMU"
+check "BYE after the user hangs up"         has "$LOGS/xfer-fail.mock.log" "<- BYE"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]
