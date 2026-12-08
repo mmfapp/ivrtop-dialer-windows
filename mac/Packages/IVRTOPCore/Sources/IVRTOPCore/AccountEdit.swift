@@ -15,12 +15,14 @@ public struct AccountEdit: Equatable, Sendable {
     public var phoneNumber: String
     public var voicemailNumber: String
     public var dialFormat: DialNumberFormat
+    public var dtmfMode: DtmfMode
 
     public init(_ account: SipAccount) {
         displayName = account.displayName
         phoneNumber = account.phoneNumber
         voicemailNumber = account.voicemailNumber ?? ""
         dialFormat = account.dialFormat
+        dtmfMode = account.dtmfMode
     }
 
     /// The account with these values, or the first problem. An empty name becomes user@domain (as on Windows);
@@ -37,15 +39,17 @@ public struct AccountEdit: Equatable, Sendable {
         guard let voicemail = Self.number(voicemailNumber) else { return .failure(.invalidVoicemail) }
         a.voicemailNumber = voicemail.isEmpty ? nil : voicemail
         a.dialFormat = dialFormat
+        a.dtmfMode = dtmfMode
         return .success(a)
     }
 
     /// Keeps what a setup link does not carry when the link updates an existing account: the voicemail number, the dial
-    /// format, and the name the user chose if the link has none.
+    /// format, the DTMF mode, and the name the user chose if the link has none.
     public static func keepingLocalFields(_ fromLink: SipAccount, existing: SipAccount, linkHasName: Bool) -> SipAccount {
         var a = fromLink
         a.voicemailNumber = existing.voicemailNumber
         a.dialFormat = existing.dialFormat
+        a.dtmf = existing.dtmf
         if !linkHasName { a.displayName = existing.displayName }
         if a.phoneNumber.isEmpty { a.phoneNumber = existing.phoneNumber }
         return a

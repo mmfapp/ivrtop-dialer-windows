@@ -69,7 +69,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🔴 Owner: a restricted test extension, to test REGISTER (incl. one wrong-password run for the Fail2Ban stop), calls, transfer, BLF against the PBX.
 - ✅ Spike: DTMF RFC 4733 works (loopback); end codes match pjsua (200 / 603 / 487, CANCEL Reason kept).
 - ✅ Spike: BLF (presence/PIDF, like Windows) and audio device list/rescan/selection work against the mock PBX; Fail2Ban stop verified (mock 401).
-- 🟠 Spike: EC (VPIO vs webrtc_aec) on the Mac; recording, conference, SIP INFO DTMF, MWI parsing.
+- 🟠 Spike: EC (VPIO vs webrtc_aec) on the Mac; recording, conference, in-band DTMF.
 - ✅ Codemagic run 1 (2026-12-07): the engine builds on the Mac, universal arm64 + x86_64. It stopped on a false symbol-check failure (fixed).
 - ✅ Codemagic run 2: symbol check passed; engine tests on the Mac 22/23 (the DTMF failure was test timing, fixed and checked on Windows).
 - ✅ Codemagic run 3 (2026-12-07): engine tests 23/23 on the Mac.
@@ -127,6 +127,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): a manual REGISTER on a registered account no longer sends an
   un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
   Engine tests [10] (new check) and [15] passed on the Mac (72/72).
+- 🟠 Mac: DTMF by SIP INFO (per-account choice in the account editor, RFC 4733 by default); engine test [16] passed on
+  Windows, Codemagic run pending. To check against Asterisk: `dtmf_mode=info` on the endpoint.
 - 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.

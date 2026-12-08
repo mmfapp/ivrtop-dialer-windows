@@ -181,7 +181,7 @@ def main():
             data, addr = sock.recvfrom(65535)
         except socket.timeout:
             continue
-        start, hdrs, _ = parse(data.decode(errors="replace"))
+        start, hdrs, body = parse(data.decode(errors="replace"))
         if start.startswith("SIP/2.0"):
             # responses to our NOTIFYs, or to the test INVITE
             if get(hdrs, "Call-ID") in unsol_ids:
@@ -213,6 +213,8 @@ def main():
         counts[method] = counts.get(method, 0) + 1
         print("%6.1fs <- %s #%d%s expires=%s" % (time.time() - t0, method, counts[method], " (with auth)" if authed else "",
                                              get(hdrs, "Expires", "-")), flush=True)
+        if method == "INFO":   # DTMF as SIP INFO: Content-Type and body on one line ("Signal=5 Duration=250")
+            print("%6.1fs    INFO %s %s" % (time.time() - t0, get(hdrs, "Content-Type", "-"), " ".join(body.split())), flush=True)
 
         failing = auth_fail or (fail_after is not None and time.time() - t0 >= fail_after)
         if fail_after is not None and time.time() - t0 >= fail_after:

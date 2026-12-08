@@ -921,10 +921,22 @@ IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int met
     int err = 0;
     if (!engine_ready()) return IVR_E_NOT_INIT;
     if (!digits) return EINVAL;
-    if (method != IVR_DTMF_RFC4733) return IVR_E_NOTSUP;   /* TODO(spike): SIP INFO, in-band */
+    if (method != IVR_DTMF_RFC4733 && method != IVR_DTMF_SIP_INFO) return IVR_E_NOTSUP;   /* TODO(spike): in-band */
+    for (const char *p = digits; *p; p++)   /* 0-9 * # A-D only: nothing else may reach an INFO body */
+        if (!strchr("0123456789*#ABCDabcd", *p)) return EINVAL;
     re_thread_enter();
     c = call_get(call_id);
     if (!c) err = EINVAL;
+    else if (method == IVR_DTMF_SIP_INFO) {
+        /* baresip sends INFO (application/dtmf-relay, Signal= / Duration=250) when the account's DTMF mode says so:
+           set it for this send only, then put it back. All of this runs under the loop lock. */
+        struct account *acc = ua_account(call_get_ua(c));
+        enum dtmfmode prev = account_dtmfmode(acc);
+        (void)account_set_dtmfmode(acc, DTMFMODE_SIP_INFO);
+        for (const char *p = digits; *p && !err; p++)
+            err = call_send_digit(c, *p);
+        (void)account_set_dtmfmode(acc, prev);
+    }
     else {
         for (const char *p = digits; *p && !err; p++) {
             err = call_send_digit(c, *p);

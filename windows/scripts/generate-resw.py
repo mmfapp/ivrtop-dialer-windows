@@ -532,6 +532,12 @@ mac('Call_Switch', 'מעבר לשיחה', 'Switch to this call')
 for k, win in [('Call_Consult', 'Call_Consult.Content'), ('Call_CompleteTransfer', 'Call_CompleteTransfer.Content')]:
     mac(k, win=win)
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
+# DTMF mode per account (RFC 4733 or SIP INFO)
+mac('AccountEditor_Dtmf', win='AccountEditor_Dtmf.Header')
+mac('DtmfMode_Rfc4733', 'RFC 4733 (מומלץ)', 'RFC 4733 (recommended)')
+mac('DtmfMode_SipInfo', 'SIP INFO', 'SIP INFO')
+mac('AccountEditor_DtmfHint_Mac', 'בחרו SIP INFO רק אם המרכזייה לא מזהה הקשות במצב הרגיל.',
+    "Choose SIP INFO only if the PBX does not detect key presses in the default mode.")
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')
 mac('Contacts_ImportFailed', 'לא ניתן לקרוא את הקובץ. בחרו קובץ vCard או CSV.', 'The file could not be read. Choose a vCard or CSV file.')

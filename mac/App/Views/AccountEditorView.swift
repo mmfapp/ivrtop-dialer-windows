@@ -34,6 +34,12 @@ struct AccountEditorView: View {
                         Text(LocalizedStringKey("DialFormat_" + f.rawValue)).tag(f)
                     }
                 }
+                Picker("AccountEditor_Dtmf", selection: $edit.dtmfMode) {
+                    ForEach(DtmfMode.allCases, id: \.self) { m in
+                        Text(LocalizedStringKey("DtmfMode_" + m.rawValue)).tag(m)
+                    }
+                }
+                Text("AccountEditor_DtmfHint_Mac").font(.caption).foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
             if let problem {

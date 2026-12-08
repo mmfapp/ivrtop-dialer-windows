@@ -622,7 +622,7 @@ final class AppModel: ObservableObject {
 
     func sendDTMF(_ digit: Character) {
         guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
-        engine.sendDTMF(Int32(s.engineCallHandle), String(digit))
+        engine.sendDTMF(Int32(s.engineCallHandle), String(digit), mode: dtmfMode(of: s.accountId))
         keyTone(digit)
     }
 
@@ -1016,6 +1016,11 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The account's DTMF mode (RFC 4733 unless the user chose SIP INFO in the account editor).
+    private func dtmfMode(of accountId: UUID) -> DtmfMode {
+        accounts.first(where: { $0.id == accountId })?.dtmfMode ?? .rfc4733
+    }
+
     /// Sends the post-dial DTMF: digit groups with 2 s per "," (PostDial). Stops when the call is no longer live.
     private func runPostDial(_ callId: UUID, _ sequence: String) {
         let steps = PostDial.steps(sequence)
@@ -1027,7 +1032,7 @@ final class AppModel: ObservableObject {
                 case .pause:
                     try? await Task.sleep(nanoseconds: UInt64(PostDial.pauseSeconds * 1_000_000_000))
                 case .digits(let digits):
-                    self.engine.sendDTMF(Int32(s.engineCallHandle), digits)
+                    self.engine.sendDTMF(Int32(s.engineCallHandle), digits, mode: self.dtmfMode(of: s.accountId))
                 }
             }
         }

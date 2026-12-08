@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-08 – macOS: DTMF by SIP INFO (Codemagic run pending)
+- Some PBXs (Asterisk endpoints with `dtmf_mode=info`) do not detect RFC 4733 key presses. The Mac engine now sends
+  `ivr_call_send_dtmf(..., IVR_DTMF_SIP_INFO)` as one INFO per digit (`application/dtmf-relay`, `Signal=` /
+  `Duration=250`, baresip's own format): it sets the account's baresip DTMF mode for that send only and puts it back,
+  under the loop lock. Digits are checked first (0-9 * # A-D, else `EINVAL` and nothing is sent). In-band is still
+  `IVR_E_NOTSUP`. No C ABI change.
+- Mac app: a DTMF choice per account in the account editor (RFC 4733, the default, or SIP INFO; Windows' `DtmfMode`
+  names). Keypad and post-dial digits use the call's account. Kept when a setup link updates the account; accounts saved
+  before it, and Windows-only values (InBand, Auto), read as RFC 4733. Strings through `generate-resw.py` (Mac 270,
+  Windows still 455). Core tests added (`AccountEditTests`).
+- Spike command `i <digits>`; `mock_pbx.py` logs each INFO. Engine test [16]: INFO for 1, 5, # in order with the
+  dtmf-relay body, a bad digit refused with nothing sent, and two engines: the peer received '7' by INFO and '8' by
+  RFC 4733 right after. **Run on Windows** with the local build: passed.
+
 ## 2026-12-08 – macOS engine: manual re-REGISTER without un-REGISTER (Fail2Ban) (passed in Codemagic run 23)
 - Codemagic run 23 of `macos` (commit 0cbfb82; run 22 was cancelled while queued, this run covers both steps) passed
   every step: the three libre patches applied, engine tests 72/72 on the Mac ([10] new check, [14], [15]), app build.

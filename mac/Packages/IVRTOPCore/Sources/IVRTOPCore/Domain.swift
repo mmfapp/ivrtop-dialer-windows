@@ -14,6 +14,20 @@ public enum DialNumberFormat: String, Codable, Sendable {
     case asTyped = "AsTyped", israeliLocal = "IsraeliLocal", e164 = "E164"
 }
 
+/// How keypad digits reach the far end (Windows DtmfMode). In-band is not offered on the Mac yet. An unknown stored value
+/// (a newer or Windows-only mode) reads as RFC 4733, the default.
+public enum DtmfMode: String, Codable, CaseIterable, Sendable {
+    case rfc4733 = "Rfc4733", sipInfo = "SipInfo"
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = DtmfMode(rawValue: raw) ?? .rfc4733
+    }
+
+    /// The method number of ivr_call_send_dtmf (IVR_DTMF_RFC4733 = 0, IVR_DTMF_SIP_INFO = 1).
+    public var engineMethod: Int32 { self == .sipInfo ? 1 : 0 }
+}
+
 /// A SIP account as stored in settings. The password is NOT here: it lives only in the Keychain.
 public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -32,11 +46,18 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
     public var dialFormat: DialNumberFormat
     /// The number that calls the account's voicemail ("*97"), set by the user; nil = none. Not part of setup links.
     public var voicemailNumber: String?
+    /// Stored DTMF mode; nil (accounts saved before it existed) = RFC 4733. Read dtmfMode. Not part of setup links.
+    public var dtmf: DtmfMode?
+
+    public var dtmfMode: DtmfMode {
+        get { dtmf ?? .rfc4733 }
+        set { dtmf = newValue }
+    }
 
     public init(id: UUID = UUID(), displayName: String, phoneNumber: String = "", username: String, authUsername: String? = nil,
                 domain: String, port: Int? = nil, outboundProxy: String? = nil, transport: SipTransport = .auto,
                 srtp: SrtpMode = .disabled, isEnabled: Bool = true, dialFormat: DialNumberFormat = .asTyped,
-                registrar: String? = nil, voicemailNumber: String? = nil) {
+                registrar: String? = nil, voicemailNumber: String? = nil, dtmfMode: DtmfMode = .rfc4733) {
         self.id = id
         self.displayName = displayName
         self.phoneNumber = phoneNumber
@@ -51,6 +72,7 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
         self.dialFormat = dialFormat
         self.registrar = registrar
         self.voicemailNumber = voicemailNumber
+        self.dtmf = dtmfMode
     }
 
     /// user@domain, compared case-insensitively to find the account a setup link updates.

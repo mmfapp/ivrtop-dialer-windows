@@ -86,6 +86,40 @@
         }
       }
     },
+    "AccountEditor_Dtmf": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DTMF"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DTMF"
+          }
+        }
+      }
+    },
+    "AccountEditor_DtmfHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose SIP INFO only if the PBX does not detect key presses in the default mode."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחרו SIP INFO רק אם המרכזייה לא מזהה הקשות במצב הרגיל."
+          }
+        }
+      }
+    },
     "AccountEditor_InvalidPhone": {
       "extractionState": "manual",
       "localizations": {
@@ -2547,6 +2581,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "השיחה מופנית לתא הקולי של החשבון ונרשמת בשיחות האחרונות. בלי מספר תא קולי (עריכת החשבון), השיחה רק מושתקת."
+          }
+        }
+      }
+    },
+    "DtmfMode_Rfc4733": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RFC 4733 (recommended)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RFC 4733 (מומלץ)"
+          }
+        }
+      }
+    },
+    "DtmfMode_SipInfo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SIP INFO"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SIP INFO"
           }
         }
       }

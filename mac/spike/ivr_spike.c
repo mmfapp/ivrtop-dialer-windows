@@ -9,7 +9,7 @@
  * Commands:  r register · u unregister · c <number> call · a answer · h hang up · o hold/resume
  *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · f <number> redirect (302) an unanswered call · s stats
  *            k <id> select a call (call waiting) · o 1 / o 0 hold / resume the selected call
- *            T <id> attended transfer: REFER on the selected call, replacing call <id> · w <ms> wait · q quit
+ *            T <id> attended transfer: REFER on the selected call, replacing call <id> · i <digits> DTMF as SIP INFO · w <ms> wait · q quit
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
  * When stdin is not a console (scripted test), the first stdin line is the password.
@@ -192,6 +192,7 @@ int main(int argc, char **argv)
         case 'T': check("attended transfer", ivr_call_transfer_replaces(g_call, atoi(arg))); break;
         case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
+        case 'i': check("dtmf info", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_SIP_INFO)); break;
         case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
         case 'f': dest_uri(arg, uri, sizeof(uri)); check("redirect", ivr_call_redirect(g_call, uri)); break;
         case 's': {

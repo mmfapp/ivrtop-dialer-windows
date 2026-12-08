@@ -204,8 +204,9 @@ final class SipEngine {
     func hangup(_ call: Int32, code: Int32 = 0) { run { ivr_call_hangup(call, code, nil) } }
     func setHold(_ call: Int32, _ hold: Bool) { run { ivr_call_set_hold(call, hold ? 1 : 0) } }
     func setMute(_ call: Int32, _ mute: Bool) { run { ivr_call_set_mute(call, mute ? 1 : 0) } }
-    func sendDTMF(_ call: Int32, _ digits: String) {
-        run { digits.withCString { ivr_call_send_dtmf(call, $0, 0 /* IVR_DTMF_RFC4733 */) } }
+    func sendDTMF(_ call: Int32, _ digits: String, mode: DtmfMode) {
+        let method = mode.engineMethod   // IVR_DTMF_RFC4733 / IVR_DTMF_SIP_INFO
+        run { digits.withCString { ivr_call_send_dtmf(call, $0, method) } }
     }
 
     // MARK: - audio devices

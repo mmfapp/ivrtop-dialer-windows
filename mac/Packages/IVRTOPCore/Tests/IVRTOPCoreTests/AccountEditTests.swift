@@ -51,12 +51,14 @@ final class AccountEditTests: XCTestCase {
         existing.voicemailNumber = "*97"
         existing.dialFormat = .e164
         existing.displayName = "My line"
+        existing.dtmfMode = .sipInfo
         let fromLink = SetupLink.toAccount(try SetupLink.parseText("user=101&pass=x&domain=pbx.example.com").get()[0])
         let merged = AccountEdit.keepingLocalFields(fromLink, existing: existing, linkHasName: false)
         XCTAssertEqual(merged.voicemailNumber, "*97")
         XCTAssertEqual(merged.dialFormat, .e164)
         XCTAssertEqual(merged.displayName, "My line")
         XCTAssertEqual(merged.phoneNumber, "0501234567")
+        XCTAssertEqual(merged.dtmfMode, .sipInfo)
         let named = AccountEdit.keepingLocalFields(fromLink, existing: existing, linkHasName: true)
         XCTAssertEqual(named.displayName, fromLink.displayName)
     }
@@ -65,5 +67,30 @@ final class AccountEditTests: XCTestCase {
         let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped"}"#
         let a = try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8))
         XCTAssertNil(a.voicemailNumber)
+        XCTAssertEqual(a.dtmfMode, .rfc4733)
+    }
+
+    func testDtmfModeIsEditedAndStored() throws {
+        XCTAssertEqual(account.dtmfMode, .rfc4733)
+        XCTAssertEqual(account.dtmfMode.engineMethod, 0)
+        var e = AccountEdit(account)
+        e.dtmfMode = .sipInfo
+        let a = try e.applied(to: account).get()
+        XCTAssertEqual(a.dtmfMode, .sipInfo)
+        XCTAssertEqual(a.dtmfMode.engineMethod, 1)
+        XCTAssertEqual(AccountEdit(a).dtmfMode, .sipInfo)
+        let back = try JSONDecoder().decode(SipAccount.self, from: JSONEncoder().encode(a))
+        XCTAssertEqual(back.dtmfMode, .sipInfo)
+    }
+
+    func testUnknownDtmfModeReadsAsRfc4733() throws {
+        // "InBand" and "Auto" exist on Windows but not on the Mac yet; a stored one must not lose the account.
+        for raw in ["InBand", "Auto", "", "sipinfo"] {
+            let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped","dtmf":"\#(raw)"}"#
+            let a = try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8))
+            XCTAssertEqual(a.dtmfMode, .rfc4733, raw)
+        }
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped","dtmf":"SipInfo"}"#
+        XCTAssertEqual(try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8)).dtmfMode, .sipInfo)
     }
 }

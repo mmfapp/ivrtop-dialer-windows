@@ -228,6 +228,18 @@ check "registered twice"                     test "$(grep -ac 'code=200 OK expir
 check "exactly 3 REGISTERs (no un-REGISTER in between)" has "$LOGS/rereg.mock.log" "totals: {'REGISTER': 3}"
 check "disconnect unregistered (expires 0)"  has "$LOGS/rereg.alice.log" "code=200 OK expires=0 active=0"
 
+echo "[16] DTMF as SIP INFO (PBX with dtmf_mode=info): INFO bodies to the PBX, a bad digit refused, RFC 4733 still works after"
+python3 -I "$MOCK" "$IP" 5070 --invite --seconds 12 > "$LOGS/info.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\ni 15#\nw 1000\ni 1x\nw 500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/info.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+call info2 'w 4000\na\nw 9000\nq\n' 'w 6000\ni 7\nw 1500\nd 8\nw 2500\nh\nw 1000\nq\n'
+check "INFO 1, 5, # in order"                bash -c "grep -a '    INFO ' '$LOGS/info.mock.log' | sed 's/.*Signal=\([^ ]*\).*/\1/' | tr -d '\n' | grep -qx '15#'"
+check "INFO body type dtmf-relay"            has "$LOGS/info.mock.log" "INFO application/dtmf-relay Signal=1 Duration=250"
+check "bad digit refused, nothing sent"      bash -c "grep -aq '! dtmf info failed' '$LOGS/info.alice.log' && [ \$(grep -ac '    INFO ' '$LOGS/info.mock.log') = 3 ]"
+check "INFO digit received by the peer"      has "$LOGS/info2.bob.log" "\[dtmf\] call=0 '7'"
+check "RFC 4733 digit right after INFO"      has "$LOGS/info2.bob.log" "\[dtmf\] call=0 '8'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]
