@@ -10,7 +10,7 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-07 – macOS: contact import / export and history CSV (written, not compiled yet)
+## 2026-12-07 – macOS: contact import / export and history CSV (passed in Codemagic run 11)
 - Codemagic run 9 of `macos` (commit 8cb77ff) passed every step: the contacts step below compiled and `ContactsTests` passed.
 - New shared vectors `contracts/test-vectors/interchange.json`: CSV escaping (formula injection), CSV parsing, CSV and vCard
   import (English / Outlook / Hebrew headers, folded lines, `tel:` URIs, escapes, dropped empty rows) and the exact CSV / vCard
@@ -26,7 +26,7 @@
   refused; the file is read and parsed off the main thread.
 - Codemagic run 10 (commit 522c9a5): everything compiled; 65 of 66 Swift tests passed, including the shared `interchange.json`
   vectors. `testVcfRoundTrip` failed because the test expected the favourite mark to survive a vCard round trip; vCard has no
-  such field (Windows does not write one either). Fixed the test's expectation; the code is unchanged. Needs the next run.
+  such field (Windows does not write one either). Fixed the test's expectation; the code is unchanged. Codemagic run 11 (commit 97f3b8c) passed every step, all 66 Swift tests included.
 
 ## 2026-12-07 – macOS: contacts (passed in Codemagic run 9)
 - Codemagic run 8 of `macos` (commit 2fcc1f0) passed every step, including the new engine test [6]: on the Mac, the INVITE's

@@ -101,7 +101,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟢 Mac app: DND voicemail / forward need call redirect (302) in the engine.
 - ✅ Mac app, Codemagic run 9 of `macos` (commit 8cb77ff): local contacts (contacts.json): Contacts page, editor, favourites,
   caller-ID names in calls and Recent calls, "Create contact" from Recent calls, DND "allow calls from favourites".
-- 🟠 Mac app (2026-12-07, written, needs a Codemagic run): contacts import / export (vCard, CSV) and history CSV export, a port
+- ✅ Mac app, Codemagic run 11 of `macos` (commit 97f3b8c): contacts import / export (vCard, CSV) and history CSV export, a port
   of Windows `ContactInterchange`; shared vectors `interchange.json` pass on Windows. New sandbox entitlement
   `files.user-selected.read-write` (open / save panels only).
 - 🟢 Mac app: optional macOS Contacts lookup, T9 in the dialer.
