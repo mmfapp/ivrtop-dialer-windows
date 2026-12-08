@@ -10,6 +10,33 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-08 – macOS: received transfer (REFER) asks the user (Codemagic run pending)
+- Owner decision: when the PBX or the other side sends a REFER during a call, the Mac asks the user ("Transfer of this call
+  to X was requested" with Transfer / Stay on this call). Nothing is dialed before the user acts (rule 4).
+- **C ABI 4** (`IVR_ABI_VERSION` and `NativeMethods.ExpectedAbiVersion` bumped): `ivr_set_transfer_request_handler` (the
+  REFER's target, or "" when the request was withdrawn) and `ivr_call_answer_transfer(call, accept, &new_call)`. On Windows
+  both are stubs (`PJ_ENOTSUP`); pjsua there still follows a received REFER by itself (TODO).
+- New baresip patch `mac/patches/baresip-refer-ask.patch` (applied by `build-engine.sh` like the libre ones): a received
+  REFER no longer puts the call in the TRANSFER state before anyone chose (DTMF and hold keep working);
+  `call_ivr_set_transferring()` marks it only when the engine follows the REFER; the call destructor clears its transfer
+  partner's pointer (a failed connect freed the new call without clearing it).
+- Engine: the Refer-To must be a sip:/sips: URI without a password or characters that could end a header; a
+  `transport=` other than the account's is refused (never weaker than TLS), and the account's transport is added when
+  there is none. A refused target gets NOTIFY 603 at once and the app is not asked. Accept: the call is held, a new call
+  inherits the REFER's subscription (progress to the PBX as NOTIFY sipfrag, as baresip's menu module), the PBX ends the
+  first call when the target answers; if the new call fails the first call stays on hold. Decline: NOTIFY 603, the call
+  goes on. A 2xx to the hold re-INVITE no longer reports the call as "connecting" again.
+- App: `TransferRequestBar` in the call screen; declined at once when another call is in progress or the call is not
+  talking / held by us; the new call is shown in front and the first call is recorded as transferred when the target
+  answers (hung up after 5 s if the PBX did not end it). Starting one's own transfer declines a pending request. Target
+  label: `SipUri.transferTargetLabel` (user part, decoded, no invisible or control characters, at most 64), Core test
+  added. Strings through `generate-resw.py` (Mac 273, Windows still 455).
+- Spike commands `y` / `n`; `mock_pbx.py --send-refer TARGET` (REFER after the answer, logs the engine's sipfrags, BYE
+  after a 2xx, user 486 is busy, re-INVITEs answered with SDP). Engine test [17]: follow (held, target dialed with
+  ;transport=udp, sipfrag 100 then 200, first call ended, no transfer status reported), decline (sipfrag 603, nothing
+  dialed, DTMF still works), busy target (486 to the PBX, first call resumed), a `transport=tcp` target on a UDP account
+  refused without asking. **Run on Windows** with the local build: 11/11; test [13] (attended transfer) still passes.
+
 ## 2026-12-08 – macOS: DTMF by SIP INFO (passed in Codemagic run 24)
 - Codemagic run 24 of `macos` (commit 23f6594) passed every step: engine tests 77/77 on the Mac ([16] included),
   Core tests 95/95 (the two new DTMF tests included), app build.

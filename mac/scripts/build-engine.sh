@@ -54,6 +54,17 @@ for p in "$ROOT"/mac/patches/re-*.patch; do
     echo "libre patch applied: $(basename "$p")"
   fi
 done
+# Our baresip patches (mac/patches/baresip-*.patch), the same way.
+# baresip-refer-ask.patch: a received REFER leaves the call established until the user chooses; the engine marks it
+# as transferring only when it follows the REFER (call_ivr_set_transferring).
+for p in "$ROOT"/mac/patches/baresip-*.patch; do
+  if git -C "$B/baresip" apply --reverse --check "$p" 2>/dev/null; then
+    echo "baresip patch already applied: $(basename "$p")"
+  else
+    git -C "$B/baresip" apply "$p"
+    echo "baresip patch applied: $(basename "$p")"
+  fi
+done
 
 # ---------------------------------------------------------------- OpenSSL (static, per arch, then lipo)
 OSSL="$DEPS/openssl-$OPENSSL_TAG"

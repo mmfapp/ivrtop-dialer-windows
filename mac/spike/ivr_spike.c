@@ -10,6 +10,7 @@
  *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · f <number> redirect (302) an unanswered call · s stats
  *            k <id> select a call (call waiting) · o 1 / o 0 hold / resume the selected call
  *            T <id> attended transfer: REFER on the selected call, replacing call <id> · i <digits> DTMF as SIP INFO · w <ms> wait · q quit
+ *            y / n follow / decline a received REFER on the selected call (y selects the new call)
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
  * When stdin is not a console (scripted test), the first stdin line is the password.
@@ -68,6 +69,11 @@ static void IVR_CALL on_media(int call, int active, int lh, int rh)
 
 static void IVR_CALL on_dtmf(int call, int d) { printf("[dtmf] call=%d '%c'\n", call, d); }
 static void IVR_CALL on_xfer(int call, int code, int fin) { printf("[transfer] call=%d code=%d final=%d\n", call, code, fin); }
+static void IVR_CALL on_refer(int call, const char *target)
+{
+    if (target && *target) printf("[refer] call=%d target=%s\n", call, target);
+    else printf("[refer] call=%d withdrawn\n", call);
+}
 static void IVR_CALL on_mwi(int acc, int nw, int old) { printf("[mwi] acc=%d new=%d old=%d\n", acc, nw, old); }
 static void IVR_CALL on_buddy(int id, int st, const char *note)
 {
@@ -158,6 +164,7 @@ int main(int argc, char **argv)
 
     err = ivr_init(&ic, &cb);
     if (err) { check("ivr_init", err); return 1; }
+    ivr_set_transfer_request_handler(on_refer);
     printf("engine started\n");
 
     read_password(pass, sizeof(pass));
@@ -190,6 +197,17 @@ int main(int argc, char **argv)
         case 'o': g_hold = *arg ? atoi(arg) != 0 : !g_hold; check("hold", ivr_call_set_hold(g_call, g_hold)); break;
         case 'k': g_call = atoi(arg); printf("selected call %d\n", g_call); break;
         case 'T': check("attended transfer", ivr_call_transfer_replaces(g_call, atoi(arg))); break;
+        case 'y': {
+            int nc = -1;
+            int e = ivr_call_answer_transfer(g_call, 1, &nc);
+            check("follow transfer", e);
+            if (e == 0) {
+                printf("transfer call %d (from call %d)\n", nc, g_call);
+                g_call = nc;
+            }
+            break;
+        }
+        case 'n': check("decline transfer", ivr_call_answer_transfer(g_call, 0, NULL)); break;
         case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
         case 'i': check("dtmf info", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_SIP_INFO)); break;

@@ -56,6 +56,19 @@ final class SipUriTests: XCTestCase {
         XCTAssertEqual(SipUri.destination(PhoneNumberNormalizer.parse("sip:200@other.example.com"), account: account()), "sip:200@other.example.com")
     }
 
+    func testTransferTargetLabel() {
+        // the Refer-To of a received REFER, already checked by the engine: only the label is made here
+        XCTAssertEqual(SipUri.transferTargetLabel("sip:300@pbx.example.com:5060;transport=udp"), "300")
+        XCTAssertEqual(SipUri.transferTargetLabel("SIPS:%2B972501234567@pbx;user=phone"), "+972501234567")
+        XCTAssertEqual(SipUri.transferTargetLabel("sip:pbx.example.com"), "pbx.example.com")
+        XCTAssertEqual(SipUri.transferTargetLabel("sip:%E2%80%AE200%0A@pbx"), "200")   // bidi override, newline dropped
+        XCTAssertEqual(SipUri.transferTargetLabel("sip:" + String(repeating: "9", count: 100) + "@pbx")?.count, 64)
+        XCTAssertNil(SipUri.transferTargetLabel("tel:+972501234567"))
+        XCTAssertNil(SipUri.transferTargetLabel("http://example.com"))
+        XCTAssertNil(SipUri.transferTargetLabel("sip:"))
+        XCTAssertNil(SipUri.transferTargetLabel(""))
+    }
+
     func testNameAddr() {
         XCTAssertEqual(SipUri.parseNameAddr("\"משה כהן\" <sip:0501234567@pbx.example.com>").display, "משה כהן")
         XCTAssertEqual(SipUri.parseNameAddr("\"A \\\"B\\\"\" <sip:1@x>").display, "A \"B\"")

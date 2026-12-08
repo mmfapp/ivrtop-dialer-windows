@@ -1021,6 +1021,40 @@
         }
       }
     },
+    "Call_TransferAccept_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר"
+          }
+        }
+      }
+    },
+    "Call_TransferDecline_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay on this call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להישאר בשיחה"
+          }
+        }
+      }
+    },
     "Call_TransferFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -1068,6 +1102,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "מספר או שלוחה"
+          }
+        }
+      }
+    },
+    "Call_TransferRequest_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer of this call to %1$@ was requested"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התבקשה העברה של השיחה אל %1$@"
           }
         }
       }

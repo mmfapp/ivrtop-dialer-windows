@@ -17,6 +17,9 @@ enum EngineEvent {
     case buddy(id: Int32, state: BlfState, note: String)
     /// Voicemail counts (MWI) of an account: the engine subscribes after the account registered.
     case mwi(account: Int32, newMessages: Int, oldMessages: Int)
+    /// A REFER received on a call (the PBX or the other side asks us to call `target`, a SIP URI). Nothing is dialed
+    /// until answerTransfer. An empty target: the request was withdrawn (it expired or the transferor gave up).
+    case transferRequest(call: Int32, target: String)
 }
 
 /// Swift side of the ivrtop_sip C ABI (implemented over baresip in mac/native/ivrtop_sip_baresip.c).
@@ -97,6 +100,11 @@ final class SipEngine {
                     return ivr_init(&cfg, &cb)
                 }
                 self.running = err == 0
+                if err == 0 {
+                    _ = ivr_set_transfer_request_handler { call, target in
+                        SipEngine.post(.transferRequest(call: call, target: SipEngine.text(target)))
+                    }
+                }
             }
             DispatchQueue.main.async { completion(err) }
         }
@@ -182,6 +190,16 @@ final class SipEngine {
         queue.async {
             let err = uri.withCString { ivr_call_redirect(call, $0) }
             DispatchQueue.main.async { completion(err) }
+        }
+    }
+
+    /// Answers a received REFER (`.transferRequest`) after the user chose. accept: the engine holds `call` and dials the
+    /// target; completion gets (error, new call id), the new call reporting like makeCall's. Decline: the call goes on.
+    func answerTransfer(_ call: Int32, accept: Bool, completion: @escaping (Int32, Int32) -> Void) {
+        queue.async {
+            var newCall: Int32 = -1
+            let err = ivr_call_answer_transfer(call, accept ? 1 : 0, &newCall)
+            DispatchQueue.main.async { completion(err, newCall) }
         }
     }
 

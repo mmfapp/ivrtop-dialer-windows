@@ -1,0 +1,62 @@
+diff --git a/include/baresip.h b/include/baresip.h
+index e1d5ed2..7097605 100644
+--- a/include/baresip.h
++++ b/include/baresip.h
+@@ -251,6 +251,7 @@ bool call_ack_pending(const struct call *call);
+ bool call_sess_cmp(const struct call *call, const struct sip_msg *msg);
+ int  call_transfer(struct call *call, const char *uri);
+ int  call_replace_transfer(struct call *call, struct call *source_call);
++int  call_ivr_set_transferring(struct call *call, bool on);
+ int  call_status(struct re_printf *pf, const struct call *call);
+ int  call_debug(struct re_printf *pf, const struct call *call);
+ int  call_notify_sipfrag(struct call *call, uint16_t scode,
+diff --git a/src/call.c b/src/call.c
+index 9c14665..591e22d 100644
+--- a/src/call.c
++++ b/src/call.c
+@@ -342,6 +342,12 @@ static void call_destructor(void *arg)
+ 	if (call->state != CALL_STATE_IDLE)
+ 		print_summary(call);
+ 
++	/* IVRTOP: a transfer partner must not keep a pointer to this call
++	   (a failed connect, or a local hangup, frees it without
++	   sipsess_close_handler) */
++	if (call->xcall && call->xcall->xcall == call)
++		call->xcall->xcall = NULL;
++
+ 	call_stream_stop(call);
+ 	list_unlink(&call->le);
+ 	tmr_cancel(&call->tmr_dtmf);
+@@ -2228,11 +2234,31 @@ static void sipsess_refer_handler(struct sip *sip, const struct sip_msg *msg,
+ 
+ 	(void)call_notify_sipfrag(call, 100, "Trying");
+ 
+-	set_state(call, CALL_STATE_TRANSFER);
++	/* IVRTOP: the call stays established (DTMF, hold) until the user
++	   chooses; the application then calls call_ivr_set_transferring() */
+ 	call_event_handler(call, CALL_EVENT_TRANSFER, "%r", &hdr->val);
+ }
+ 
+ 
++/**
++ * IVRTOP: mark a call whose received REFER the application follows, so a
++ * failed transfer call puts it back (xfer_cleanup), or put it back.
++ *
++ * @param call  Call that received the REFER
++ * @param on    true = transferring, false = established
++ *
++ * @return 0 if success, otherwise errorcode
++ */
++int call_ivr_set_transferring(struct call *call, bool on)
++{
++	if (!call)
++		return EINVAL;
++
++	set_state(call, on ? CALL_STATE_TRANSFER : CALL_STATE_ESTABLISHED);
++	return 0;
++}
++
++
+ static void xfer_cleanup(struct call *call, char *reason)
+ {
+ 	if (call->xcall->state == CALL_STATE_TRANSFER) {

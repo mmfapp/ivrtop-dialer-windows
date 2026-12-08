@@ -743,6 +743,21 @@ IVR_API int IVR_CALL ivr_call_transfer_replaces(int call_id, int dest_call_id)
     return pjsua_call_xfer_replaces(call_id, dest_call_id, 0, NULL);
 }
 
+/* ABI 4, received transfers: on Windows pjsua still follows a received REFER by itself (its default), so there is
+   never a pending request here. TODO: ask the user first, as the Mac does (on_call_transfer_request2). */
+IVR_API int IVR_CALL ivr_set_transfer_request_handler(ivr_transfer_request_cb cb)
+{
+    (void)cb;
+    return PJ_SUCCESS;
+}
+
+IVR_API int IVR_CALL ivr_call_answer_transfer(int call_id, int accept, int *new_call_id)
+{
+    (void)call_id; (void)accept;
+    if (new_call_id) *new_call_id = -1;
+    return PJ_ENOTSUP;
+}
+
 IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)
 {
     pjsua_conf_port_id slot;

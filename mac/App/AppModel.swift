@@ -75,6 +75,17 @@ final class AppModel: ObservableObject {
     private var pendingBuddyStates: [Int32: BlfState] = [:] // a state that arrived before addBuddy's answer
     /// Calls being transferred that were talking (not on hold) when the transfer started.
     private var transferFromActive = Set<UUID>()
+    /// A REFER received on a call, waiting for the user: nothing is dialed before they accept (rule 4).
+    struct TransferRequest: Equatable {
+        let callId: UUID
+        let uri: String
+        let number: String
+        let name: String?
+        var label: String { name ?? number }
+    }
+    @Published private(set) var transferRequest: TransferRequest?
+    /// Calls made to follow a received transfer: new call -> the call that was transferred.
+    private var followedTransfers: [UUID: UUID] = [:]
     @Published var setupText = ""
     /// Saved on every change; changing the call devices applies them at once (also to the active call).
     @Published var settings = SettingsStore.load() {
@@ -485,6 +496,7 @@ final class AppModel: ObservableObject {
               [.active, .localHold, .remoteHold].contains(s.state) else { return false }
         let target = PhoneNumberNormalizer.parse(text)
         guard target.kind != .empty, target.kind != .invalid else { return false }
+        if transferRequest?.callId == s.id { declineTransferRequest() }   // the user transfers it their own way
         if s.state != .localHold { engine.setHold(Int32(s.engineCallHandle), true) }
         return startCall(text, preferredAccount: s.accountId, displayName: nil, consultationOf: s.id) != nil
     }
@@ -508,6 +520,64 @@ final class AppModel: ObservableObject {
             AppLog.warning("attended transfer not sent: \(SipEngine.errorText(err))")
             self.transferFailed(a.id, code: 0)
         }
+    }
+
+    // MARK: - received transfer (REFER)
+
+    /// The PBX or the other side asks to move a call to another number. Shown in the call screen. Declined at once when
+    /// it cannot be followed: another call in progress (a third call would be needed), or a call that is not talking or
+    /// held by us (the state machine transfers only those).
+    private func handleTransferRequest(call callId: Int32, target: String) {
+        guard let s = fsm.find(engineHandle: Int(callId)) else { return }
+        if target.isEmpty {   // withdrawn before the user chose
+            if transferRequest?.callId == s.id { transferRequest = nil }
+            return
+        }
+        guard [.active, .localHold].contains(s.state), focus.count == 1, consultation == nil,
+              let number = SipUri.transferTargetLabel(target) else {
+            AppLog.info("transfer request on \(s.id) declined: it cannot be followed now (\(s.state.rawValue))")
+            engine.answerTransfer(callId, accept: false) { _, _ in }
+            return
+        }
+        AppLog.info("transfer request on \(s.id): waiting for the user")
+        transferRequest = TransferRequest(callId: s.id, uri: target, number: number, name: contact(for: number)?.displayName)
+    }
+
+    /// The user accepted: the call goes on hold and the target is dialed. The PBX ends the first call when the target
+    /// answers (it is then recorded as transferred); if the new call fails, the first call stays on hold.
+    func acceptTransferRequest() {
+        guard let r = transferRequest else { return }
+        transferRequest = nil
+        guard let s = fsm.find(r.callId), s.engineCallHandle >= 0 else { return }
+        let handle = Int32(s.engineCallHandle)
+        guard focus.count == 1, consultation == nil, fsm.fire(s.id, .transferStarted) else {
+            // things changed since the request was shown: tell the PBX (603) rather than leave it waiting
+            engine.answerTransfer(handle, accept: false) { _, _ in }
+            return
+        }
+        let n = fsm.create(direction: .outgoing, accountId: s.accountId, remoteUri: r.uri, remoteNumber: r.number,
+                           displayName: r.name)
+        focus.add(n.id)
+        followedTransfers[n.id] = s.id
+        bringToFront(n.id)   // the transferred call becomes the second call
+        fsm.fire(n.id, .dial)
+        engine.answerTransfer(handle, accept: true) { [weak self] err, callId in
+            guard let self else { return }
+            if err != 0 {
+                AppLog.warning("transfer request not followed: \(SipEngine.errorText(err))")
+                self.fsm.fire(n.id, .disconnected, sipStatus: 500, reason: SipEngine.errorText(err))
+            } else {
+                self.fsm.bindEngineHandle(n, Int(callId))
+            }
+        }
+    }
+
+    /// The user declined: the PBX is told (603) and the call goes on.
+    func declineTransferRequest() {
+        guard let r = transferRequest else { return }
+        transferRequest = nil
+        guard let s = fsm.find(r.callId), s.engineCallHandle >= 0 else { return }
+        engine.answerTransfer(Int32(s.engineCallHandle), accept: false) { _, _ in }
     }
 
     /// Ends the consultation call; the original call stays on hold in front until the user resumes it.
@@ -720,6 +790,7 @@ final class AppModel: ObservableObject {
         let target = PhoneNumberNormalizer.parse(text)
         guard target.kind != .empty, target.kind != .invalid else { return false }
         let uri = SipUri.destination(target, account: account)
+        if transferRequest?.callId == s.id { declineTransferRequest() }   // the user transfers it their own way
         let wasHeld = s.state == .localHold
         guard fsm.fire(s.id, .transferStarted) else { return false }
         if !wasHeld { transferFromActive.insert(s.id) }
@@ -949,7 +1020,22 @@ final class AppModel: ObservableObject {
            let sequence = pendingPostDial.removeValue(forKey: s.id) {
             runPostDial(s.id, sequence)
         }
+        if change.to == .active, let original = followedTransfers.removeValue(forKey: s.id) {
+            // A followed transfer: the target answered. The PBX ends the first call; if it is still up after 5 s, end it.
+            fsm.markTransferred(original)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self, let o = self.fsm.find(original), !o.isTerminal else { return }
+                AppLog.warning("transferred call still up after the target answered: hanging up")
+                self.hangup(original)
+            }
+        }
         if change.to == .ended {
+            if transferRequest?.callId == s.id { transferRequest = nil }
+            if let original = followedTransfers.removeValue(forKey: s.id),
+               let o = fsm.find(original), o.state == .transferring {
+                transferFailed(original, code: s.lastSipStatus)   // the first call stays, on hold
+            }
             pendingPostDial[s.id] = nil
             silentCalls.remove(s.id)
             redirectingCalls.remove(s.id)
@@ -997,6 +1083,8 @@ final class AppModel: ObservableObject {
             if let ext = buddies[id] { blfStates[ext] = state } else { pendingBuddyStates[id] = state }
         case let .mwi(account, newMessages, oldMessages):
             handleMwi(account: account, newMessages: newMessages, oldMessages: oldMessages)
+        case let .transferRequest(callId, target):
+            handleTransferRequest(call: callId, target: target)
         }
     }
 

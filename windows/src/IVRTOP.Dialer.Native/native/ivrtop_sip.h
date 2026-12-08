@@ -31,7 +31,7 @@ extern "C" {
 #  define IVR_CALL
 #endif
 
-#define IVR_ABI_VERSION 3
+#define IVR_ABI_VERSION 4
 
 /* ---- enums (mirrored in NativeMethods.cs) ---- */
 enum ivr_transport { IVR_TP_AUTO = 0, IVR_TP_UDP = 1, IVR_TP_TCP = 2, IVR_TP_TLS = 3 };
@@ -143,6 +143,18 @@ IVR_API int  IVR_CALL ivr_call_conference(const int *call_ids, int count, int jo
 IVR_API int  IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out);
 IVR_API int  IVR_CALL ivr_call_record_start(int call_id, const char *wav_path);
 IVR_API int  IVR_CALL ivr_call_record_stop(int call_id);
+
+/* ---- received transfer (REFER), ABI 4 ---- */
+/* A REFER received on a call: the PBX or the other side asks us to call target_uri (a SIP URI) instead. Called like
+   the other callbacks (enqueue only). The REFER has 202 Accepted and NOTIFY 100 Trying; nothing is dialed until the
+   app answers with ivr_call_answer_transfer, after the user chose. */
+typedef void (IVR_CALL *ivr_transfer_request_cb)(int call_id, const char *target_uri);
+IVR_API int  IVR_CALL ivr_set_transfer_request_handler(ivr_transfer_request_cb cb);
+/* accept != 0: put the call on hold and call the target (a new outgoing call, id in *new_call_id, reported as for
+   ivr_call_make); its progress goes to the transferor as NOTIFY sipfrag and the transferor ends the first call when
+   the target answers. If the new call fails, the first call stays on hold. accept == 0: NOTIFY 603, the call goes on.
+   EINVAL when the call has no pending request. */
+IVR_API int  IVR_CALL ivr_call_answer_transfer(int call_id, int accept, int *new_call_id);
 
 /* ---- audio ---- */
 IVR_API int  IVR_CALL ivr_audio_refresh(void);

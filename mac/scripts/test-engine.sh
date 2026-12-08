@@ -240,6 +240,39 @@ check "bad digit refused, nothing sent"      bash -c "grep -aq '! dtmf info fail
 check "INFO digit received by the peer"      has "$LOGS/info2.bob.log" "\[dtmf\] call=0 '7'"
 check "RFC 4733 digit right after INFO"      has "$LOGS/info2.bob.log" "\[dtmf\] call=0 '8'"
 
+echo "[17] received REFER (the PBX transfers us): nothing dialed until the user chooses; follow, decline, busy target, unsafe target"
+python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 16 > "$LOGS/rxref-ok.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 3000\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-ok.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+R="$LOGS/rxref-ok.alice.log"; RM="$LOGS/rxref-ok.mock.log"
+check "REFER reported to the app"            has "$R"  "\[refer\] call=0 target=sip:300@"
+check "first call held, target dialed"       bash -c "grep -aq '200 OK to re-INVITE (hold)' '$RM' && grep -aq '200 OK to INVITE sip:300@.*;transport=udp' '$RM'"
+check "progress to the PBX as sipfrag"       bash -c "grep -aq 'sipfrag: SIP/2.0 100 Trying' '$RM' && grep -aq 'sipfrag: SIP/2.0 200 OK' '$RM'"
+check "new call up, first call ended"        bash -c "grep -aq '\[call\] 1 CONFIRMED' '$R' && grep -aq '\[call\] 0 DISCONNECTED' '$R'"
+check "no transfer status, no CONNECTING"    bash -c "! grep -aq '\[transfer\]' '$R' && ! grep -aq '\[call\] 0 CONNECTING' '$R'"
+python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 14 > "$LOGS/rxref-no.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nn\nw 1000\ni 5\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-no.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+RM="$LOGS/rxref-no.mock.log"
+check "declined: sipfrag 603"                has "$RM" "sipfrag: SIP/2.0 603 Declined"
+check "declined: nothing dialed"             bash -c "grep -aq 'totals:' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
+check "declined: the call goes on (DTMF)"    has "$RM" "INFO application/dtmf-relay Signal=5"
+python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:486@$IP:5070" --seconds 16 > "$LOGS/rxref-busy.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 2500\nk 0\no 0\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-busy.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+R="$LOGS/rxref-busy.alice.log"; RM="$LOGS/rxref-busy.mock.log"
+check "busy target: new call 486, sipfrag 486" bash -c "grep -aq '\[call\] 1 DISCONNECTED last=486' '$R' && grep -aq 'sipfrag: SIP/2.0 486' '$RM'"
+check "busy target: first call resumed"      bash -c "grep -aq '200 OK to re-INVITE (resume)' '$RM' && grep -aq '<- BYE #1' '$RM'"
+python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070;transport=tcp" --seconds 12 > "$LOGS/rxref-bad.mock.log" 2>&1 &
+mock=$!; sleep 1
+( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-bad.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+RM="$LOGS/rxref-bad.mock.log"
+check "other transport refused, not asked"   bash -c "! grep -aq '\[refer\]' '$LOGS/rxref-bad.alice.log' && grep -aq 'sipfrag: SIP/2.0 603' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

@@ -532,6 +532,10 @@ mac('Call_Switch', 'מעבר לשיחה', 'Switch to this call')
 for k, win in [('Call_Consult', 'Call_Consult.Content'), ('Call_CompleteTransfer', 'Call_CompleteTransfer.Content')]:
     mac(k, win=win)
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
+# A received transfer (REFER): the user chooses; nothing is dialed before
+mac('Call_TransferRequest_Mac', 'התבקשה העברה של השיחה אל {0}', 'Transfer of this call to {0} was requested')
+mac('Call_TransferAccept_Mac', 'מעבר', 'Transfer')
+mac('Call_TransferDecline_Mac', 'להישאר בשיחה', 'Stay on this call')
 # DTMF mode per account (RFC 4733 or SIP INFO)
 mac('AccountEditor_Dtmf', win='AccountEditor_Dtmf.Header')
 mac('DtmfMode_Rfc4733', 'RFC 4733 (מומלץ)', 'RFC 4733 (recommended)')

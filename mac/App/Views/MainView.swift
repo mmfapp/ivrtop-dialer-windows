@@ -390,6 +390,31 @@ struct ConsultationBar: View {
     }
 }
 
+/// A received transfer (REFER): the PBX or the other side asks to move this call. Nothing is dialed until "Transfer".
+struct TransferRequestBar: View {
+    @EnvironmentObject private var model: AppModel
+    let request: AppModel.TransferRequest
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrowshape.turn.up.right.fill").foregroundStyle(Brand.ocean)
+                Text(verbatim: localized("Call_TransferRequest_Mac", "\u{2066}\(request.label)\u{2069}"))
+                    .font(.callout.weight(.semibold))
+            }
+            HStack(spacing: 8) {
+                Button { model.acceptTransferRequest() } label: { Text("Call_TransferAccept_Mac").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Brand.callGreen)
+                Button { model.declineTransferRequest() } label: { Text("Call_TransferDecline_Mac").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.12)))
+    }
+}
+
 struct CallView: View {
     @EnvironmentObject private var model: AppModel
     let call: CallSnapshot
@@ -405,6 +430,9 @@ struct CallView: View {
             }
             if model.consultation != nil {
                 ConsultationBar()
+            }
+            if let request = model.transferRequest, request.callId == call.id {
+                TransferRequestBar(request: request)
             }
             Text(verbatim: call.title).font(.title.bold()).ltr()
             if call.title != call.number && !call.number.isEmpty {

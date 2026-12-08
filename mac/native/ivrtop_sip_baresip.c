@@ -21,6 +21,8 @@
  *  - Unsolicited MWI (a NOTIFY without SUBSCRIBE) is taken through mac/patches/re-sipevent-unsolicited.patch; it sends
  *    no request.
  *  - A manual REGISTER on a registered account sends no un-REGISTER first (mac/patches/re-sipreg-keep-binding.patch).
+ *  - A received REFER is not followed until the user chooses (ivr_call_answer_transfer; mac/patches/baresip-refer-ask.patch
+ *    keeps the call established meanwhile). Its target must be a SIP URI and never weakens the account's transport.
  *
  * Secrets: the password never goes into the AOR string or any log. It is passed with account_set_auth_pass().
  */
@@ -87,6 +89,9 @@ typedef struct ivr_call {
     int          muted;
     int          early_media;  /* 183 seen */
     int          hangup_code;  /* status we sent on a local hang-up, 0 = none */
+    int          xfer_rx;      /* a REFER was received: transfer failures on this call are not ours to report */
+    int          xfer_pending; /* waiting for the user (ivr_call_answer_transfer) */
+    char         xfer_target[300]; /* "<sip:...>" as it will be dialed */
 } ivr_call;
 
 /* BLF over the SIP "presence" event package (PIDF), like the PJSIP build (Asterisk res_pjsip_exten_state). */
@@ -113,6 +118,7 @@ typedef struct ivr_dev {
 enum { ST_NULL = 0, ST_CALLING = 1, ST_INCOMING = 2, ST_EARLY = 3, ST_CONNECTING = 4, ST_CONFIRMED = 5, ST_DISCONNECTED = 6 };
 
 static ivr_callbacks g_cb;
+static ivr_transfer_request_cb g_xfer_cb;   /* ABI 4: a received REFER waits for the user */
 static ivr_acc       g_acc[IVR_MAX_ACCOUNTS];
 static ivr_call      g_call[IVR_MAX_CALLS];
 static ivr_buddy     g_buddy[IVR_MAX_BUDDIES];
@@ -182,6 +188,42 @@ static int call_index(const struct call *call)
     for (int i = 0; i < IVR_MAX_CALLS; i++)
         if (g_call[i].used && g_call[i].call == call) return i;
     return -1;
+}
+
+/* The target of a received REFER, as it will be dialed ("<sip:...>"), from the Refer-To value. A SIP URI only (no
+   password, nothing that could end the header); a transport parameter must be the account's, and the account's is
+   added when the target has none, so the new call never uses a weaker transport than the account (TLS stays TLS). */
+static int refer_target(struct call *call, const char *val, char *out, size_t outsz)
+{
+    struct sip_addr addr;
+    struct pl pl, tp, atp = PL_INIT;
+    const struct pl tname = PL("transport");
+    const struct uri *luri = account_luri(ua_account(call_get_ua(call)));
+    size_t base;
+    const char *q;
+    int add, n;
+
+    if (!val || !*val) return EINVAL;
+    pl_set_str(&pl, val);
+    if (sip_addr_decode(&addr, &pl)) return EINVAL;
+    if (pl_strcasecmp(&addr.uri.scheme, "sip") && pl_strcasecmp(&addr.uri.scheme, "sips")) return EINVAL;
+    if (!pl_isset(&addr.uri.host) || addr.auri.l > 256) return EINVAL;
+    if (pl_isset(&addr.uri.user) && memchr(addr.uri.user.p, ':', addr.uri.user.l)) return EINVAL;   /* user:password */
+    for (size_t i = 0; i < addr.auri.l; i++) {
+        unsigned char ch = (unsigned char)addr.auri.p[i];
+        if (ch <= 0x20 || ch == 0x7f || ch == '<' || ch == '>' || ch == '"') return EINVAL;
+    }
+    if (luri) (void)uri_param_get(&luri->params, &tname, &atp);
+    if (0 == uri_param_get(&addr.uri.params, &tname, &tp)) {
+        if (pl_isset(&atp) && pl_casecmp(&tp, &atp)) return EPROTO;   /* e.g. ;transport=udp on a TLS account */
+        add = 0;
+    }
+    else add = pl_isset(&atp);
+    q = memchr(addr.auri.p, '?', addr.auri.l);          /* URI headers (Replaces) come after the parameters */
+    base = q ? (size_t)(q - addr.auri.p) : addr.auri.l;
+    n = snprintf(out, outsz, "<%.*s%s%.*s%.*s>", (int)base, addr.auri.p, add ? ";transport=" : "",
+                 add ? (int)atp.l : 0, add ? atp.p : "", (int)(addr.auri.l - base), addr.auri.p + base);
+    return (n < 0 || (size_t)n >= outsz) ? EINVAL : 0;
 }
 
 static int call_slot_new(struct call *call, int acc_id)
@@ -386,8 +428,10 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         break;
 
     case BEVENT_CALL_ANSWERED:
+        /* baresip also emits this for the 2xx of a re-INVITE while a call is not "established" (the hold sent when
+           following a received REFER): an answered call does not go back to connecting */
         id = call_index(call);
-        if (id >= 0) report_call_state(id, ST_CONNECTING, 200, "OK");
+        if (id >= 0 && g_call[id].state != ST_CONFIRMED) report_call_state(id, ST_CONNECTING, 200, "OK");
         break;
 
     case BEVENT_CALL_ESTABLISHED:
@@ -411,13 +455,43 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
         break;
 
     case BEVENT_CALL_TRANSFER:
+        /* A REFER was received (baresip answered 202 and NOTIFY 100). Nothing is dialed here: the app asks the user
+           and answers with ivr_call_answer_transfer. */
         id = call_index(call);
-        if (id >= 0 && g_cb.on_transfer_status) g_cb.on_transfer_status(id, 100, 0);
+        if (id < 0) break;
+        g_call[id].xfer_rx = 1;
+        g_call[id].xfer_pending = 0;
+        {
+            int e = refer_target(call, txt, g_call[id].xfer_target, sizeof(g_call[id].xfer_target));
+            if (e || !g_xfer_cb) {
+                emit_log(2, e ? "received REFER refused: the target is not a usable SIP URI for this account\n"
+                              : "received REFER refused: no handler\n");
+                (void)call_notify_sipfrag(call, 603, "Declined");
+                break;
+            }
+            g_call[id].xfer_pending = 1;
+            {
+                char shown[300];   /* without the angle brackets */
+                size_t l = strlen(g_call[id].xfer_target);
+                snprintf(shown, sizeof(shown), "%.*s", (int)(l - 2), g_call[id].xfer_target + 1);
+                g_xfer_cb(id, shown);
+            }
+        }
         break;
 
     case BEVENT_CALL_TRANSFER_FAILED:
         id = call_index(call);
-        if (id >= 0 && g_cb.on_transfer_status) g_cb.on_transfer_status(id, code_from_text(txt), 1);
+        if (id < 0) break;
+        if (g_call[id].xfer_rx) {
+            /* about a REFER we received: the transferor gave up (or the request expired) before the user chose, or
+               the call we made for it failed (that call reports its own end; this one stays, on hold) */
+            if (g_call[id].xfer_pending) {
+                g_call[id].xfer_pending = 0;
+                if (g_xfer_cb) g_xfer_cb(id, "");   /* withdrawn */
+            }
+            break;
+        }
+        if (g_cb.on_transfer_status) g_cb.on_transfer_status(id, code_from_text(txt), 1);
         break;
 
     case BEVENT_CALL_CLOSED:
@@ -955,6 +1029,7 @@ IVR_API int IVR_CALL ivr_call_transfer(int call_id, const char *dest_uri)
     if (!dest_uri) return EINVAL;
     re_thread_enter();
     c = call_get(call_id);
+    if (c) g_call[call_id].xfer_rx = g_call[call_id].xfer_pending = 0;   /* our own transfer now: report it */
     err = c ? call_transfer(c, dest_uri) : EINVAL;
     re_thread_leave();
     return err;
@@ -968,7 +1043,65 @@ IVR_API int IVR_CALL ivr_call_transfer_replaces(int call_id, int dest_call_id)
     re_thread_enter();
     c = call_get(call_id);
     d = call_get(dest_call_id);
+    if (c) g_call[call_id].xfer_rx = g_call[call_id].xfer_pending = 0;   /* our own transfer now: report it */
     err = (c && d) ? call_replace_transfer(c, d) : EINVAL;
+    re_thread_leave();
+    return err;
+}
+
+/* ABI 4: received transfers (REFER). The handler is called on the engine thread, like the other callbacks. */
+IVR_API int IVR_CALL ivr_set_transfer_request_handler(ivr_transfer_request_cb cb)
+{
+    g_xfer_cb = cb;
+    return 0;
+}
+
+IVR_API int IVR_CALL ivr_call_answer_transfer(int call_id, int accept, int *new_call_id)
+{
+    struct call *c, *c2 = NULL;
+    struct ua *ua;
+    struct pl pl;
+    int err = 0, id;
+
+    if (new_call_id) *new_call_id = -1;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (accept && !new_call_id) return EINVAL;
+    re_thread_enter();
+    c = call_get(call_id);
+    if (!c || !g_call[call_id].xfer_pending) err = EINVAL;
+    else if (!accept) {
+        g_call[call_id].xfer_pending = 0;                  /* xfer_rx stays: a late failure is not ours to report */
+        (void)call_notify_sipfrag(c, 603, "Declined");    /* ends the REFER's subscription; the call goes on */
+    }
+    else {
+        g_call[call_id].xfer_pending = 0;
+        ua = call_get_ua(c);
+        if (!g_call[call_id].local_hold && !call_hold(c, true)) {
+            g_call[call_id].local_hold = 1;
+            if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, 1, 1, 0);
+        }
+        (void)call_ivr_set_transferring(c, true);   /* a failed new call puts it back (baresip xfer_cleanup) */
+        /* as baresip's menu module: a call that inherits the REFER's subscription, so its progress goes to the
+           transferor as NOTIFY sipfrag */
+        err = ua_call_alloc(&c2, ua, VIDMODE_OFF, NULL, c, call_localuri(c), true);
+        if (!err) {
+            pl_set_str(&pl, g_call[call_id].xfer_target);
+            err = call_connect(c2, &pl);
+            if (err) c2 = mem_deref(c2);
+        }
+        if (err) {
+            (void)call_ivr_set_transferring(c, false);
+            (void)call_notify_sipfrag(c, 500, "Call Error");
+        }
+        else {
+            id = call_slot_new(c2, g_call[call_id].acc_id);
+            if (id < 0) { ua_hangup(ua, c2, 0, NULL); err = ENOSPC; }
+            else {
+                *new_call_id = id;
+                report_call_state(id, ST_CALLING, 0, "");
+            }
+        }
+    }
     re_thread_leave();
     return err;
 }

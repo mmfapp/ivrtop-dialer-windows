@@ -96,6 +96,24 @@ public enum SipUri {
         return String(target.value[comma...])
     }
 
+    /// What to show for the target of a received transfer (REFER): the user part of a sip: / sips: URI, percent-decoded,
+    /// without invisible or control characters, at most 64 characters; the host when there is no user part. nil when it
+    /// is not a SIP URI. The engine has already checked the URI; this is only the label (and the number for contacts).
+    public static func transferTargetLabel(_ uri: String) -> String? {
+        let rest: Substring
+        if uri.lowercased().hasPrefix("sip:") { rest = uri.dropFirst(4) }
+        else if uri.lowercased().hasPrefix("sips:") { rest = uri.dropFirst(5) }
+        else { return nil }
+        let addr = rest.prefix { $0 != ";" && $0 != "?" && $0 != ">" }
+        let raw = addr.firstIndex(of: "@").map { addr[..<$0] } ?? addr.prefix { $0 != ":" }
+        let decoded = String(raw).removingPercentEncoding ?? String(raw)
+        let kept = PhoneNumberNormalizer.stripInvisible(decoded).unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0)
+        }
+        let label = String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? nil : String(label.prefix(64))
+    }
+
     /// Engine account configuration. "sips:" is deliberately not used (Asterisk support is inconsistent); TLS is
     /// enforced by binding the account to the TLS transport in the native layer, which never falls back to UDP/TCP.
     public static func engineConfig(_ a: SipAccount, regExpires: Int = 300) -> EngineAccountConfig {

@@ -3,7 +3,9 @@
 ## ABI
 - Header: `src/IVRTOP.Dialer.Native/native/ivrtop_sip.h`. Bindings: `NativeMethods.cs`, `NativeStructs.cs`, `NativeCallbacks.cs`.
 - Pure C, `__cdecl`, UTF-8 strings, `int` return codes (0 = PJ_SUCCESS). `ivr_strerror` gives the text.
-- **ABI version:** `IVR_ABI_VERSION` = 3 = `NativeMethods.ExpectedAbiVersion`. It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
+- **ABI version:** `IVR_ABI_VERSION` = 4 = `NativeMethods.ExpectedAbiVersion`. ABI 4 (2026-12-08) added `ivr_set_transfer_request_handler` and
+  `ivr_call_answer_transfer` (a received REFER waits for the user; Mac only for now, Windows returns `PJ_ENOTSUP` and pjsua still
+  follows a received REFER by itself). It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
 - Struct layout: `LayoutKind.Sequential`, natural alignment, identical on x64 and ARM64 (same 8-byte pointer size).
 
 ## Memory

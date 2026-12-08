@@ -130,8 +130,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac, Codemagic run 24 of `macos` (commit 23f6594): DTMF by SIP INFO (per-account choice in the account editor,
   RFC 4733 by default); engine test [16] passed on the Mac (77/77), Core tests 95/95. To check against Asterisk: `dtmf_mode=info` on the endpoint.
 - 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
-- 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
-  target. Check what Asterisk needs here before adding it.
+- 🟠 Mac: a received REFER (the PBX transfers us, e.g. Asterisk `Transfer()`) is shown as "Transfer to X was requested" with
+  Transfer / Stay; nothing is dialed before the user chooses (ABI 4, `baresip-refer-ask.patch`). Engine test [17] passed on
+  Windows; Codemagic run pending. To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
+- 🟢 Windows: ask the user before following a received REFER too (pjsua `on_call_transfer_request2`, ABI 4 functions are stubs).
 - 🟢 Mac app: optional macOS Contacts lookup.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), echo test / mic level,
