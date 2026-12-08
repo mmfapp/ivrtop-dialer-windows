@@ -7,7 +7,8 @@
  * Nothing is sent to the PBX until you type "r". Every REGISTER is one deliberate action (Fail2Ban, rule 6).
  *
  * Commands:  r register · u unregister · c <number> call · a answer · h hang up · o hold/resume
- *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · f <number> redirect (302) an unanswered call ·s stats · w <ms> wait · q quit
+ *            m mute/unmute · d <digits> DTMF · t <number> blind transfer · f <number> redirect (302) an unanswered call · s stats
+ *            k <id> select a call (call waiting) · o 1 / o 0 hold / resume the selected call · w <ms> wait · q quit
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
  * When stdin is not a console (scripted test), the first stdin line is the password.
@@ -185,7 +186,8 @@ int main(int argc, char **argv)
         case 'c': dest_uri(arg, uri, sizeof(uri)); check("call", ivr_call_make(g_acc, uri, NULL, &g_call)); break;
         case 'a': check("answer", ivr_call_answer(g_call, 200)); break;
         case 'h': check("hangup", ivr_call_hangup(g_call, 0, NULL)); break;
-        case 'o': g_hold = !g_hold; check("hold", ivr_call_set_hold(g_call, g_hold)); break;
+        case 'o': g_hold = *arg ? atoi(arg) != 0 : !g_hold; check("hold", ivr_call_set_hold(g_call, g_hold)); break;
+        case 'k': g_call = atoi(arg); printf("selected call %d\n", g_call); break;
         case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
         case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
@@ -193,8 +195,8 @@ int main(int argc, char **argv)
         case 's': {
             ivr_call_stats s;
             if (!ivr_call_get_stats(g_call, &s))
-                printf("codec=%s/%d rtt=%.1fms jitter=%.1fms rx=%u lost=%u tx_bytes=%llu rx_bytes=%llu srtp=%d\n",
-                       s.codec, s.clock_rate, s.rtt_ms, s.jitter_ms, s.rx_packets, s.rx_lost,
+                printf("call %d codec=%s/%d rtt=%.1fms jitter=%.1fms rx=%u lost=%u tx_bytes=%llu rx_bytes=%llu srtp=%d\n",
+                       g_call, s.codec, s.clock_rate, s.rtt_ms, s.jitter_ms, s.rx_packets, s.rx_lost,
                        s.tx_bytes, s.rx_bytes, s.srtp_active);
             break;
         }

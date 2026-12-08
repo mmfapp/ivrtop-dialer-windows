@@ -331,6 +331,45 @@ struct Keypad: View {
 
 // MARK: - call
 
+/// The second call above the call in front: a call waiting (hold and answer / end and answer / decline) or a call on
+/// hold (switch to it).
+struct SecondCallBar: View {
+    @EnvironmentObject private var model: AppModel
+    let other: CallSnapshot
+    let frontIsLive: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: other.state == .incomingRinging ? "phone.arrow.down.left.fill" : "pause.circle.fill")
+                    .foregroundStyle(other.state == .incomingRinging ? Brand.callGreen : Brand.ocean)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: other.title).font(.callout.weight(.semibold)).ltr()
+                    Text(LocalizedStringKey(other.state == .incomingRinging ? "Settings_CallWaiting" : "Call_OnHold"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if other.state != .incomingRinging {
+                    Button("Call_Switch") { model.swapCalls() }
+                        .disabled(!frontIsLive || ![.active, .localHold, .remoteHold].contains(other.state))
+                }
+            }
+            if other.state == .incomingRinging {
+                HStack(spacing: 8) {
+                    Button { model.answer(other.id) } label: { Text("Call_HoldAndAnswer").frame(maxWidth: .infinity) }
+                        .tint(Brand.callGreen)
+                    Button { model.endAndAnswer() } label: { Text("Call_EndAndAnswer").frame(maxWidth: .infinity) }
+                    Button { model.hangup(other.id) } label: { Text("Call_Decline").frame(maxWidth: .infinity) }
+                        .tint(Brand.hangupRed)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.12)))
+    }
+}
+
 struct CallView: View {
     @EnvironmentObject private var model: AppModel
     let call: CallSnapshot
@@ -341,6 +380,9 @@ struct CallView: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if let other = model.otherCall, other.state != .ended {
+                SecondCallBar(other: other, frontIsLive: isLive)
+            }
             Text(verbatim: call.title).font(.title.bold()).ltr()
             if call.title != call.number && !call.number.isEmpty {
                 Text(verbatim: PhoneNumberNormalizer.formatForDisplay(call.number)).foregroundStyle(.secondary).ltr()
@@ -479,6 +521,13 @@ struct MenuBarView: View {
             Button("Call_Answer") { model.answer() }
             Button("Call_Decline") { model.hangup() }
             if model.canSendToVoicemail { Button("Incoming_Voicemail") { model.sendToVoicemail() } }
+            Divider()
+        }
+        if let w = model.otherCall, w.state == .incomingRinging {
+            Text(verbatim: w.title)
+            Button("Call_HoldAndAnswer") { model.answer(w.id) }
+            Button("Call_EndAndAnswer") { model.endAndAnswer() }
+            Button("Call_Decline") { model.hangup(w.id) }
             Divider()
         }
         Button("Menu_OpenDialer") {

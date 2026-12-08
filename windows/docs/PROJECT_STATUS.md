@@ -10,7 +10,26 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: call redirect (302), DND voicemail / forward (written, not compiled yet)
+## 2026-12-08 – macOS: call waiting, hold and switch between two calls (written, not compiled yet)
+- Codemagic run 19 of `macos` (commit a2c0a61) passed every step: the redirect step below compiled, its tests passed and
+  engine tests [1]-[11] passed on the Mac.
+- Mac engine: no change. baresip already allows several calls (`call_max_calls` 4) and a held call sends no audio
+  (`stream_send` drops packets while `hold` is set). The spike got `k <id>` (select a call) and `o 1` / `o 0`, and its
+  stats line names the call.
+- Engine test [12] with three engines: bob calls alice, carol calls during the call; alice holds bob, answers carol,
+  hangs up, resumes bob. Checks: the second call rang, bob saw hold then resume, carol answered and got audio, both calls
+  ended with 200. **Run on Windows** with the local engine build: all 7 checks passed. Not yet run on the Mac.
+- IVRTOPCore: `CallFocus` (the call in front and the second one, at most two; tests `CallFocusTests`);
+  `AppSettings.callWaiting` (on by default, as Windows).
+- Mac app: a call during a call rings with the short call-waiting tone in the call's own output device (the ringtone on
+  the ringer device when no call is in progress), with a window bar and the menu bar: Hold and answer / End and answer /
+  Decline. Two answered calls: "Switch to this call" holds the front one and resumes the other. Answering or resuming a
+  call holds any other talking call first, so only one call has the microphone. When the front call ends, the other comes
+  to the front and stays on hold until the user resumes it. A third call, or a second one with call waiting off, gets
+  486 Busy. Notification Answer / Decline act on the call they belong to. Setting: Settings > Audio > Call waiting.
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
+## 2026-12-08 – macOS: call redirect (302), DND voicemail / forward (passed in Codemagic run 19)
 - Codemagic run 16 of `macos` (commit 5ac277c) passed every step: the account editor step below compiled and its tests
   passed.
 - Mac engine: `ivr_call_redirect` (it returned "not supported") sends 302 Moved Temporarily with `Contact: <target>` for

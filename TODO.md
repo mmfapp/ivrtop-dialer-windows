@@ -116,9 +116,12 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   `mailboxes` on the endpoint = unsolicited, on the AOR = SUBSCRIBE) before adding a listener (another libre patch).
 - ✅ Mac app, Codemagic run 16 of `macos` (commit 5ac277c): account editor (name, phone number, voicemail number, dial
   format) and "Call voicemail". Connection details still come only from setup links.
-- 🟠 Mac (2026-12-08, written, needs a Codemagic run): call redirect (302) in the engine, DND "Send to voicemail" /
-  "Forward elsewhere" and "Send to voicemail" on a ringing call. Engine test [11] passed on the local Windows engine build.
+- ✅ Mac, Codemagic run 19 of `macos` (commit a2c0a61): call redirect (302) in the engine, DND "Send to voicemail" /
+  "Forward elsewhere" and "Send to voicemail" on a ringing call; engine test [11] passed on the Mac.
   To check against Asterisk: the PBX follows the 302 (`Dial` without the `i` option; the endpoint's `redirect_method`).
+- 🟠 Mac app (2026-12-08, written, needs a Codemagic run): call waiting (hold and answer / end and answer / decline),
+  switching between two calls, at most two calls. Engine test [12] (three engines) passed on the local Windows build.
+- 🟢 Mac app next: attended transfer (a second outgoing call from the call screen, then REFER with Replaces).
 - 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
 - 🟢 Mac engine: a manual REGISTER on an account that is already registered sends un-REGISTER + REGISTER (libre
   replaces the sipreg): with a wrong password that is 2 failed attempts at once. Within the limit of 2; consider a plain refresh.

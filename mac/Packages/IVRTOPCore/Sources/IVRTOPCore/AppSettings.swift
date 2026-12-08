@@ -15,6 +15,8 @@ public struct AppSettings: Codable, Equatable {
     public var ringerDeviceUID: String?
     /// Local sound for keypad presses (the dialer and DTMF in a call).
     public var keypadTones = true
+    /// A second call may ring during a call (a short tone in the call's device); off = it gets 486 Busy. On by default, as Windows.
+    public var callWaiting = true
     /// Do Not Disturb (manual switch, schedule, exceptions, and the action: silence, reject, voicemail or forward).
     public var dnd = DndSettings()
     public var blockMode: BlockListMode = .blockList
@@ -33,7 +35,7 @@ public struct AppSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones
+        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones, callWaiting
         case dnd, blockMode, blockAnonymous, blockRules, blfExtensions
     }
 
@@ -49,6 +51,7 @@ public struct AppSettings: Codable, Equatable {
         outputDeviceUID = Self.validUID(value(String.self, .outputDeviceUID))
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
+        if let v = value(Bool.self, .callWaiting) { callWaiting = v }
         if let v = value(DndSettings.self, .dnd) { dnd = v }
         if let v = value(String.self, .blockMode), let m = BlockListMode(rawValue: v) { blockMode = m }
         if let v = value(Bool.self, .blockAnonymous) { blockAnonymous = v }

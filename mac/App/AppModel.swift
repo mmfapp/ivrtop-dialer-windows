@@ -51,6 +51,8 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var states: [UUID: RegistrationState] = [:]
     @Published private(set) var call: CallSnapshot?
+    /// The second call: a call waiting (ringing during a call) or the call on hold while another one is in front.
+    @Published private(set) var otherCall: CallSnapshot?
     @Published private(set) var engineError: String?
     /// Accounts from a setup link, waiting for the user's confirmation (nothing is saved before that).
     @Published private(set) var pendingSetup: [SetupLinkData]?
@@ -118,6 +120,10 @@ final class AppModel: ObservableObject {
     private lazy var detector = AutoDetector(engine: engine)
     /// Incoming calls that ring without a sound, a window or a notification (Do Not Disturb).
     private var silentCalls = Set<UUID>()
+    /// The call in front and the second one (call waiting / on hold); at most two.
+    private var focus = CallFocus()
+    /// What the ringer plays for the calls now (updateRinging); nil = silent.
+    private var ringingTone: String?
     /// Calls being redirected by DND (302): not shown, no ringing.
     private var redirectingCalls = Set<UUID>()
     /// Turns the manual DND switch off when its time is up (so the menu shows it off).
@@ -423,7 +429,7 @@ final class AppModel: ObservableObject {
             notice = "Dialer_InvalidPaste"
             return
         }
-        guard call == nil else { return }
+        guard focus.count == 0 else { return }   // a second outgoing call comes with attended transfer
         let registered = accounts.filter { states[$0.id] == .registered }
         guard let a = registered.first(where: { $0.id == preferredAccount }) ?? registered.first,
               let engineId = runtime[a.id]?.engineId, engineId >= 0 else {
@@ -436,6 +442,7 @@ final class AppModel: ObservableObject {
         let number = target.kind == .sipUri ? target.value : String(target.value.prefix { $0 != "," })
         let name = displayName ?? (target.kind == .sipUri ? nil : contact(for: number)?.displayName)
         let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: name)
+        focus.add(s.id)
         let postDial = SipUri.postDialDigits(target)
         if !postDial.isEmpty { pendingPostDial[s.id] = postDial }
         fsm.fire(s.id, .dial)
@@ -452,27 +459,52 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func answer() {
-        guard let s = currentSession(), s.state == .incomingRinging else { return }
+    /// Answers the ringing call: the one in front, or `id` (a call waiting). A call that is talking is put on hold
+    /// first, so only one call has the microphone; the answered call comes to the front.
+    func answer(_ id: UUID? = nil) {
+        guard let s = id.flatMap({ fsm.find($0) }) ?? currentSession(), s.state == .incomingRinging,
+              focus.contains(s.id) else { return }
         requestMicrophone {
+            guard s.state == .incomingRinging else { return }
+            self.holdOthers(than: s.id)
             self.engine.answer(Int32(s.engineCallHandle))
             self.fsm.fire(s.id, .answer)
+            self.bringToFront(s.id)
         }
     }
 
-    /// Hang up, cancel, or decline (the engine sends BYE, CANCEL or 603 Decline as appropriate).
-    func hangup() {
-        guard let s = currentSession() else { return }
+    /// Hang up, cancel, or decline (the engine sends BYE, CANCEL or 603 Decline as appropriate): the call in front, or
+    /// `id` (declining a call waiting).
+    func hangup(_ id: UUID? = nil) {
+        guard let s = id.flatMap({ fsm.find($0) }) ?? currentSession() else { return }
         s.hangupRequestedLocally = true
         if s.engineCallHandle >= 0 { engine.hangup(Int32(s.engineCallHandle)) }
         if !fsm.fire(s.id, .hangup) || s.engineCallHandle < 0 { fsm.fire(s.id, .disconnected, sipStatus: 487) }
+    }
+
+    /// A call waiting: ends the call in front and answers the waiting one.
+    func endAndAnswer() {
+        guard let w = otherCall, w.state == .incomingRinging, call != nil else { return }
+        hangup()
+        answer(w.id)
+    }
+
+    /// Two answered calls: the one in front goes on hold and the other one is resumed and comes to the front.
+    func swapCalls() {
+        guard let o = focus.other, let os = fsm.find(o), os.isLive, os.state != .transferring,
+              let f = currentSession(), f.state != .transferring else { return }
+        holdOthers(than: o)
+        if os.state == .localHold, os.engineCallHandle >= 0 { engine.setHold(Int32(os.engineCallHandle), false) }
+        bringToFront(o)
     }
 
     func toggleHold() {
         guard let s = currentSession(), s.engineCallHandle >= 0 else { return }
         switch s.state {
         case .active, .remoteHold: engine.setHold(Int32(s.engineCallHandle), true)
-        case .localHold: engine.setHold(Int32(s.engineCallHandle), false)
+        case .localHold:
+            holdOthers(than: s.id)   // only one call talks at a time
+            engine.setHold(Int32(s.engineCallHandle), false)
         default: break
         }
     }
@@ -481,7 +513,54 @@ final class AppModel: ObservableObject {
         guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
         s.isMuted.toggle()
         engine.setMute(Int32(s.engineCallHandle), s.isMuted)
-        call = CallSnapshot(s)
+        publish(s)
+    }
+
+    /// Puts every other call that is talking on hold (re-INVITE), before answering or resuming a call.
+    private func holdOthers(than id: UUID) {
+        for other in [focus.focused, focus.other].compactMap({ $0 }) where other != id {
+            guard let o = fsm.find(other), o.engineCallHandle >= 0, o.state == .active || o.state == .remoteHold else { continue }
+            engine.setHold(Int32(o.engineCallHandle), true)
+        }
+    }
+
+    /// Shows `id` in front and the previous front call as the second one.
+    private func bringToFront(_ id: UUID) {
+        focus.bringToFront(id)
+        refreshSnapshots()
+    }
+
+    private func refreshSnapshots() {
+        if let f = focus.focused, let fs = fsm.find(f) { call = CallSnapshot(fs) }
+        otherCall = focus.other.flatMap { fsm.find($0) }.map { CallSnapshot($0) }
+    }
+
+    /// Updates the snapshot the views show for this call.
+    private func publish(_ s: CallSession) {
+        if focus.focused == s.id || (call?.id == s.id && !focus.contains(s.id)) {
+            call = CallSnapshot(s)   // in front, or ended and still shown for a moment
+        } else if focus.other == s.id {
+            otherCall = CallSnapshot(s)
+        }
+    }
+
+    /// Plays what the calls need: the ringtone on the ringer device while a call rings and no other call is in
+    /// progress; the short call-waiting tone in the call's own device while one is (as Windows); nothing otherwise.
+    /// DND calls (silentCalls) never ring.
+    private func updateRinging() {
+        let calls = [focus.focused, focus.other].compactMap { $0 }.compactMap { fsm.find($0) }
+        let ringing = calls.contains { $0.state == .incomingRinging && !silentCalls.contains($0.id) }
+        let inCall = calls.contains { $0.state != .incomingRinging && !$0.isTerminal }
+        let tone = !ringing ? nil : inCall ? "call-waiting" : settings.ringtone
+        guard tone != ringingTone else { return }
+        ringingTone = tone
+        if !ringing {
+            ringer.stop()
+        } else if inCall {
+            ringer.start(ringtone: "call-waiting", deviceUID: settings.outputDeviceUID, volume: settings.ringerVolume)
+        } else {
+            ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
+        }
     }
 
     func sendDTMF(_ digit: Character) {
@@ -649,12 +728,16 @@ final class AppModel: ObservableObject {
         let display = known?.displayName ?? callerDisplay
         let policyNumber = anonymous ? "" : number
 
-        // One call at a time in this version: call waiting is off, so a second call gets 486 (the policy's "busy").
+        // Call waiting (on by default): a second call rings with a short tone; off, it gets 486 (the policy's "busy").
+        // A third call always gets 486 (CallFocus.maxCalls).
         let account = accounts.first(where: { $0.id == accountId })
-        let decision = settings.decide(IncomingContext(
+        var decision = settings.decide(IncomingContext(
             voicemailNumber: account?.voicemailNumber, callerNumber: policyNumber, callerIsAnonymous: anonymous, callerIsFavorite: known?.isFavorite == true,
-            activeCallCount: fsm.activeCalls.count,
-            callWaitingEnabled: false, recentCallsFromSameNumber: recentIncoming(from: policyNumber)))
+            activeCallCount: focus.count,
+            callWaitingEnabled: settings.callWaiting, recentCallsFromSameNumber: recentIncoming(from: policyNumber)))
+        if focus.isFull, decision.kind == .ring || decision.kind == .ringSilently {
+            decision = IncomingDecision(.reject, reason: "busy")
+        }
         AppLog.info("incoming call on \(accountId): \(decision.kind.rawValue) (\(decision.reason ?? "-"))")
 
         switch decision.kind {
@@ -680,8 +763,10 @@ final class AppModel: ObservableObject {
         let redirectUri = (decision.kind == .redirectVoicemail || decision.kind == .forward)
             ? account.flatMap { redirectTarget(decision.target, account: $0) } : nil
         if redirectUri != nil {
-            redirectingCalls.insert(s.id)
+            redirectingCalls.insert(s.id)   // not shown: it joins the calls only if the redirect fails
             s.hangupRequestedLocally = true
+        } else {
+            focus.add(s.id)
         }
         fsm.bindEngineHandle(s, Int(callId))
         fsm.fire(s.id, .incoming)
@@ -714,14 +799,14 @@ final class AppModel: ObservableObject {
             AppLog.warning("redirect failed: \(SipEngine.errorText(err))")
             self.redirectingCalls.remove(s.id)
             guard s.state == .incomingRinging else { return }
-            if self.fsm.activeCalls.contains(where: { $0.id != s.id }) {
-                self.engine.hangup(Int32(s.engineCallHandle), code: 486)   // one call at a time: busy, as without DND
+            if self.focus.isFull || (self.focus.count > 0 && !self.settings.callWaiting) {
+                self.engine.hangup(Int32(s.engineCallHandle), code: 486)   // busy, as without DND
                 return
             }
             s.hangupRequestedLocally = false
             self.silentCalls.insert(s.id)
-            self.ringer.stop()
-            self.call = CallSnapshot(s)
+            self.focus.add(s.id)
+            self.publish(s)
         }
     }
 
@@ -737,11 +822,16 @@ final class AppModel: ObservableObject {
               let account = accounts.first(where: { $0.id == s.accountId }),
               let uri = redirectTarget(account.voicemailNumber, account: account) else { return }
         s.hangupRequestedLocally = true
-        ringer.stop()
+        let wasSilent = silentCalls.contains(s.id)
+        silentCalls.insert(s.id)   // stops its ringing at once
+        updateRinging()
         engine.redirect(Int32(s.engineCallHandle), to: uri) { [weak self] err in
             guard let self, err != 0 else { return }
             AppLog.warning("send to voicemail failed: \(SipEngine.errorText(err))")
-            if s.state == .incomingRinging { s.hangupRequestedLocally = false }
+            guard s.state == .incomingRinging else { return }
+            s.hangupRequestedLocally = false
+            if !wasSilent { self.silentCalls.remove(s.id) }
+            self.updateRinging()
         }
     }
 
@@ -777,20 +867,22 @@ final class AppModel: ObservableObject {
     private func callChanged(_ change: CallStateChange) {
         let s = change.session
         AppLog.info("call \(s.id): \(change.from.rawValue) -> \(change.to.rawValue) (\(change.trigger.rawValue), \(s.lastSipStatus))")
-        if !redirectingCalls.contains(s.id) { call = CallSnapshot(s) }
+        publish(s)
         let silent = silentCalls.contains(s.id)
-        if change.to == .incomingRinging {
-            if !silent { ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume) }
-        } else if change.from == .incomingRinging {
-            ringer.stop()
+        if change.from == .incomingRinging, change.to != .incomingRinging {
             notifier.removeIncoming(call: s.id)
+        }
+        // A second call that starts talking while the front call talks (an outgoing call answered after the user took a
+        // call waiting) goes on hold at once: only one call has the microphone.
+        if change.to == .active, focus.other == s.id, s.engineCallHandle >= 0,
+           let f = focus.focused, let fs = fsm.find(f), fs.state == .active || fs.state == .remoteHold {
+            engine.setHold(Int32(s.engineCallHandle), true)
         }
         if change.to == .active, s.answeredAt != nil, ![.localHold, .remoteHold, .transferring].contains(change.from),
            let sequence = pendingPostDial.removeValue(forKey: s.id) {
             runPostDial(s.id, sequence)
         }
         if change.to == .ended {
-            ringer.stop()
             pendingPostDial[s.id] = nil
             silentCalls.remove(s.id)
             redirectingCalls.remove(s.id)
@@ -799,12 +891,21 @@ final class AppModel: ObservableObject {
                 notifier.showMissed(title: s.title, number: s.remoteNumber)
             }
             addToHistory(CallRecord(session: s))
-            let id = s.id
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                if self?.call?.id == id { self?.call = nil }
+            let wasFront = focus.focused == s.id
+            focus.remove(s.id)
+            if otherCall?.id == s.id { otherCall = nil }
+            if wasFront, focus.focused != nil {
+                // The second call moves to the front; a held call stays on hold until the user resumes it.
+                refreshSnapshots()
+            } else if wasFront {
+                let id = s.id
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    if self?.call?.id == id { self?.call = nil }
+                }
             }
         }
+        updateRinging()
     }
 
     // MARK: - engine events
@@ -1118,9 +1219,9 @@ final class AppModel: ObservableObject {
         switch action {
         case .answer(let id):
             showMainWindow()
-            if call?.id == id { answer() }
+            if focus.contains(id) { answer(id) }
         case .decline(let id):
-            if call?.id == id { hangup() }
+            if focus.contains(id) { hangup(id) }
         case .callBack(let number):
             dialText = number          // fills in only: the user still presses Call (CLAUDE.md rule 4)
             mainTab = .dialer

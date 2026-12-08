@@ -521,6 +521,13 @@ mac('Dnd_VoicemailHint_Mac', 'השיחה מופנית לתא הקולי של ה�
 mac('Dnd_ForwardHint_Mac', 'השיחה מופנית למספר הזה ונרשמת בשיחות האחרונות. המרכזייה צריכה לאפשר הפניה. בלי מספר, השיחה רק מושתקת.',
     'The call goes to this number and is listed in Recent calls. The PBX must allow redirects. Without a number, the call is only silenced.')
 mac('Dnd_ForwardInvalid', 'זה לא נראה כמו מספר טלפון או שלוחה.', 'That does not look like a phone number or an extension.')
+# Call waiting: a second call during a call (hold and answer, end and answer, switch between two calls)
+mac('Settings_CallWaiting', win='Settings_CallWaiting.Header')
+mac('Settings_CallWaitingHint_Mac', 'בזמן שיחה, שיחה נוספת מצלצלת בצליל קצר באוזניות או ברמקול של השיחה. כבוי: היא מקבלת "תפוס". שיחה שלישית תמיד מקבלת "תפוס".',
+    "During a call, another call rings with a short tone in the call's headset or speaker. Off: it gets busy. A third call always gets busy.")
+mac('Call_HoldAndAnswer', 'החזקה ומענה', 'Hold and answer')
+mac('Call_EndAndAnswer', 'סיום ומענה', 'End and answer')
+mac('Call_Switch', 'מעבר לשיחה', 'Switch to this call')
 mac('Call_TransferFailed', 'ההעברה נכשלה. השיחה עדיין אצלכם.', 'The transfer failed. The call is still with you.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')

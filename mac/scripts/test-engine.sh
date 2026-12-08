@@ -170,6 +170,25 @@ check "Contact names the voicemail number"   has "$LOGS/redirect.mock.log" "redi
 check "call reported closed with 302"        has "$D" "DISCONNECTED last=302"
 check "exactly one final response"           test "$(grep -acE 'INVITE -> [2-6][0-9]{2}' "$LOGS/redirect.mock.log")" = 1   # 180 is provisional
 
+echo "[12] call waiting: bob's call is held while alice answers carol, then resumed"
+mkdir -p "$LOGS/carol"
+( cd "$LOGS/alice" && printf "x\nw 3500\na\nw 3500\nk 0\no 1\nw 1500\nk 1\na\nw 3000\ns\nh\nw 1500\nk 0\no 0\nw 2500\ns\nh\nw 1500\nq\n" \
+    | limit 40 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/cw.alice.log" 2>&1 ) &
+alice=$!
+sleep 1
+( cd "$LOGS/bob" && printf "x\nw 800\nc sip:alice@$IP:5091\nw 22000\nq\n" | limit 40 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/cw.bob.log" 2>&1 ) &
+bob=$!
+( cd "$LOGS/carol" && printf "x\nw 5000\nc sip:alice@$IP:5091\nw 14000\nq\n" | limit 40 "$SPIKE" carol "$IP" udp srtp 5093 > "$LOGS/cw.carol.log" 2>&1 )
+wait "$alice" "$bob" 2>/dev/null
+C="$LOGS/cw.alice.log"
+check "second call rang during the first"   has "$C" "\[incoming\] acc=0 call=1"
+check "bob held, then resumed"              bash -c "grep -aq 'remote_hold=1' '$LOGS/cw.bob.log' && grep -a 'remote_hold' '$LOGS/cw.bob.log' | tail -1 | grep -q 'remote_hold=0'"
+check "carol answered while bob was held"   has "$LOGS/cw.carol.log" "CONFIRMED"
+check "audio sent to carol"                 grep -aqE "call 1 .*tx_bytes=[1-9]" "$C"
+check "carol's call ended (200)"            has "$LOGS/cw.carol.log" "DISCONNECTED last=200"
+check "bob's call still up after carol"     grep -aqE "call 0 .*tx_bytes=[1-9]" "$C"
+check "bob's call ended by alice (200)"     has "$LOGS/cw.bob.log" "DISCONNECTED last=200"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

@@ -84,6 +84,9 @@ struct AudioSettingsView: View {
                 devicePicker("Settings_Microphone", selection: $model.settings.inputDeviceUID, devices: model.audioDevices.filter(\.hasInput))
                 devicePicker("Settings_Speaker", selection: $model.settings.outputDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
                 Toggle("Settings_KeypadTones", isOn: $model.settings.keypadTones)
+                Toggle("Settings_CallWaiting", isOn: $model.settings.callWaiting)
+                Text("Settings_CallWaitingHint_Mac").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 devicePicker("Settings_Ringer", selection: $model.settings.ringerDeviceUID, devices: model.audioDevices.filter(\.hasOutput))

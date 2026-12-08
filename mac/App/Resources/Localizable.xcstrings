@@ -664,6 +664,23 @@
         }
       }
     },
+    "Call_EndAndAnswer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End and answer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סיום ומענה"
+          }
+        }
+      }
+    },
     "Call_Ended": {
       "extractionState": "manual",
       "localizations": {
@@ -728,6 +745,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "המתנה"
+          }
+        }
+      }
+    },
+    "Call_HoldAndAnswer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold and answer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החזקה ומענה"
           }
         }
       }
@@ -881,6 +915,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "מצלצל…"
+          }
+        }
+      }
+    },
+    "Call_Switch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to this call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לשיחה"
           }
         }
       }
@@ -3703,6 +3754,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "חסימת מספרים"
+          }
+        }
+      }
+    },
+    "Settings_CallWaiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call waiting"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיחה ממתינה"
+          }
+        }
+      }
+    },
+    "Settings_CallWaitingHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During a call, another call rings with a short tone in the call's headset or speaker. Off: it gets busy. A third call always gets busy."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בזמן שיחה, שיחה נוספת מצלצלת בצליל קצר באוזניות או ברמקול של השיחה. כבוי: היא מקבלת \"תפוס\". שיחה שלישית תמיד מקבלת \"תפוס\"."
           }
         }
       }
