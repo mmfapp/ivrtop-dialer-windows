@@ -112,8 +112,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac, Codemagic run 15 of `macos` (commit d45c9da): voicemail (MWI) count per account and a notification, and Fail2Ban
   for SUBSCRIBE (libre patch `mac/patches/re-sipsub-auth.patch`, one failed attempt after a password change on the PBX, no
   un-SUBSCRIBE at quit / account removal). Engine tests [8] [9] [10] passed on the Mac.
-- 🟠 Mac engine (2026-12-08, needs a Codemagic run): unsolicited MWI NOTIFYs (no SUBSCRIBE) are taken for the account's
-  Contact (libre patch `re-sipevent-unsolicited.patch`, engine test [14] passed on Windows). Check how the PBX sends MWI.
+- ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): unsolicited MWI NOTIFYs (no SUBSCRIBE) are taken for the account's
+  Contact (libre patch `re-sipevent-unsolicited.patch`, engine test [14] passed on the Mac). Check how the PBX sends MWI.
 - ✅ Mac app, Codemagic run 16 of `macos` (commit 5ac277c): account editor (name, phone number, voicemail number, dial
   format) and "Call voicemail". Connection details still come only from setup links.
 - ✅ Mac, Codemagic run 19 of `macos` (commit a2c0a61): call redirect (302) in the engine, DND "Send to voicemail" /
@@ -124,9 +124,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac app, Codemagic run 21 of `macos` (commit d91025c): attended transfer ("Consult first", "Complete transfer",
   cancel); engine test [13] passed on the Mac (64/64). To check against Asterisk.
 - 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
-- 🟠 Mac engine (2026-12-08, needs a Codemagic run): a manual REGISTER on a registered account no longer sends an
+- ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): a manual REGISTER on a registered account no longer sends an
   un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
-  Engine tests [10] (new check) and [15] passed on Windows.
+  Engine tests [10] (new check) and [15] passed on the Mac (72/72).
 - 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
 - 🟢 Mac engine: a REFER *received* (the other side transfers us) is only reported, not followed; pjsua on Windows dials the
   target. Check what Asterisk needs here before adding it.
