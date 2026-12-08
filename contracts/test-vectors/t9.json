@@ -1,0 +1,149 @@
+{
+  "_comment": "T9 name search on the dial pad (windows/src/IVRTOP.Dialer.Core/Phone/T9.cs and IVRTOPCore/T9.swift). Israeli keypad: 2 ABC דהו, 3 DEF אבג, 4 GHI מנ, 5 JKL יכל, 6 MNO זחט, 7 PQRS רשת, 8 TUV צק, 9 WXYZ סעפ, 0 +; final forms like the regular letter. encode: a name to digits, words separated by one space (white space - ' \" . separate words, other characters are dropped). matches: the digits start the whole name or one of its words.",
+  "encode": [
+    {
+      "text": "John",
+      "t9": "5646"
+    },
+    {
+      "text": "Moshe Cohen",
+      "t9": "66743 26436"
+    },
+    {
+      "text": "abcdefghijklmnopqrstuvwxyz",
+      "t9": "22233344455566677778889999"
+    },
+    {
+      "text": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "t9": "22233344455566677778889999"
+    },
+    {
+      "text": "אבגדהוזחטיכלמנסעפצקרשת",
+      "t9": "3332226665554499988777"
+    },
+    {
+      "text": "ךםןףץ",
+      "t9": "54498"
+    },
+    {
+      "text": "אבגי",
+      "t9": "3335"
+    },
+    {
+      "text": "מ ם",
+      "t9": "4 4"
+    },
+    {
+      "text": "משה כהן",
+      "t9": "472 524"
+    },
+    {
+      "text": "שָׁלוֹם",
+      "t9": "7524"
+    },
+    {
+      "text": "  Anne-Marie O'Neil. ",
+      "t9": "2663 62743 6 6345"
+    },
+    {
+      "text": "Office 101",
+      "t9": "633423 101"
+    },
+    {
+      "text": "+972 (3)",
+      "t9": "0972 3"
+    },
+    {
+      "text": "Émile",
+      "t9": "6453"
+    },
+    {
+      "text": "a\tb",
+      "t9": "2 2"
+    },
+    {
+      "text": "--x",
+      "t9": "9"
+    },
+    {
+      "text": "Dana \"DJ\" Levi",
+      "t9": "3262 35 5384"
+    },
+    {
+      "text": "",
+      "t9": ""
+    }
+  ],
+  "matches": [
+    {
+      "name": "Moshe Cohen",
+      "digits": "667",
+      "match": true
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "264",
+      "match": true
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "26436",
+      "match": true
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "6674326436",
+      "match": true
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "999",
+      "match": false
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "43264",
+      "match": false
+    },
+    {
+      "name": "Moshe Cohen",
+      "digits": "",
+      "match": false
+    },
+    {
+      "name": "משה כהן",
+      "digits": "472",
+      "match": true
+    },
+    {
+      "name": "משה כהן",
+      "digits": "524",
+      "match": true
+    },
+    {
+      "name": "משה כהן",
+      "digits": "4725",
+      "match": true
+    },
+    {
+      "name": "משה כהן",
+      "digits": "72",
+      "match": false
+    },
+    {
+      "name": "Office 101",
+      "digits": "10",
+      "match": true
+    },
+    {
+      "name": "Office 101",
+      "digits": "01",
+      "match": false
+    },
+    {
+      "name": "",
+      "digits": "2",
+      "match": false
+    }
+  ]
+}

@@ -54,7 +54,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var pendingSetup: [SetupLinkData]?
     /// A message key from Localizable.xcstrings, shown under the dialer.
     @Published var notice: String?
-    @Published var dialText = ""
+    @Published var dialText = "" {
+        didSet { if dialText != oldValue { scheduleDialSuggestions() } }
+    }
+    /// Contacts (T9 / number) and recent calls for the digits in the dialer, as on Windows.
+    @Published private(set) var dialSuggestions: [DialSuggestion] = []
+    private var suggestTask: Task<Void, Never>?
     @Published var setupText = ""
     /// Saved on every change; changing the call devices applies them at once (also to the active call).
     @Published var settings = SettingsStore.load() {
@@ -442,6 +447,22 @@ final class AppModel: ObservableObject {
     }
 
     /// A keypad press in the dialer.
+    /// Rebuilds the suggestions shortly after the last key (Windows waits 120 ms too), so fast typing does not search on
+    /// every key.
+    private func scheduleDialSuggestions() {
+        suggestTask?.cancel()
+        suggestTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.dialSuggestions = DialSuggestions.build(self.dialText, contacts: self.contacts, history: self.history)
+        }
+    }
+
+    /// A suggestion under the number field was clicked: dials it at once (the user pressed it, like "Call" on Windows).
+    func callSuggestion(_ s: DialSuggestion) {
+        startCall(s.number, preferredAccount: nil, displayName: s.isFromHistory ? nil : s.name)
+    }
+
     func pressKey(_ digit: Character) {
         dialText.append(digit)
         keyTone(digit)

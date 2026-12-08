@@ -163,6 +163,20 @@ final class SharedVectorsTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
 
+    func testT9() throws {
+        let v = try load("t9.json")
+        var failures: [String] = []
+        for c in try cases(v, "encode") {
+            let text = try XCTUnwrap(c["text"] as? String)
+            check(&failures, "encode [\(text)]", c["t9"] as? String, T9.encode(text))
+        }
+        for c in try cases(v, "matches") {
+            let name = try XCTUnwrap(c["name"] as? String), digits = try XCTUnwrap(c["digits"] as? String)
+            check(&failures, "matches [\(name)] [\(digits)]", c["match"] as? Bool, T9.matches(T9.encode(name), digits))
+        }
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
+
     // MARK: - contact import / export
 
     /// A contact as the vectors write it: only the fields both apps have.

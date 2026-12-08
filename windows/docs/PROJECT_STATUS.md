@@ -10,6 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-08 – macOS: T9 in the dialer (written, not compiled yet)
+- New shared vectors `contracts/test-vectors/t9.json` (Latin and Hebrew letters, final forms, word separators, dropped
+  characters, word-start and whole-name matches). **Run on Windows:** `SharedVectorsTests.T9_search` passed against the
+  existing `T9` class (7/7 shared-vector tests, no Windows code changed).
+- IVRTOPCore `T9.swift`: `T9.encode` / `T9.matches` / `T9.keyLetters` (a port of `T9.cs`, on Unicode scalars) and
+  `DialSuggestions.build`, the Windows `DialerViewModel` rules: from 2 digits, contacts whose name matches by T9 or whose
+  number contains the digits (favourites first; the number that contains the digits is offered), then up to 6 recent calls
+  with the digits that are not already listed, 8 in all. One difference: contacts are ordered by name after favourites
+  (Windows keeps the database order). Tests: the vectors and `DialSuggestionsTests`.
+- Mac app: suggestions appear under the number field 120 ms after the last key (as Windows); a click dials (a user
+  action). The dial pad shows the Latin and Hebrew letters under the digits (not the in-call keypad).
+- Not compiled yet (no Swift toolchain on the Windows dev box).
+
 ## 2026-12-07 – macOS: contact import / export and history CSV (passed in Codemagic run 11)
 - Codemagic run 9 of `macos` (commit 8cb77ff) passed every step: the contacts step below compiled and `ContactsTests` passed.
 - New shared vectors `contracts/test-vectors/interchange.json`: CSV escaping (formula injection), CSV parsing, CSV and vCard

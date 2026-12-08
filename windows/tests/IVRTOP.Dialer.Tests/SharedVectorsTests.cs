@@ -185,6 +185,19 @@ public class SharedVectorsTests
         Assert.Empty(failures);
     }
 
+    [Fact]
+    public void T9_search()
+    {
+        var v = Load("t9.json");
+        var failures = new List<string>();
+        foreach (var c in v.GetProperty("encode").EnumerateArray())
+            Check(failures, $"encode [{Str(c, "text")}]", Str(c, "t9"), T9.Encode(Str(c, "text")!));
+        foreach (var c in v.GetProperty("matches").EnumerateArray())
+            Check(failures, $"matches [{Str(c, "name")}] [{Str(c, "digits")}]", c.GetProperty("match").GetBoolean(),
+                T9.Matches(T9.Encode(Str(c, "name")!), Str(c, "digits")!));
+        Assert.Empty(failures);
+    }
+
     // ---------------- contact import / export ----------------
 
     /// <summary>A contact as the vectors write it: only the fields both apps have.</summary>

@@ -197,7 +197,16 @@ struct DialerView: View {
                     .accessibilityLabel(Text("Dialer_Backspace"))
             }
             .ltr()
-            Keypad(keys: keys) { model.pressKey($0) }
+            if !model.dialSuggestions.isEmpty {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(model.dialSuggestions) { s in SuggestionRow(suggestion: s) }
+                    }
+                }
+                .frame(maxHeight: 150)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Keypad(keys: keys, showLetters: true) { model.pressKey($0) }
             Button { model.dial() } label: {
                 Label("Dialer_Call", systemImage: "phone.fill").frame(maxWidth: .infinity)
             }
@@ -210,8 +219,43 @@ struct DialerView: View {
     }
 }
 
+/// One suggestion under the dialer's number field: a click dials it.
+struct SuggestionRow: View {
+    @EnvironmentObject private var model: AppModel
+    let suggestion: DialSuggestion
+
+    var body: some View {
+        Button { model.callSuggestion(suggestion) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: suggestion.isFromHistory ? "clock" : "person.crop.circle")
+                    .foregroundStyle(Brand.ocean)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: suggestion.name).lineLimit(1)
+                    if let detail = suggestion.detail {
+                        Text(verbatim: "\u{2066}\(detail)\u{2069}").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Dialer_FromHistory").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "phone.fill").foregroundStyle(Brand.callGreen).accessibilityHidden(true)
+            }
+            .padding(.vertical, 3)
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.call != nil)
+        .help(Text("Dialer_Call") + Text(verbatim: " \u{2066}\(suggestion.number)\u{2069}"))
+        .accessibilityLabel(Text("Dialer_Call") + Text(verbatim: " \(suggestion.name), \u{2066}\(suggestion.number)\u{2069}"))
+    }
+}
+
 struct Keypad: View {
     let keys: [[Character]]
+    /// The T9 letters (Latin and Hebrew) under the digits, on the dialer; not on the in-call keypad.
+    var showLetters = false
     let press: (Character) -> Void
 
     var body: some View {
@@ -220,14 +264,28 @@ struct Keypad: View {
                 HStack(spacing: 8) {
                     ForEach(row, id: \.self) { k in
                         Button { press(k) } label: {
-                            Text(String(k)).font(.title2.monospacedDigit()).frame(maxWidth: .infinity, minHeight: 36)
+                            VStack(spacing: 0) {
+                                Text(String(k)).font(.title2.monospacedDigit())
+                                if showLetters {
+                                    Text(verbatim: letters(k)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 36)
                         }
                         .buttonStyle(.bordered)
+                        .accessibilityLabel(Text(verbatim: String(k)))
                     }
                 }
             }
         }
         .ltr()
+    }
+
+    /// "ABC דהו": both alphabets on one line; a space for 1, * and # keeps the rows even.
+    private func letters(_ k: Character) -> String {
+        guard let l = T9.keyLetters[k] else { return " " }
+        let text = [l.latin, l.hebrew].filter { !$0.isEmpty }.joined(separator: " ")
+        return text.isEmpty ? " " : text
     }
 }
 
