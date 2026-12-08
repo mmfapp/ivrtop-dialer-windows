@@ -10,7 +10,12 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-08 – macOS: received transfer (REFER) asks the user (Codemagic run pending)
+## 2026-12-08 – macOS: received transfer (REFER) asks the user (passed in Codemagic run 25)
+- Codemagic run 25 of `macos` (commit d1ff3c4) passed every step: the baresip patch applied, engine tests 88/88 on the
+  Mac ([17] included), Core tests 96/96, app build (36 exported ivr_* functions).
+- Windows: `ivrtop_sip.c` with the ABI 4 stubs checked locally with `cl /Zs` (no errors). The GitHub windows-ci run
+  cannot check it: since this morning it fails for every commit at the PJSIP build, because the runner image now has
+  Visual Studio 2026 without the v143 toolset (MSB8020). Unrelated to this change; to fix in the workflow.
 - Owner decision: when the PBX or the other side sends a REFER during a call, the Mac asks the user ("Transfer of this call
   to X was requested" with Transfer / Stay on this call). Nothing is dialed before the user acts (rule 4).
 - **C ABI 4** (`IVR_ABI_VERSION` and `NativeMethods.ExpectedAbiVersion` bumped): `ivr_set_transfer_request_handler` (the
@@ -35,7 +40,8 @@
   after a 2xx, user 486 is busy, re-INVITEs answered with SDP). Engine test [17]: follow (held, target dialed with
   ;transport=udp, sipfrag 100 then 200, first call ended, no transfer status reported), decline (sipfrag 603, nothing
   dialed, DTMF still works), busy target (486 to the PBX, first call resumed), a `transport=tcp` target on a UDP account
-  refused without asking. **Run on Windows** with the local build: 11/11; test [13] (attended transfer) still passes.
+  refused without asking. Passed on Windows (11/11, [13] still passes) and on the Mac (run 25).
+- To check against Asterisk: `Transfer()` / ARI redirect toward a Mac endpoint.
 
 ## 2026-12-08 – macOS: DTMF by SIP INFO (passed in Codemagic run 24)
 - Codemagic run 24 of `macos` (commit 23f6594) passed every step: engine tests 77/77 on the Mac ([16] included),
