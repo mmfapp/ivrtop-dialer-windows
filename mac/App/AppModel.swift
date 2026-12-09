@@ -97,6 +97,7 @@ final class AppModel: ObservableObject {
             }
             if settings.dnd != oldValue.dnd { scheduleDndExpiry() }
             if settings.blfExtensions != oldValue.blfExtensions { syncBuddies() }
+            if settings.macContacts != oldValue.macContacts { macContactsSettingChanged() }
         }
     }
     @Published private(set) var audioDevices: [AudioDevice] = []
@@ -108,6 +109,12 @@ final class AppModel: ObservableObject {
         didSet { contactIndex = ContactIndex(contacts) }
     }
     private var contactIndex = ContactIndex()
+    /// macOS Contacts (Settings, off by default), for caller names only: in memory, never saved.
+    private let macContacts = MacContacts()
+    private var macContactIndex = ContactIndex()
+    @Published private(set) var macContactCount = 0
+    /// Turning the setting on was refused by macOS (Settings shows how to allow it).
+    @Published private(set) var macContactsDenied = false
     /// The contact in the editor sheet (new or existing); nil = no editor open.
     @Published var editingContact: Contact?
     /// The account in the editor sheet; nil = no editor open.
@@ -170,6 +177,15 @@ final class AppModel: ObservableObject {
         audioDevices = AudioDevices.all()
         history = HistoryStore.load()
         contacts = ContactStore.load()
+        macContacts.onChange = { [weak self] list in
+            guard let self else { return }
+            self.objectWillChange.send()   // names in Recent calls and in the call screen
+            self.macContactIndex = ContactIndex(self.settings.macContacts ? list : [])
+            self.macContactCount = self.settings.macContacts ? list.count : 0
+        }
+        if settings.macContacts {
+            if MacContacts.access == .granted { macContacts.start() } else { macContactsDenied = true }
+        }
         updateDockBadge()
         deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
         scheduleDndExpiry()
@@ -462,7 +478,7 @@ final class AppModel: ObservableObject {
         let uri = SipUri.destination(target, account: a)
         // The number without the post-dial part: "100,,5" is shown and kept in the history as 100.
         let number = target.kind == .sipUri ? target.value : String(target.value.prefix { $0 != "," })
-        let name = displayName ?? (target.kind == .sipUri ? nil : contact(for: number)?.displayName)
+        let name = displayName ?? (target.kind == .sipUri ? nil : callerName(for: number))
         let s = fsm.create(direction: .outgoing, accountId: a.id, remoteUri: uri, remoteNumber: number, displayName: name)
         focus.add(s.id)
         if let original = consultationOf {
@@ -540,7 +556,7 @@ final class AppModel: ObservableObject {
             return
         }
         AppLog.info("transfer request on \(s.id): waiting for the user")
-        transferRequest = TransferRequest(callId: s.id, uri: target, number: number, name: contact(for: number)?.displayName)
+        transferRequest = TransferRequest(callId: s.id, uri: target, number: number, name: callerName(for: number))
     }
 
     /// The user accepted: the call goes on hold and the target is dialed. The PBX ends the first call when the target
@@ -861,9 +877,10 @@ final class AppModel: ObservableObject {
         let callerDisplay = pai.display ?? from.display
         let number = SipUri.userPart(uri)
         let anonymous = BlockListEvaluator.isAnonymousCaller(uriUser: number, displayName: callerDisplay)
-        // A saved contact gives the name (over the caller's own display name, as Windows) and "favourite" for DND.
+        // A saved contact gives the name (over the caller's own display name, as Windows) and "favourite" for DND; macOS
+        // Contacts (when on) give only the name.
         let known = anonymous ? nil : contact(for: number)
-        let display = known?.displayName ?? callerDisplay
+        let display = known?.displayName ?? (anonymous ? nil : macContactIndex.find(number)?.displayName) ?? callerDisplay
         let policyNumber = anonymous ? "" : number
 
         // Call waiting (on by default): a second call rings with a short tone; off, it gets 486 (the policy's "busy").
@@ -1189,6 +1206,39 @@ final class AppModel: ObservableObject {
     /// The saved contact with this number (caller ID), if any.
     func contact(for number: String) -> Contact? {
         contactIndex.find(number)
+    }
+
+    /// The name to show for a number: a saved contact, else macOS Contacts (when that setting is on), else nil.
+    func callerName(for number: String) -> String? {
+        contact(for: number)?.displayName ?? macContactIndex.find(number)?.displayName
+    }
+
+    /// The macOS Contacts setting changed: on asks macOS for access the first time (the system prompt); refused, the
+    /// setting goes back off and Settings explains where to allow it. Off forgets the names read.
+    private func macContactsSettingChanged() {
+        guard settings.macContacts else {
+            macContactsDenied = false
+            macContacts.stop()
+            return
+        }
+        switch MacContacts.access {
+        case .granted:
+            macContactsDenied = false
+            macContacts.start()
+        case .notAsked:
+            macContacts.requestAccess { [weak self] granted in
+                guard let self, self.settings.macContacts else { return }
+                if granted { self.macContactsDenied = false; self.macContacts.start() } else { self.macContactRefused() }
+            }
+        case .denied:
+            DispatchQueue.main.async { [weak self] in self?.macContactRefused() }   // not inside settings' didSet
+        }
+    }
+
+    private func macContactRefused() {
+        AppLog.info("macOS Contacts: no access")
+        settings.macContacts = false   // its didSet clears the flag: set it after
+        macContactsDenied = true
     }
 
     /// Opens the editor for a new contact, optionally with a number and name (from Recent calls).

@@ -59,7 +59,7 @@ struct HistoryRow: View {
 
     /// The saved contact's name now (it follows renames), else the name the call had.
     private var name: String? {
-        if let c = model.contact(for: record.remoteNumber) { return c.displayName }
+        if let name = model.callerName(for: record.remoteNumber) { return name }
         guard let n = record.remoteDisplayName, !n.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return n
     }

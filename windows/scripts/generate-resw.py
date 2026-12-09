@@ -548,6 +548,15 @@ mac('Contacts_ImportFailed', 'לא ניתן לקרוא את הקובץ. בחרו
 mac('Contacts_ImportNone', 'לא נמצאו בקובץ אנשי קשר חדשים.', 'No new contacts were found in the file.')
 mac('Contacts_ImportFull', 'רשימת אנשי הקשר מלאה (עד {0}).', 'The contact list is full (up to {0}).')
 mac('Common_SaveFailed', 'לא ניתן לשמור את הקובץ.', 'The file could not be saved.')
+# Caller names from macOS Contacts (opt-in)
+mac('Settings_MacContacts', 'שמות מאנשי הקשר של macOS', 'Names from macOS Contacts')
+mac('Settings_MacContactsHint_Mac', 'מציג את שם המתקשר מאנשי הקשר של ה-Mac כשהמספר לא שמור באנשי הקשר של החייגן. אנשי הקשר נקראים רק במחשב הזה, ולא נשמרים ולא נשלחים לשום מקום.',
+    "Shows the caller's name from the Mac's Contacts when the number is not saved in the dialer's contacts. Contacts are only read on this Mac; they are not saved or sent anywhere.")
+mac('Settings_MacContactsCount_Mac', 'נקראו {0} אנשי קשר.', '{0} contacts read.')
+mac('Settings_MacContactsDenied_Mac', 'לחייגן אין גישה לאנשי הקשר. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > אנשי קשר.',
+    'The dialer has no access to Contacts. You can allow it in System Settings > Privacy & Security > Contacts.')
+MAC_PLIST.append(('NSContactsUsageDescription', 'החייגן קורא את אנשי הקשר רק כדי להציג את שמות המתקשרים. הם לא נשמרים ולא נשלחים.',
+                  "The dialer reads your contacts only to show callers' names. They are not saved or sent anywhere."))
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',
                   'The dialer needs the microphone so you can talk in calls.'))
 MAC_PLIST.append(('CFBundleDisplayName', 'חייגן אהבת ישראל', 'IVRTOP Dialer'))

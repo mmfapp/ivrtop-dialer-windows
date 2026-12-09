@@ -4149,6 +4149,74 @@
         }
       }
     },
+    "Settings_MacContacts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names from macOS Contacts"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמות מאנשי הקשר של macOS"
+          }
+        }
+      }
+    },
+    "Settings_MacContactsCount_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ contacts read."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נקראו %1$@ אנשי קשר."
+          }
+        }
+      }
+    },
+    "Settings_MacContactsDenied_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dialer has no access to Contacts. You can allow it in System Settings > Privacy & Security > Contacts."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לחייגן אין גישה לאנשי הקשר. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > אנשי קשר."
+          }
+        }
+      }
+    },
+    "Settings_MacContactsHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the caller's name from the Mac's Contacts when the number is not saved in the dialer's contacts. Contacts are only read on this Mac; they are not saved or sent anywhere."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מציג את שם המתקשר מאנשי הקשר של ה-Mac כשהמספר לא שמור באנשי הקשר של החייגן. אנשי הקשר נקראים רק במחשב הזה, ולא נשמרים ולא נשלחים לשום מקום."
+          }
+        }
+      }
+    },
     "Settings_MakeDefault": {
       "extractionState": "manual",
       "localizations": {

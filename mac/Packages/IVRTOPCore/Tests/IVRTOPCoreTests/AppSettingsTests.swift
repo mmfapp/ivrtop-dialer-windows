@@ -15,6 +15,15 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertNil(d.inputDeviceUID)
         XCTAssertNil(d.outputDeviceUID)
         XCTAssertNil(d.ringerDeviceUID)
+        XCTAssertFalse(d.macContacts)   // opt-in: never asks for Contacts access by itself
+    }
+
+    func testMacContactsSettingDecodes() throws {
+        XCTAssertTrue(try decode(#"{"macContacts":true}"#).macContacts)
+        XCTAssertFalse(try decode(#"{"macContacts":"yes"}"#).macContacts)
+        var s = AppSettings()
+        s.macContacts = true
+        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).macContacts)
     }
 
     func testRoundTrip() throws {

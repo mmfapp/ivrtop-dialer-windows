@@ -136,7 +136,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🔴 CI: windows-ci has not passed in its last 40 runs; it stops at the PJSIP build: the GitHub runner has Visual Studio 2026 without the v143
   toolset (MSB8020). Install the v143 component in the workflow or retarget the PJSIP projects. To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
 - 🟢 Windows: ask the user before following a received REFER too (pjsua `on_call_transfer_request2`, ABI 4 functions are stubs).
-- 🟢 Mac app: optional macOS Contacts lookup.
+- 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Codemagic run pending;
+  then check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
+- 🟠 Mac app: macOS Focus / Time Sensitive incoming-call notifications are blocked until the App Store provisioning profile
+  exists: the Communication Notifications / Time Sensitive entitlements need it (an ad-hoc build with them does not launch).
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), echo test / mic level,
   "ring on the headset too".

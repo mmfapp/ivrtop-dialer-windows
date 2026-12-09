@@ -53,6 +53,28 @@ struct GeneralSettingsView: View {
                     }
                 }
             }
+            Section {
+                Toggle("Settings_MacContacts", isOn: $model.settings.macContacts)
+                Text("Settings_MacContactsHint_Mac").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.settings.macContacts && model.macContactCount > 0 {
+                    Text(verbatim: localized("Settings_MacContactsCount_Mac", String(model.macContactCount)))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if model.macContactsDenied {
+                    HStack {
+                        Text("Settings_MacContactsDenied_Mac").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Settings_OpenSystemSettings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
             Section("Settings_Privacy") {
                 LabeledContent("Settings_ClearHistory") {
                     Button("Settings_ClearHistoryButton", role: .destructive) { confirmClear = true }

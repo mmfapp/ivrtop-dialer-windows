@@ -10,6 +10,22 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: caller names from macOS Contacts (Codemagic run pending)
+- New setting "Names from macOS Contacts" (General), off by default. Turning it on asks macOS for access (the system
+  prompt, `NSContactsUsageDescription`); refused, it goes back off and Settings explains where to allow it, with a button
+  to the Privacy & Security pane. Sandbox entitlement `com.apple.security.personal-information.addressbook`.
+- `MacContacts.swift` reads given name, family name, organization and phone numbers on a background queue (at most
+  20,000 contacts), again on `CNContactStoreDidChange`. Each one goes through `ContactBook.fromSystem` (the checks of an
+  imported contact; kept only with a usable number). Kept in memory for caller ID only: never written to contacts.json,
+  history, logs or anywhere else, and nothing is sent. Turning the setting off forgets them.
+- Order of names: a saved contact (which alone counts as a DND favourite), then macOS Contacts, then the caller's own
+  display name. Used for incoming and outgoing calls, a received transfer's target, Recent calls and Extensions.
+  "Add to contacts" still shows for numbers not saved in the dialer.
+- Core tests: `testFromSystemContacts`, `testMacContactsSettingDecodes`. Strings through `generate-resw.py` (Mac 277,
+  Windows still 455). Windows has no system-contacts lookup; nothing changes there.
+- Not done: Focus / Time Sensitive notifications. They need the Communication Notifications / Time Sensitive
+  entitlements, which only an App Store provisioning profile allows (an ad-hoc build with them does not launch).
+
 ## 2026-12-08 – macOS: received transfer (REFER) asks the user (passed in Codemagic run 25)
 - Codemagic run 25 of `macos` (commit d1ff3c4) passed every step: the baresip patch applied, engine tests 88/88 on the
   Mac ([17] included), Core tests 96/96, app build (36 exported ivr_* functions).

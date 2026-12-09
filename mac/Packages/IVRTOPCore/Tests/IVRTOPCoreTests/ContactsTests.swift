@@ -58,6 +58,25 @@ final class ContactsTests: XCTestCase {
         XCTAssertEqual(ContactBook.sorted(list).map(\.firstName), ["Moshe", "Avi", "Zvi"])
     }
 
+    func testFromSystemContacts() throws {
+        // macOS Contacts give caller names only: cleaned like an imported contact, kept only with a usable number
+        let c = try XCTUnwrap(ContactBook.fromSystem(givenName: " משה\u{0007} ", familyName: "כהן", organization: "",
+                                                     numbers: ["+972 50-123-4567", "050 1234567", "", "abc", "03-555 1234"]))
+        XCTAssertEqual(c.displayName, "כהן")   // a control character makes the field unusable (as an import)
+        XCTAssertEqual(c.phones.map(\.number), ["+972 50-123-4567", "03-555 1234"])   // the same number once
+        XCTAssertNil(c.company)
+        XCTAssertNil(ContactBook.fromSystem(givenName: "No", familyName: "Number", organization: "Shop", numbers: ["", "--"]))
+        let company = try XCTUnwrap(ContactBook.fromSystem(givenName: "", familyName: "", organization: "Pizza",
+                                                           numbers: ["*1234"]))
+        XCTAssertEqual(company.displayName, "Pizza")
+        let many = ContactBook.fromSystem(givenName: "A", familyName: "", organization: "",
+                                          numbers: (0..<100).map { "05012345\($0 + 10)" })
+        XCTAssertEqual(many?.phones.count, ContactBook.maxPhones)
+        let index = ContactIndex([c, company])
+        XCTAssertEqual(index.find("0501234567")?.displayName, "כהן")
+        XCTAssertEqual(index.find("*1234")?.displayName, "Pizza")
+    }
+
     func testValidated() throws {
         let c = try XCTUnwrap(ContactBook.validated(Contact(
             firstName: "  Dana ", lastName: "Le\nvi", email: "bad email", notes: "line 1\nline 2",

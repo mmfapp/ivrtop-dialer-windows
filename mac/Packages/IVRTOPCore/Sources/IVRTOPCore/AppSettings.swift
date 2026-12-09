@@ -17,6 +17,9 @@ public struct AppSettings: Codable, Equatable {
     public var keypadTones = true
     /// A second call may ring during a call (a short tone in the call's device); off = it gets 486 Busy. On by default, as Windows.
     public var callWaiting = true
+    /// Caller names from macOS Contacts when the number is not a saved contact (read-only, in memory). Off by default:
+    /// turning it on asks macOS for access.
+    public var macContacts = false
     /// Do Not Disturb (manual switch, schedule, exceptions, and the action: silence, reject, voicemail or forward).
     public var dnd = DndSettings()
     public var blockMode: BlockListMode = .blockList
@@ -35,7 +38,7 @@ public struct AppSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones, callWaiting
+        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones, callWaiting, macContacts
         case dnd, blockMode, blockAnonymous, blockRules, blfExtensions
     }
 
@@ -52,6 +55,7 @@ public struct AppSettings: Codable, Equatable {
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
         if let v = value(Bool.self, .callWaiting) { callWaiting = v }
+        if let v = value(Bool.self, .macContacts) { macContacts = v }
         if let v = value(DndSettings.self, .dnd) { dnd = v }
         if let v = value(String.self, .blockMode), let m = BlockListMode(rawValue: v) { blockMode = m }
         if let v = value(Bool.self, .blockAnonymous) { blockAnonymous = v }

@@ -42,6 +42,7 @@ targets:
         LSApplicationCategoryType: public.app-category.business
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSMicrophoneUsageDescription: The dialer needs the microphone so you can talk in calls.
+        NSContactsUsageDescription: The dialer reads your contacts only to show callers' names. They are not saved or sent anywhere.
         NSHumanReadableCopyright: "© Ahavat Israel – ivr.top. GPL-3.0-or-later."
         # Same links as Windows (contracts/deep-links.md). https://ivr.top/dialer/mac Universal Links come later
         # (Associated Domains + apple-app-site-association on the site, owner approval needed).
@@ -59,6 +60,8 @@ targets:
         com.apple.security.device.audio-input: true
         # Contact import / export and history export: only files the user picks in an open / save panel.
         com.apple.security.files.user-selected.read-write: true
+        # Caller names from macOS Contacts: read only when the user turns it on in Settings (MacContacts.swift).
+        com.apple.security.personal-information.addressbook: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: top.ivr.dialer

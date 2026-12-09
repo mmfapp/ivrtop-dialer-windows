@@ -121,7 +121,8 @@ the user taps the setup link again, or uses "Paste setup link". The clipboard is
 2. Certificates: Apple Distribution + Mac Installer Distribution. Keys stay off Git (the repo is public), in the CI secrets only.
 3. App Store Connect: new macOS app record, category Business.
    - Privacy policy URL `https://ivr.top/dialer/privacy` (add a macOS section).
-   - App Privacy labels (no data collected; SIP traffic goes only to the user's PBX).
+   - App Privacy labels (no data collected; SIP traffic goes only to the user's PBX). macOS Contacts are read on the Mac
+     only when the user turns it on, for caller names, and never leave it (not "collected" in Apple's sense).
    - Export compliance: the app uses standard encryption (TLS/SRTP), so set `ITSAppUsesNonExemptEncryption` accordingly after checking Apple's questions.
 4. **Review account:** a restricted test extension on the PBX (owner action, like the Microsoft one), plus a setup link in the review notes.
    Without it the review will be rejected.

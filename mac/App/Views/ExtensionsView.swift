@@ -68,7 +68,7 @@ struct ExtensionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: "\u{2066}\(ext)\u{2069}").font(.body.monospacedDigit())
-                    if let name = model.contact(for: ext)?.displayName {
+                    if let name = model.callerName(for: ext) {
                         Text(verbatim: name).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }

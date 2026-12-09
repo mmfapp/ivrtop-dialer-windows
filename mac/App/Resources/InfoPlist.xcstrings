@@ -35,6 +35,23 @@
         }
       }
     },
+    "NSContactsUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dialer reads your contacts only to show callers' names. They are not saved or sent anywhere."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החייגן קורא את אנשי הקשר רק כדי להציג את שמות המתקשרים. הם לא נשמרים ולא נשלחים."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "extractionState": "manual",
       "localizations": {

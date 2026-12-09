@@ -129,6 +129,8 @@ public struct ContactIndex {
 public enum ContactBook {
     public static let maxContacts = 5000
     public static let maxPhones = 20
+    /// macOS Contacts read for caller ID, at most (a larger address book is read up to here).
+    public static let maxSystemContacts = 20000
     static let maxField = 256
     static let maxNotes = 4000
 
@@ -141,6 +143,16 @@ public enum ContactBook {
         guard key.count >= 9 else { return nil }
         let tail = key.suffix(9)
         return contacts.first { $0.phones.contains { p in let k = p.matchKey; return k.count >= 9 && k.hasSuffix(tail) } }
+    }
+
+    /// A contact from macOS Contacts (caller ID only, never saved): the same checks as an imported contact (control
+    /// characters, lengths, numbers that cannot be matched, duplicates). nil without a usable number, since only numbers
+    /// are looked up.
+    public static func fromSystem(givenName: String, familyName: String, organization: String, numbers: [String]) -> Contact? {
+        let c = Contact(firstName: givenName, lastName: familyName, company: organization.isBlank ? nil : organization,
+                        phones: numbers.prefix(maxPhones * 2).map { ContactPhone(number: $0, label: .other) })
+        guard let v = validated(c), !v.phones.isEmpty else { return nil }
+        return v
     }
 
     /// Search by name, company, email or (2+ digits) number, like SearchAsync.
