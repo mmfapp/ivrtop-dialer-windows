@@ -94,6 +94,9 @@ typedef struct ivr_call {
     int          xfer_rx;      /* a REFER was received: transfer failures on this call are not ours to report */
     int          xfer_pending; /* waiting for the user (ivr_call_answer_transfer) */
     char         xfer_target[300]; /* "<sip:...>" as it will be dialed */
+    struct tmr   hold_tmr;     /* a hold waits for queued DTMF digits (ivr_call_set_hold) */
+    int          hold_pending;
+    int          hold_wait;    /* polls so far */
 } ivr_call;
 
 /* BLF over the SIP "presence" event package (PIDF), like the PJSIP build (Asterisk res_pjsip_exten_state). */
@@ -172,6 +175,7 @@ static void inband_filter_register(int on); /* in-band DTMF, below */
 static void inband_clear(int call_id);
 static void conf_filter_register(int on); /* conference, below */
 static void conf_leave(int call_id);
+static int  inband_busy(int call_id);      /* in-band digits still queued */
 
 static void emit_log(int level, const char *msg)
 {
@@ -525,6 +529,8 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
             if (txt && strcmp(txt, "Call transfered") == 0 && g_cb.on_transfer_status)
                 g_cb.on_transfer_status(id, 200, 1);
             closed_status(id, txt, &code, &reason);
+            tmr_cancel(&g_call[id].hold_tmr);
+            g_call[id].hold_pending = 0;
             rec_close(id);          /* the WAV gets its sizes now */
             inband_clear(id);
             conf_leave(id);
@@ -616,6 +622,7 @@ static int engine_thread(void *arg)
         g_acc[i].used = 0;
         g_acc[i].ua = NULL;
     }
+    for (int i = 0; i < IVR_MAX_CALLS; i++) tmr_cancel(&g_call[i].hold_tmr);
     memset(g_call, 0, sizeof(g_call));
     for (int i = 0; i < IVR_MAX_BUDDIES; i++) {
         tmr_cancel(&g_buddy[i].tmr);
@@ -1030,20 +1037,64 @@ IVR_API int IVR_CALL ivr_call_redirect(int call_id, const char *target_uri)
     return err;
 }
 
+/* A hold right after digits would cut off the ones still queued (the re-INVITE stops the stream): it waits until
+ * the RFC 4733 events and the in-band tones are out, polling every IVR_HOLD_POLL_MS, at most IVR_HOLD_WAIT_MAX polls.
+ * A resume before that cancels it. On the engine thread or under re_thread_enter. */
+#define IVR_HOLD_POLL_MS  20
+#define IVR_HOLD_WAIT_MAX 150   /* 3 s */
+
+static int dtmf_busy(int call_id, struct call *c)
+{
+    return !audio_txtelev_empty(call_audio(c)) || inband_busy(call_id);
+}
+
+static int hold_now(int call_id, struct call *c, int hold)
+{
+    int err = call_hold(c, hold != 0);
+    if (!err) {
+        g_call[call_id].local_hold = hold != 0;
+        if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, 1, g_call[call_id].local_hold, 0);
+    }
+    return err;
+}
+
+static void hold_tmr_handler(void *arg)
+{
+    int id = (int)(intptr_t)arg;
+    struct call *c = call_get(id);
+    int err;
+    if (!c || !g_call[id].hold_pending) return;
+    if (dtmf_busy(id, c) && ++g_call[id].hold_wait < IVR_HOLD_WAIT_MAX) {
+        tmr_start(&g_call[id].hold_tmr, IVR_HOLD_POLL_MS, hold_tmr_handler, arg);
+        return;
+    }
+    g_call[id].hold_pending = 0;
+    err = hold_now(id, c, 1);
+    if (err) emit_log(2, "ivr: hold after the DTMF digits failed");
+}
+
 IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
 {
     struct call *c;
-    int err;
+    int err = 0;
     if (!engine_ready()) return IVR_E_NOT_INIT;
     re_thread_enter();
     c = call_get(call_id);
     if (!c) err = EINVAL;
     else {
-        err = call_hold(c, hold != 0);
-        if (!err) {
-            g_call[call_id].local_hold = hold != 0;
-            if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, 1, g_call[call_id].local_hold, 0);
+        int was_pending = g_call[call_id].hold_pending;
+        tmr_cancel(&g_call[call_id].hold_tmr);
+        g_call[call_id].hold_pending = 0;
+        if (hold && dtmf_busy(call_id, c)) {
+            g_call[call_id].hold_pending = 1;
+            g_call[call_id].hold_wait = 0;
+            tmr_start(&g_call[call_id].hold_tmr, IVR_HOLD_POLL_MS, hold_tmr_handler, (void *)(intptr_t)call_id);
+            engine_wake();
         }
+        else if (!hold && was_pending) {
+            /* the hold never went out: nothing to resume */
+        }
+        else err = hold_now(call_id, c, hold);
     }
     re_thread_leave();
     return err;
@@ -1299,6 +1350,16 @@ static int dtmf_freqs(char d, double *lo, double *hi)
     *lo = row[(p - keys) / 4];
     *hi = col[(p - keys) % 4];
     return 1;
+}
+
+static int inband_busy(int call_id)
+{
+    int busy;
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS) return 0;
+    mtx_lock(&g_dtmf_mtx);
+    busy = g_inband[call_id].au != NULL;
+    mtx_unlock(&g_dtmf_mtx);
+    return busy;
 }
 
 static void inband_clear(int call_id)

@@ -46,9 +46,10 @@ call() {
   sleep 1
 }
 
-# 4 RFC 4733 digits take about 1 s to send; a hold (re-INVITE) before that cuts off the queued ones, so wait 2.5 s.
-echo "[1] answered call: Opus + SRTP, DTMF, hold, alice hangs up"
-call answered 'w 4000\na\nw 11000\nq\n' 'w 6000\nd 159#\nw 2500\no\nw 1500\no\nw 1500\ns\nh\nw 1000\nq\n'
+# 4 RFC 4733 digits take about 1 s to send; the hold is asked for right after them: the engine sends it when the
+# digits are out (before, the re-INVITE cut off the queued ones).
+echo "[1] answered call: Opus + SRTP, DTMF, hold at once after the digits, alice hangs up"
+call answered 'w 4000\na\nw 11000\nq\n' 'w 6000\nd 159#\no\nw 4000\no\nw 1500\ns\nh\nw 1000\nq\n'
 A="$LOGS/answered.alice.log"; Bo="$LOGS/answered.bob.log"
 check "bob got the incoming call"            has "$Bo" "\[incoming\]"
 check "alice CONFIRMED"                     has "$A"  "CONFIRMED"
