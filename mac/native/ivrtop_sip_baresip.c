@@ -2486,15 +2486,17 @@ IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id)
  * listener sees them.
  */
 
-/* "Voice-Message: 2/8 (0/2)" = 2 new, 8 old (urgent in brackets); only "Messages-Waiting: yes" = 1 new. The same
-   results as on_mwi_info() in the PJSIP wrapper. Header names in any case. */
-static void mwi_parse(const char *body, int *nw, int *old)
+/* "Voice-Message: 2/8 (0/2)" = 2 new, 8 old (urgent in brackets); only "Messages-Waiting: yes" = 1 new. account gets
+   the "Message-Account:" value, trimmed (at most cap - 1 bytes; "" if none). The same results as on_mwi_info() /
+   mwi_account() in the PJSIP wrapper. Header names in any case. */
+static void mwi_parse(const char *body, int *nw, int *old, char *account, size_t cap)
 {
     int voice = 0, waiting = 0;
     const char *p = body;
 
     *nw = 0;
     *old = 0;
+    account[0] = 0;
     while (*p) {
         size_t n = strcspn(p, "\r\n");
         if (starts_ci(p, n, "Voice-Message:")) {
@@ -2515,6 +2517,15 @@ static void mwi_parse(const char *body, int *nw, int *old)
             while (*v == ' ' || *v == '\t') v++;
             waiting = starts_ci(v, n - (size_t)(v - p), "yes");
         }
+        else if (starts_ci(p, n, "Message-Account:") && !account[0]) {
+            const char *v = p + 16, *e = p + n;
+            size_t len;
+            while (v < e && (*v == ' ' || *v == '\t')) v++;
+            while (e > v && (e[-1] == ' ' || e[-1] == '\t')) e--;
+            len = (size_t)(e - v) < cap - 1 ? (size_t)(e - v) : cap - 1;
+            memcpy(account, v, len);
+            account[len] = 0;
+        }
         p += n;
         while (*p == '\r' || *p == '\n') p++;
     }
@@ -2528,7 +2539,7 @@ static void mwi_tmr_handler(void *arg);
 static int mwi_deliver(struct sip *sip, const struct sip_msg *msg, int a)
 {
     const struct sip_hdr *ct = sip_msg_hdr(msg, SIP_HDR_CONTENT_TYPE);
-    char body[2048];
+    char body[2048], account[256];
     size_t n = mbuf_get_left(msg->mb);
     int nw, old;
 
@@ -2543,8 +2554,8 @@ static int mwi_deliver(struct sip *sip, const struct sip_msg *msg, int a)
     if (n >= sizeof(body)) n = sizeof(body) - 1;
     memcpy(body, mbuf_buf(msg->mb), n);
     body[n] = 0;
-    mwi_parse(body, &nw, &old);
-    if (g_cb.on_mwi) g_cb.on_mwi(a, nw, old);
+    mwi_parse(body, &nw, &old, account, sizeof(account));
+    if (g_cb.on_mwi) g_cb.on_mwi(a, nw, old, account);
     return 0;
 }
 

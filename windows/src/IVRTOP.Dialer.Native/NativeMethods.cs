@@ -11,7 +11,7 @@ namespace IVRTOP.Dialer.Native;
 public static unsafe partial class NativeMethods
 {
     public const string Dll = "ivrtop_sip";
-    public const int ExpectedAbiVersion = 4;
+    public const int ExpectedAbiVersion = 5;
 
     [LibraryImport(Dll, EntryPoint = "ivr_abi_version")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

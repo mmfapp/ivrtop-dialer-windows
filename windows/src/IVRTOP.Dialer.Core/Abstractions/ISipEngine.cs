@@ -118,7 +118,8 @@ public sealed record CallMediaEvent(int CallHandle, bool MediaActive, bool Local
 
 public sealed record DtmfReceivedEvent(int CallHandle, char Digit) : SipEngineEvent;
 
-public sealed record MwiEvent(int AccountHandle, int NewMessages, int OldMessages) : SipEngineEvent;
+/// <summary>MWI counts; <paramref name="MessageAccount"/> is the NOTIFY's Message-Account as sent (ABI 5), or null.</summary>
+public sealed record MwiEvent(int AccountHandle, int NewMessages, int OldMessages, string? MessageAccount = null) : SipEngineEvent;
 
 public sealed record PresenceEvent(int BuddyHandle, BlfState State, string? Note) : SipEngineEvent;
 

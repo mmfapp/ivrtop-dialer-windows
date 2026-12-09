@@ -93,6 +93,20 @@ public sealed class SipAccountManager(Database db, ISecureCredentialStore creden
         AccountsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task<bool> FillVoicemailNumberAsync(Guid accountId, string number)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (Find(accountId) is not { } a || !string.IsNullOrWhiteSpace(a.VoicemailNumber)) return false;
+            a.VoicemailNumber = number;   // UpdatedAt stays: it is part of the registration fingerprint
+            await PersistAllAsync();
+        }
+        finally { _gate.Release(); }
+        AccountsChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     public async Task SetEnabledAsync(Guid accountId, bool enabled)
     {
         if (Find(accountId) is not { } a) return;

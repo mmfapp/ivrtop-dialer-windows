@@ -11,7 +11,7 @@ public interface INativeSipSink
     void CallState(int callId, int state, int lastStatus, string reason, bool earlyMedia, string sipCallId, string remoteInfo);
     void CallMediaState(int callId, bool active, bool localHold, bool remoteHold);
     void Dtmf(int callId, char digit);
-    void Mwi(int accId, int newMsgs, int oldMsgs);
+    void Mwi(int accId, int newMsgs, int oldMsgs, string messageAccount);
     void BuddyState(int buddyId, int state, string note);
     void TransferStatus(int callId, int code, bool final);
     void Log(int level, string message);
@@ -75,9 +75,9 @@ public static unsafe class NativeCallbacks
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void OnMwi(int acc, int nw, int old)
+    private static void OnMwi(int acc, int nw, int old, byte* account)
     {
-        try { _sink?.Mwi(acc, nw, old); } catch { }
+        try { _sink?.Mwi(acc, nw, old, Str(account)); } catch { }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

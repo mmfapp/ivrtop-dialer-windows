@@ -16,7 +16,7 @@ enum EngineEvent {
     /// A monitored extension changed state (BLF). note: the PBX's PIDF note ("Ready", "On the phone", ...).
     case buddy(id: Int32, state: BlfState, note: String)
     /// Voicemail counts (MWI) of an account: the engine subscribes after the account registered.
-    case mwi(account: Int32, newMessages: Int, oldMessages: Int)
+    case mwi(account: Int32, newMessages: Int, oldMessages: Int, messageAccount: String?)
     /// A REFER received on a call (the PBX or the other side asks us to call `target`, a SIP URI). Nothing is dialed
     /// until answerTransfer. An empty target: the request was withdrawn (it expired or the transferor gave up).
     case transferRequest(call: Int32, target: String)
@@ -72,8 +72,10 @@ final class SipEngine {
         cb.on_buddy_state = { id, state, note in
             SipEngine.post(.buddy(id: id, state: BlfState(engineValue: Int(state)), note: SipEngine.text(note)))
         }
-        cb.on_mwi = { acc, newMessages, oldMessages in
-            SipEngine.post(.mwi(account: acc, newMessages: Int(newMessages), oldMessages: Int(oldMessages)))
+        cb.on_mwi = { acc, newMessages, oldMessages, messageAccount in
+            let text = SipEngine.text(messageAccount)
+            SipEngine.post(.mwi(account: acc, newMessages: Int(newMessages), oldMessages: Int(oldMessages),
+                                messageAccount: text.isEmpty ? nil : text))
         }
         cb.on_transfer_status = { call, code, isFinal in
             SipEngine.post(.transfer(call: call, code: Int(code), isFinal: isFinal != 0))

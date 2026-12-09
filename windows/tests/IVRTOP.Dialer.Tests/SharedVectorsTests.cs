@@ -111,6 +111,18 @@ public class SharedVectorsTests
     }
 
     [Fact]
+    public void Message_account()
+    {
+        var failures = new List<string>();
+        foreach (var c in Load("message-account.json").GetProperty("cases").EnumerateArray())
+        {
+            var header = Str(c, "header");
+            Check(failures, $"[{header}] own {Str(c, "own")}", Str(c, "number"), MessageAccount.VoicemailNumber(header, Str(c, "own")));
+        }
+        Assert.Empty(failures);
+    }
+
+    [Fact]
     public void Redaction()
     {
         var failures = new List<string>();

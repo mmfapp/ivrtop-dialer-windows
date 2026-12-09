@@ -128,7 +128,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   switching between two calls, at most two calls. Engine tests 58/58 on the Mac, [12] (three engines) included.
 - ✅ Mac app, Codemagic run 21 of `macos` (commit d91025c): attended transfer ("Consult first", "Complete transfer",
   cancel); engine test [13] passed on the Mac (64/64). To check against Asterisk.
-- 🟢 Mac app: fill the voicemail number from the NOTIFY's `Message-Account` (needs a C ABI addition).
+- 🟠 Both: the voicemail number is filled from the NOTIFY's `Message-Account` when empty (C ABI 5; shared vectors;
+  checked locally, CI pending). To check against Asterisk: `voicemail_extension` on the endpoint.
 - ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): a manual REGISTER on a registered account no longer sends an
   un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
   Engine tests [10] (new check) and [15] passed on the Mac (72/72).

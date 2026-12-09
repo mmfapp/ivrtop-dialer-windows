@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using IVRTOP.Dialer.Core.Abstractions;
 using IVRTOP.Dialer.Core.Events;
 using IVRTOP.Dialer.Core.Infrastructure;
+using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
 using Microsoft.Extensions.Logging;
 
@@ -205,9 +206,28 @@ public sealed class RegistrationManager : IRegistrationManager, IDisposable
                 break;
             case MwiEvent mwi:
                 var r = _rt.Values.FirstOrDefault(x => x.Handle == mwi.AccountHandle);
-                if (r is not null) { r.Voicemails = mwi.NewMessages; StatusChanged?.Invoke(this, ToStatus(r)); }
+                if (r is not null)
+                {
+                    r.Voicemails = mwi.NewMessages;
+                    StatusChanged?.Invoke(this, ToStatus(r));
+                    _ = FillVoicemailNumberAsync(r.Id, mwi.MessageAccount);
+                }
                 break;
         }
+    }
+
+    /// <summary>An account without a voicemail number takes it from the PBX's Message-Account (as the Mac does).</summary>
+    private async Task FillVoicemailNumberAsync(Guid accountId, string? messageAccount)
+    {
+        try
+        {
+            var acc = _accounts.Find(accountId);
+            if (acc is null || !string.IsNullOrWhiteSpace(acc.VoicemailNumber)) return;
+            if (MessageAccount.VoicemailNumber(messageAccount, acc.Username) is not { } number) return;
+            if (await _accounts.FillVoicemailNumberAsync(accountId, number))
+                _log.LogInformation("Voicemail number {Number} taken from the PBX (Message-Account)", number);
+        }
+        catch (Exception ex) { _log.LogError(ex, "Saving the voicemail number failed"); }
     }
 
     private void HandleRegistration(RegistrationChangedEvent e)

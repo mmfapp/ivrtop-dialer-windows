@@ -10,6 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – Voicemail number from the PBX's Message-Account (both platforms, C ABI 5)
+- C ABI 5: `on_mwi` gets the NOTIFY body's `Message-Account` value (trimmed, at most 255 bytes, "" if none), in the
+  PJSIP wrapper (Windows) and the baresip wrapper (Mac). `IVR_ABI_VERSION` and `NativeMethods.ExpectedAbiVersion` = 5.
+- Rule (`MessageAccount.VoicemailNumber` in C# Core, `MessageAccount.voicemailNumber` in IVRTOPCore): the dialable user
+  part of a sip:/sips: URI (optional leading +, digits, * and #, 1-32 characters), never the account's own user (Asterisk
+  sends the subscriber's own URI when the endpoint has no `voicemail_extension`). Shared vectors
+  `contracts/test-vectors/message-account.json` (22 cases), run by both test suites.
+- Apps: an account without a voicemail number takes it from the first MWI NOTIFY that carries one; a number the user
+  typed is never replaced. Saved only: on Windows a new `ISipAccountManager.FillVoicemailNumberAsync` keeps `UpdatedAt`
+  (part of the registration fingerprint), so it never causes a new REGISTER; on the Mac the account store is saved.
+- Checked locally: the spike reports `account=sip:*97@…` from the mock PBX's NOTIFYs (engine test [8] has the new check),
+  `ivrtop_sip.c` passes `cl /Zs /W4`, Windows tests 143/143. Not yet against Asterisk (`voicemail_extension`).
+
 ## 2026-12-09 – macOS: a hold waits for queued DTMF; no Swift warnings (Codemagic run 35)
 - Engine: a hold right after keypad digits used to cut the RFC 4733 / in-band digits still queued. The hold now waits
   for them (polls every 20 ms, at most 3 s); a resume while it waits cancels it; the timers stop when the call ends.

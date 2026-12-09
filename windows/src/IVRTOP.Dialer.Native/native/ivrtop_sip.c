@@ -270,8 +270,33 @@ static void on_dtmf_digit2(pjsua_call_id call_id, const pjsua_dtmf_info *info)
     if (g_cb.on_dtmf && info) g_cb.on_dtmf(call_id, (int)info->digit);
 }
 
+/* The value of the body's "Message-Account:" line (any case), trimmed, into out (at most cap - 1 bytes); "" if none.
+   Same result as mwi_parse() in the baresip wrapper (mac/native). */
+static void mwi_account(const char *body, char *out, size_t cap)
+{
+    const char *p = body;
+
+    out[0] = '\0';
+    while (*p) {
+        size_t n = strcspn(p, "\r\n");
+        if (n >= 16 && _strnicmp(p, "Message-Account:", 16) == 0) {
+            const char *v = p + 16, *e = p + n;
+            size_t len;
+            while (v < e && (*v == ' ' || *v == '\t')) v++;
+            while (e > v && (e[-1] == ' ' || e[-1] == '\t')) e--;
+            len = (size_t)(e - v) < cap - 1 ? (size_t)(e - v) : cap - 1;
+            memcpy(out, v, len);
+            out[len] = '\0';
+            return;
+        }
+        p += n;
+        while (*p == '\r' || *p == '\n') p++;
+    }
+}
+
 static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi)
 {
+    char account[256];
     char body[1024];
     const char *p;
     int nw = 0, old = 0;
@@ -289,7 +314,8 @@ static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi)
     if (!p) p = strstr(body, "voice-message:");
     if (p) sscanf(p + 14, " %d/%d", &nw, &old);
     else if (strstr(body, "Messages-Waiting: yes")) nw = 1;
-    g_cb.on_mwi(acc_id, nw, old);
+    mwi_account(body, account, sizeof(account));
+    g_cb.on_mwi(acc_id, nw, old, account);
 }
 
 static int map_blf(const pjsua_buddy_info *bi, char *note, size_t cap)

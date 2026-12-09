@@ -885,8 +885,9 @@ final class AppModel: ObservableObject {
     // MARK: - voicemail (MWI)
 
     /// New voicemail counts from the PBX. A notification when new messages arrived (not when they were heard).
-    private func handleMwi(account engineId: Int32, newMessages: Int, oldMessages: Int) {
+    private func handleMwi(account engineId: Int32, newMessages: Int, oldMessages: Int, messageAccount: String?) {
         guard let id = accountId(forEngine: engineId) else { return }
+        fillVoicemailNumber(id, messageAccount: messageAccount)
         let status = VoicemailStatus(newMessages: newMessages, oldMessages: oldMessages)
         let previous = voicemail[id]
         voicemail[id] = status
@@ -894,6 +895,17 @@ final class AppModel: ObservableObject {
             notifier.showVoicemail(account: id, count: status.newMessages,
                                    accountName: accounts.first { $0.id == id }?.displayName)
         }
+    }
+
+    /// An account without a voicemail number takes it from the PBX's Message-Account (as Windows does). Saved only:
+    /// nothing changes in the engine, so it never causes a new REGISTER.
+    private func fillVoicemailNumber(_ id: UUID, messageAccount: String?) {
+        guard let i = accounts.firstIndex(where: { $0.id == id }),
+              (accounts[i].voicemailNumber ?? "").trimmingCharacters(in: .whitespaces).isEmpty,
+              let number = MessageAccount.voicemailNumber(messageAccount, ownUser: accounts[i].username) else { return }
+        accounts[i].voicemailNumber = number
+        AccountStore.save(accounts)
+        AppLog.info("voicemail number \(number) taken from the PBX (Message-Account)")
     }
 
     // MARK: - transfer
@@ -1207,8 +1219,8 @@ final class AppModel: ObservableObject {
             handleTransfer(call: callId, code: code, isFinal: isFinal)
         case let .buddy(id, state, _):
             if let ext = buddies[id] { blfStates[ext] = state } else { pendingBuddyStates[id] = state }
-        case let .mwi(account, newMessages, oldMessages):
-            handleMwi(account: account, newMessages: newMessages, oldMessages: oldMessages)
+        case let .mwi(account, newMessages, oldMessages, messageAccount):
+            handleMwi(account: account, newMessages: newMessages, oldMessages: oldMessages, messageAccount: messageAccount)
         case let .transferRequest(callId, target):
             handleTransferRequest(call: callId, target: target)
         }

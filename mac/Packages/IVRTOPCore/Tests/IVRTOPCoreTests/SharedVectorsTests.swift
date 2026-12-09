@@ -102,6 +102,16 @@ final class SharedVectorsTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
 
+    func testMessageAccount() throws {
+        var failures: [String] = []
+        for c in try cases(load("message-account.json"), "cases") {
+            let header = c["header"] as? String
+            check(&failures, "[\(header ?? "nil")] own \(c["own"] as? String ?? "nil")", c["number"] as? String,
+                  MessageAccount.voicemailNumber(header, ownUser: c["own"] as? String))
+        }
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
+
     func testRedaction() throws {
         var failures: [String] = []
         for c in try cases(load("redaction.json"), "cases") {

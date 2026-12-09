@@ -88,7 +88,7 @@ public unsafe struct IvrCallbacks
     public delegate* unmanaged[Cdecl]<int, int, int, byte*, int, byte*, byte*, void> OnCallState;
     public delegate* unmanaged[Cdecl]<int, int, int, int, void> OnCallMediaState;
     public delegate* unmanaged[Cdecl]<int, int, void> OnDtmf;
-    public delegate* unmanaged[Cdecl]<int, int, int, void> OnMwi;
+    public delegate* unmanaged[Cdecl]<int, int, int, byte*, void> OnMwi;
     public delegate* unmanaged[Cdecl]<int, int, byte*, void> OnBuddyState;
     public delegate* unmanaged[Cdecl]<int, int, int, void> OnTransferStatus;
     public delegate* unmanaged[Cdecl]<int, byte*, void> OnLog;

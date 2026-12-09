@@ -232,7 +232,8 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
 
     void INativeSipSink.CallMediaState(int callId, bool active, bool localHold, bool remoteHold) => Post(new CallMediaEvent(callId, active, localHold, remoteHold));
     void INativeSipSink.Dtmf(int callId, char digit) => Post(new DtmfReceivedEvent(callId, digit));
-    void INativeSipSink.Mwi(int accId, int newMsgs, int oldMsgs) => Post(new MwiEvent(accId, newMsgs, oldMsgs));
+    void INativeSipSink.Mwi(int accId, int newMsgs, int oldMsgs, string messageAccount) =>
+        Post(new MwiEvent(accId, newMsgs, oldMsgs, NullIfEmpty(messageAccount)));
     void INativeSipSink.BuddyState(int buddyId, int state, string note) => Post(new PresenceEvent(buddyId, (BlfState)state, note));
     void INativeSipSink.TransferStatus(int callId, int code, bool final) => Post(new TransferStatusEvent(callId, code, final));
 

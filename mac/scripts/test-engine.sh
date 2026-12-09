@@ -136,6 +136,7 @@ W="$LOGS/mwi.alice.log"
 check "MWI NOTIFY sent by the PBX"          has "$LOGS/mwi.mock.log" "NOTIFY MWI 2/5"
 check "2 new / 5 old reported"              has "$W" "\[mwi\] acc=0 new=2 old=5"
 check "then 0 new / 7 old reported"         has "$W" "\[mwi\] acc=0 new=0 old=7"
+check "Message-Account reported"            has "$W" "new=2 old=5 account=sip:\*97@"
 
 echo "[9] Fail2Ban: the password changes on the PBX while subscribed (MWI + 2 BLF) -> one failed SUBSCRIBE, no more"
 python3 -I "$MOCK" "$IP" 5070 --sub-expires 6 --auth-fail-after 6 --seconds 16 > "$LOGS/pwchange.mock.log" 2>&1 &

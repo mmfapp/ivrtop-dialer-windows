@@ -17,6 +17,9 @@ public interface ISipAccountManager
     Task RemoveAsync(Guid accountId);
     Task SetEnabledAsync(Guid accountId, bool enabled);
     Task SetDefaultAsync(Guid accountId);
+    /// <summary>Saves a voicemail number learned from the PBX when the account has none. Not a connection change:
+    /// <c>UpdatedAt</c> stays, so it never causes a new REGISTER. False when the account already has a number.</summary>
+    Task<bool> FillVoicemailNumberAsync(Guid accountId, string number);
     SipAccount? Find(Guid accountId);
 }
 

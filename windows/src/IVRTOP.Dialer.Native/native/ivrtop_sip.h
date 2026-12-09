@@ -31,7 +31,7 @@ extern "C" {
 #  define IVR_CALL
 #endif
 
-#define IVR_ABI_VERSION 4
+#define IVR_ABI_VERSION 5
 
 /* ---- enums (mirrored in NativeMethods.cs) ---- */
 enum ivr_transport { IVR_TP_AUTO = 0, IVR_TP_UDP = 1, IVR_TP_TCP = 2, IVR_TP_TLS = 3 };
@@ -108,7 +108,8 @@ typedef struct ivr_callbacks {
                                    int has_early_media, const char *sip_call_id, const char *remote_info);
     void (IVR_CALL *on_call_media_state)(int call_id, int media_active, int local_hold, int remote_hold);
     void (IVR_CALL *on_dtmf)(int call_id, int digit);
-    void (IVR_CALL *on_mwi)(int acc_id, int new_msgs, int old_msgs);
+    /* msg_account: the NOTIFY body's Message-Account value as sent (trimmed, at most 255 bytes), or "" (ABI 5). */
+    void (IVR_CALL *on_mwi)(int acc_id, int new_msgs, int old_msgs, const char *msg_account);
     void (IVR_CALL *on_buddy_state)(int buddy_id, int blf_state, const char *note);
     void (IVR_CALL *on_transfer_status)(int call_id, int code, int is_final);
     void (IVR_CALL *on_log)(int level, const char *msg);

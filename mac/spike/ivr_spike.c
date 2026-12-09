@@ -74,7 +74,10 @@ static void IVR_CALL on_refer(int call, const char *target)
     if (target && *target) printf("[refer] call=%d target=%s\n", call, target);
     else printf("[refer] call=%d withdrawn\n", call);
 }
-static void IVR_CALL on_mwi(int acc, int nw, int old) { printf("[mwi] acc=%d new=%d old=%d\n", acc, nw, old); }
+static void IVR_CALL on_mwi(int acc, int nw, int old, const char *account)
+{
+    printf("[mwi] acc=%d new=%d old=%d account=%s\n", acc, nw, old, account ? account : "(null)");
+}
 static void IVR_CALL on_buddy(int id, int st, const char *note)
 {
     static const char *n[] = { "UNKNOWN", "AVAILABLE", "BUSY", "RINGING", "OFFLINE", "HOLD" };

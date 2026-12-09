@@ -1,0 +1,27 @@
+{
+  "description": "MessageAccount.VoicemailNumber: the voicemail number in an MWI NOTIFY's Message-Account (RFC 3842), or null. Asterisk sends the endpoint's voicemail_extension there, or else the subscriber's own URI, so the account's own user is not a voicemail number. Only sip:/sips: URIs with a dialable user part (digits, * and #, an optional leading +, 1-32 characters). Run by windows/tests and mac/Packages/IVRTOPCore tests.",
+  "cases": [
+    { "header": "sip:*97@sip.ivr.top", "own": "101", "number": "*97" },
+    { "header": "<sip:*97@sip.ivr.top>", "own": "101", "number": "*97" },
+    { "header": "  SIP:8500@pbx.example;transport=tls  ", "own": "101", "number": "8500" },
+    { "header": "sips:*98@pbx.example", "own": "101", "number": "*98" },
+    { "header": "sip:+97225551234@pbx.example", "own": "101", "number": "+97225551234" },
+    { "header": "sip:*97;user=phone@pbx.example", "own": "101", "number": "*97" },
+    { "header": "sip:#123@pbx.example", "own": "101", "number": "#123" },
+    { "header": "sip:101@sip.ivr.top", "own": "101", "number": null },
+    { "header": "<sip:101@sip.ivr.top>", "own": "101", "number": null },
+    { "header": "sip:asterisk@sip.ivr.top", "own": "101", "number": null },
+    { "header": "sip:sip.ivr.top", "own": "101", "number": null },
+    { "header": "sip:@sip.ivr.top", "own": "101", "number": null },
+    { "header": "tel:*97", "own": "101", "number": null },
+    { "header": "http://sip.ivr.top/*97", "own": "101", "number": null },
+    { "header": "sip:%2A97@sip.ivr.top", "own": "101", "number": null },
+    { "header": "sip:1+2@sip.ivr.top", "own": "101", "number": null },
+    { "header": "sip:123456789012345678901234567890123@pbx.example", "own": "101", "number": null },
+    { "header": "sip:12345678901234567890123456789012@pbx.example", "own": "101", "number": "12345678901234567890123456789012" },
+    { "header": "sip:*97 @pbx.example", "own": "101", "number": null },
+    { "header": "", "own": "101", "number": null },
+    { "header": null, "own": "101", "number": null },
+    { "header": "sip:*97@pbx.example", "own": null, "number": "*97" }
+  ]
+}
