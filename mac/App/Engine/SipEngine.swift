@@ -180,6 +180,15 @@ final class SipEngine {
 
     func stopRecording(_ call: Int32) { run { ivr_call_record_stop(call) } }
 
+    /// Joins the calls' audio (a conference: each hears the others) or takes them out of it. completion gets the
+    /// engine error, on the main queue.
+    func conference(_ calls: [Int32], join: Bool, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = calls.withUnsafeBufferPointer { ivr_call_conference($0.baseAddress, Int32($0.count), join ? 1 : 0) }
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
     /// Blind transfer (REFER). completion gets 0 when the REFER was sent; the result arrives as `.transfer` events.
     func transfer(_ call: Int32, to uri: String, completion: @escaping (Int32) -> Void) {
         queue.async {

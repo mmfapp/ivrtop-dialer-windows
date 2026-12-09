@@ -140,6 +140,7 @@ static thrd_t        g_thread;
 static mtx_t         g_start_mtx;
 static mtx_t         g_rec_mtx;     /* call recording (below): the audio threads and the API */
 static mtx_t         g_dtmf_mtx;    /* in-band DTMF (below): the same */
+static mtx_t         g_conf_mtx;    /* conference (below): the same */
 static cnd_t         g_start_cnd;
 static int           g_started;     /* 0 = starting, 1 = running, -1 = failed */
 static int           g_start_err;
@@ -169,6 +170,8 @@ static void rec_filter_register(int on); /* call recording, below */
 static void rec_close(int call_id);
 static void inband_filter_register(int on); /* in-band DTMF, below */
 static void inband_clear(int call_id);
+static void conf_filter_register(int on); /* conference, below */
+static void conf_leave(int call_id);
 
 static void emit_log(int level, const char *msg)
 {
@@ -524,6 +527,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
             closed_status(id, txt, &code, &reason);
             rec_close(id);          /* the WAV gets its sizes now */
             inband_clear(id);
+            conf_leave(id);
             report_call_state(id, ST_DISCONNECTED, code, reason);
             g_call[id].used = 0;    /* baresip frees the call right after this event */
             g_call[id].call = NULL;
@@ -587,6 +591,7 @@ static int engine_thread(void *arg)
     err = conf_modules();
     if (err) goto out;
     audio_processing_apply();
+    conf_filter_register(1);   /* after the echo canceller: the other calls' voices are not echo */
     inband_filter_register(1); /* after the echo canceller (it would cancel the tones), before the recorder */
     rec_filter_register(1);   /* after the echo canceller: records the microphone as the far end hears it */
 
@@ -622,6 +627,7 @@ static int engine_thread(void *arg)
     level_filter_register(0);
     rec_filter_register(0);   /* closes open recordings */
     inband_filter_register(0);
+    conf_filter_register(0);
 #ifdef IVR_SPIKE_TRACE
     test_echo_register(0);
 #endif
@@ -712,6 +718,7 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     mtx_init(&g_start_mtx, mtx_plain);
     mtx_init(&g_rec_mtx, mtx_plain);
     mtx_init(&g_dtmf_mtx, mtx_plain);
+    mtx_init(&g_conf_mtx, mtx_plain);
     cnd_init(&g_start_cnd);
     g_started = 0;
 
@@ -799,8 +806,13 @@ static int build_aor(const ivr_account_config *c, char *aor, size_t sz)
     if (n <= 0 || n >= (int)sizeof(uri)) return EINVAL;
 
     /* opus/48000/1: baresip's codec with opus_stereo no (mono inside); SDP still says opus/48000/2 (RFC 7587) */
-    n = snprintf(aor, sz, "%s;regint=%d;answermode=manual;dtmfmode=rtpevent;audio_codecs=opus/48000/1,PCMU,PCMA",
-                 uri, c->reg_expires > 0 ? c->reg_expires : 300);
+    const char *codecs = "opus/48000/1,PCMU,PCMA";
+#ifdef IVR_SPIKE_TRACE
+    /* engine test [22] only: a G.711 leg in a conference with an Opus leg (8 <-> 48 kHz) */
+    if (getenv("IVR_TEST_CODECS")) codecs = getenv("IVR_TEST_CODECS");
+#endif
+    n = snprintf(aor, sz, "%s;regint=%d;answermode=manual;dtmfmode=rtpevent;audio_codecs=%s",
+                 uri, c->reg_expires > 0 ? c->reg_expires : 300, codecs);
     if (n <= 0 || n >= (int)sz) return EINVAL;
 
 #define APPEND(...) do { int k = snprintf(aor + n, sz - (size_t)n, __VA_ARGS__); \
@@ -1032,6 +1044,224 @@ IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
             g_call[call_id].local_hold = hold != 0;
             if (g_cb.on_call_media_state) g_cb.on_call_media_state(call_id, 1, g_call[call_id].local_hold, 0);
         }
+    }
+    re_thread_leave();
+    return err;
+}
+
+/* ------------------------------------------------------------------ conference
+ *
+ * Like pjsua's conference bridge on Windows (ivr_call_conference connects each call's audio to the others): the
+ * "ivrconf" audio filter adds what every other call of the same conference says (decoder side, as received) to what a
+ * call sends (encoder side, after the echo canceller, before in-band DTMF and the recorder). The microphone already
+ * goes to every call that is not on hold, and every call plays its own far end, so the user hears and is heard by all.
+ * A far end's frames wait in a buffer per (from, to) pair, resampled with libre's resampler when the two calls' codec
+ * rates differ (integer ratios: 8, 16, 32 and 48 kHz; otherwise that pair stays silent). Mono only. A call leaves its
+ * conference when it closes or with join = 0. Under g_conf_mtx: the filter runs on the audio threads.
+ * Known limit, as any softphone conference without a common echo canceller: on loudspeakers, one far end's voice also
+ * reaches the other calls through the room (each call's canceller knows only its own far end); a headset avoids it.
+ */
+#define IVR_CONF_MAX_SAMPC (48000 / 1000 * 60)   /* one mono frame: up to 60 ms at 48 kHz */
+
+typedef struct ivr_conf_link {
+    struct aubuf   *ab;              /* from's audio, at to's rate */
+    struct auresamp rs;
+    uint32_t        irate, orate;    /* what rs is set up for; 0 = not yet */
+    int             bad;             /* the rates cannot be converted */
+} ivr_conf_link;
+
+static int                g_conf_grp[IVR_MAX_CALLS];   /* 0 = not in a conference */
+static const struct audio *g_conf_au[IVR_MAX_CALLS];
+static uint32_t           g_conf_rate[IVR_MAX_CALLS];  /* the call's sending rate, from its encoder */
+static ivr_conf_link      g_conf_link[IVR_MAX_CALLS][IVR_MAX_CALLS];   /* [from][to] */
+static int                g_conf_next = 1;
+static int16_t            g_conf_tmp[IVR_CONF_MAX_SAMPC * 6];          /* resampled (8 -> 48 kHz: x6) */
+static int16_t            g_conf_in[IVR_CONF_MAX_SAMPC];
+
+/* under g_conf_mtx */
+static void conf_unlink_locked(int id)
+{
+    for (int j = 0; j < IVR_MAX_CALLS; j++) {
+        g_conf_link[id][j].ab = mem_deref(g_conf_link[id][j].ab);
+        memset(&g_conf_link[id][j], 0, sizeof(g_conf_link[id][j]));
+        g_conf_link[j][id].ab = mem_deref(g_conf_link[j][id].ab);
+        memset(&g_conf_link[j][id], 0, sizeof(g_conf_link[j][id]));
+    }
+    g_conf_grp[id] = 0;
+    g_conf_au[id] = NULL;
+    g_conf_rate[id] = 0;
+}
+
+static void conf_leave(int call_id)
+{
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS) return;
+    mtx_lock(&g_conf_mtx);
+    if (g_conf_grp[call_id]) conf_unlink_locked(call_id);
+    mtx_unlock(&g_conf_mtx);
+}
+
+/* under g_conf_mtx: the call id of a conference member's audio, or -1 */
+static int conf_member(const struct audio *au)
+{
+    if (!au) return -1;
+    for (int i = 0; i < IVR_MAX_CALLS; i++)
+        if (g_conf_grp[i] && g_conf_au[i] == au) return i;
+    return -1;
+}
+
+struct conf_enc { struct aufilt_enc_st af; const struct audio *au; };
+struct conf_dec { struct aufilt_dec_st af; const struct audio *au; };
+
+static void conf_enc_destructor(void *arg) { list_unlink(&((struct conf_enc *)arg)->af.le); }
+static void conf_dec_destructor(void *arg) { list_unlink(&((struct conf_dec *)arg)->af.le); }
+
+static int conf_encupd(struct aufilt_enc_st **stp, void **ctx, const struct aufilt *af,
+                       struct aufilt_prm *prm, const struct audio *au)
+{
+    struct conf_enc *st;
+    (void)ctx;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    st = mem_zalloc(sizeof(*st), conf_enc_destructor);
+    if (!st) return ENOMEM;
+    st->au = au;
+    *stp = (struct aufilt_enc_st *)st;
+    return 0;
+}
+
+static int conf_decupd(struct aufilt_dec_st **stp, void **ctx, const struct aufilt *af,
+                       struct aufilt_prm *prm, const struct audio *au)
+{
+    struct conf_dec *st;
+    (void)ctx;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    st = mem_zalloc(sizeof(*st), conf_dec_destructor);
+    if (!st) return ENOMEM;
+    st->au = au;
+    *stp = (struct aufilt_dec_st *)st;
+    return 0;
+}
+
+/* a member's far end: queued for each other member, at that member's rate */
+static int conf_decode(struct aufilt_dec_st *st, struct auframe *af)
+{
+    int from;
+    if (af->fmt != AUFMT_S16LE || af->ch != 1 || !af->sampc || af->sampc > IVR_CONF_MAX_SAMPC) return 0;
+    mtx_lock(&g_conf_mtx);
+    from = conf_member(((struct conf_dec *)st)->au);
+    if (from < 0) goto out;
+    for (int to = 0; to < IVR_MAX_CALLS; to++) {
+        ivr_conf_link *l = &g_conf_link[from][to];
+        const int16_t *v = af->sampv;
+        size_t n = af->sampc;
+        uint32_t orate = g_conf_rate[to];
+        if (to == from || g_conf_grp[to] != g_conf_grp[from] || !orate) continue;
+        if (af->srate != orate) {
+            if (l->irate != af->srate || l->orate != orate) {
+                auresamp_init(&l->rs);
+                l->bad = auresamp_setup(&l->rs, af->srate, 1, orate, 1) != 0;
+                l->irate = af->srate;
+                l->orate = orate;
+                l->ab = mem_deref(l->ab);   /* the queued audio was at the old rate */
+            }
+            if (l->bad) continue;
+            memcpy(g_conf_in, af->sampv, n * 2);
+            {
+                size_t outc = sizeof(g_conf_tmp) / sizeof(g_conf_tmp[0]);
+                if (auresamp(&l->rs, g_conf_tmp, &outc, g_conf_in, n)) continue;
+                v = g_conf_tmp;
+                n = outc;
+            }
+        }
+        if (!l->ab) {
+            size_t ms20 = (size_t)orate * 2 / 50;   /* bytes in 20 ms, mono */
+            if (aubuf_alloc(&l->ab, ms20 * 2, ms20 * 15)) continue;   /* starts after 40 ms, drops beyond 300 ms */
+        }
+        {
+            struct auframe out;
+            auframe_init(&out, AUFMT_S16LE, (int16_t *)v, n, orate, 1);
+            (void)aubuf_write_auframe(l->ab, &out);
+        }
+    }
+ out:
+    mtx_unlock(&g_conf_mtx);
+    return 0;
+}
+
+/* what a member sends: its microphone plus every other member's far end */
+static int conf_encode(struct aufilt_enc_st *st, struct auframe *af)
+{
+    int to;
+    int16_t *s = af->sampv;
+    if (af->fmt != AUFMT_S16LE || af->ch != 1 || !af->sampc || af->sampc > IVR_CONF_MAX_SAMPC) return 0;
+    mtx_lock(&g_conf_mtx);
+    to = conf_member(((struct conf_enc *)st)->au);
+    if (to < 0) goto out;
+    g_conf_rate[to] = af->srate;
+    for (int from = 0; from < IVR_MAX_CALLS; from++) {
+        ivr_conf_link *l = &g_conf_link[from][to];
+        struct auframe in;
+        if (from == to || !l->ab) continue;
+        auframe_init(&in, AUFMT_S16LE, g_conf_in, af->sampc, af->srate, 1);
+        aubuf_read_auframe(l->ab, &in);   /* silence when nothing is waiting */
+        for (size_t i = 0; i < af->sampc; i++) {
+            int x = s[i] + g_conf_in[i];
+            s[i] = (int16_t)(x > 32767 ? 32767 : x < -32768 ? -32768 : x);
+        }
+    }
+ out:
+    mtx_unlock(&g_conf_mtx);
+    return 0;
+}
+
+static struct aufilt g_conf_filt = {
+    .name = "ivrconf", .encupdh = conf_encupd, .ench = conf_encode, .decupdh = conf_decupd, .dech = conf_decode
+};
+
+static void conf_filter_register(int on)
+{
+    if (on) aufilt_register(baresip_aufiltl(), &g_conf_filt);
+    else {
+        aufilt_unregister(&g_conf_filt);
+        for (int i = 0; i < IVR_MAX_CALLS; i++) conf_leave(i);
+    }
+}
+
+IVR_API int IVR_CALL ivr_call_conference(const int *call_ids, int count, int join)
+{
+    struct audio *au[IVR_MAX_CALLS];
+    int err = 0, grp = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (!call_ids || count < (join ? 2 : 1) || count > IVR_MAX_CALLS) return EINVAL;
+    re_thread_enter();
+    for (int i = 0; i < count && !err; i++) {
+        struct call *c = call_get(call_ids[i]);
+        au[i] = c ? call_audio(c) : NULL;
+        if (!au[i]) err = EINVAL;
+        for (int j = 0; j < i && !err; j++)
+            if (call_ids[j] == call_ids[i]) err = EINVAL;
+    }
+    if (!err) {
+        mtx_lock(&g_conf_mtx);
+        if (!join) {
+            for (int i = 0; i < count; i++) conf_unlink_locked(call_ids[i]);
+        }
+        else {
+            /* one conference: a listed call's conference (adding a call to it), else a new one */
+            for (int i = 0; i < count && !grp; i++) grp = g_conf_grp[call_ids[i]];
+            if (!grp) grp = g_conf_next++;
+            for (int i = 0; i < count; i++) {
+                int old = g_conf_grp[call_ids[i]];
+                if (old && old != grp)   /* another conference joins this one whole */
+                    for (int k = 0; k < IVR_MAX_CALLS; k++) if (g_conf_grp[k] == old) g_conf_grp[k] = grp;
+                g_conf_grp[call_ids[i]] = grp;
+                g_conf_au[call_ids[i]] = au[i];
+            }
+        }
+        mtx_unlock(&g_conf_mtx);
     }
     re_thread_leave();
     return err;
@@ -1301,11 +1531,6 @@ IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)
     return err;
 }
 
-IVR_API int IVR_CALL ivr_call_conference(const int *call_ids, int count, int join)
-{
-    (void)call_ids; (void)count; (void)join;
-    return IVR_E_NOTSUP;   /* TODO(spike): mixminus / aubridge */
-}
 
 IVR_API int IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out)
 {

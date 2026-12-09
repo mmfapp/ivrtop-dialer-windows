@@ -681,6 +681,23 @@
         }
       }
     },
+    "Call_Conference_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conference call"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיחת ועידה"
+          }
+        }
+      }
+    },
     "Call_Connecting": {
       "extractionState": "manual",
       "localizations": {
@@ -864,6 +881,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "מקלדת"
+          }
+        }
+      }
+    },
+    "Call_Merge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge into conference"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מיזוג לשיחת ועידה"
+          }
+        }
+      }
+    },
+    "Call_MergeFailed_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calls could not be merged."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן למזג את השיחות."
+          }
+        }
+      }
+    },
+    "Call_Merge_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מיזוג"
           }
         }
       }

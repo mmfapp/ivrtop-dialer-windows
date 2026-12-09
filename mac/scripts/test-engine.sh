@@ -355,6 +355,37 @@ check "no RFC 4733 event at bob"            bash -c "! grep -aq '\[dtmf\]' '$LOG
 check "the digits are in alice's recording" test "$IB_REC" = "159#*0D7"
 check "full queue and bad digit refused"    bash -c "grep -aq '! dtmf inband failed: 28' '$IA' && grep -aq '! dtmf inband failed: 22' '$IA' && [ \$(grep -ac '! dtmf inband failed' '$IA') = 2 ]"
 
+echo "[22] conference: alice (1000 Hz) calls bob (440 Hz, Opus 48 kHz) and carol (600 Hz, G.711 8 kHz), then merges the"
+echo "     calls: bob and carol hear each other only in the conference; when bob hangs up, carol's call goes on"
+mkdir -p "$LOGS/cf-a" "$LOGS/cf-b" "$LOGS/cf-c"
+( cd "$LOGS/cf-b" && export IVR_TEST_TONE=440 && printf "x\nw 4000\na\nw 20000\nq\n" \
+    | limit 30 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/cf.bob.log" 2>&1 ) &
+bob=$!
+( cd "$LOGS/cf-c" && export IVR_TEST_TONE=600 IVR_TEST_CODECS=PCMU && printf "x\nw 8000\na\nw 16000\nq\n" \
+    | limit 30 "$SPIKE" carol "$IP" udp srtp 5093 > "$LOGS/cf.carol.log" 2>&1 ) &
+carol=$!
+sleep 1
+( cd "$LOGS/cf-a" && export IVR_TEST_TONE=1000 \
+    && printf "x\nw 800\nc sip:bob@$IP:5092\nw 4200\nc sip:carol@$IP:5093\nw 5000\nJ 0\nJ 0 1\nw 5000\nk 0\nh\nw 2000\nk 1\nh\nw 1000\nq\n" \
+    | limit 30 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/cf.alice.log" 2>&1 )
+wait "$bob" "$carol" 2>/dev/null
+CA="$LOGS/cf.alice.log"
+cf_db() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1/ivr_test_rx.wav" "${@:3}" "$2" 2>/dev/null | awk '{print $2}'; }
+B_PRE="$(cf_db cf-b 600 --last 2 --skip-last 5.5)"; B_IN="$(cf_db cf-b 600 --last 2)"; B_AL="$(cf_db cf-b 1000 --last 2)"
+C_PRE="$(cf_db cf-c 440 --last 2 --skip-last 7.5)"; C_IN="$(cf_db cf-c 440 --last 2 --skip-last 2)"; C_AL="$(cf_db cf-c 1000 --last 2 --skip-last 2)"
+C_AFT="$(cf_db cf-c 440 --last 1.5)"; C_AFT_AL="$(cf_db cf-c 1000 --last 1.5)"
+C_RATE="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/cf-c/ivr_test_rx.wav" --info 2>/dev/null | sed -n 's/.*rate=\([0-9]*\).*/\1/p')"
+echo "  dBFS: carol at bob ${B_PRE:-?} -> ${B_IN:-?} (alice ${B_AL:-?}); bob at carol (${C_RATE:-?} Hz) ${C_PRE:-?} -> ${C_IN:-?} (alice ${C_AL:-?}), after bob left ${C_AFT:-?} (alice ${C_AFT_AL:-?})"
+lt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 < $2) }"; }
+gt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 > $2) }"; }
+check "one call alone refused, two joined"   bash -c "grep -aq '! conference failed: 22' '$CA' && grep -aq 'conference join 2 calls' '$CA' && [ \$(grep -ac '! conference failed' '$CA') = 1 ]"
+check "carol's leg is G.711 (8 kHz)"          test "$C_RATE" = 8000
+check "before the merge: they do not hear each other" bash -c "$(declare -f lt); lt '$B_PRE' -40 && lt '$C_PRE' -40"
+check "conference: bob hears carol"          gt "$B_IN" -24
+check "conference: carol hears bob (48 -> 8 kHz)" gt "$C_IN" -24
+check "conference: both still hear alice"    bash -c "$(declare -f gt); gt '$B_AL' -24 && gt '$C_AL' -24"
+check "bob left: carol's call goes on, without bob" bash -c "$(declare -f lt gt); lt '$C_AFT' -40 && gt '$C_AFT_AL' -24 && grep -aq '\[call\] 1 DISCONNECTED last=200' '$CA'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

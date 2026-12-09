@@ -341,17 +341,23 @@ struct SecondCallBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: other.state == .incomingRinging ? "phone.arrow.down.left.fill" : "pause.circle.fill")
+                Image(systemName: other.state == .incomingRinging ? "phone.arrow.down.left.fill"
+                      : other.inConference ? "person.3.fill" : "pause.circle.fill")
                     .foregroundStyle(other.state == .incomingRinging ? Brand.callGreen : Brand.ocean)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: other.title).font(.callout.weight(.semibold)).ltr()
-                    Text(LocalizedStringKey(other.state == .incomingRinging ? "Settings_CallWaiting" : "Call_OnHold"))
+                    Text(LocalizedStringKey(other.state == .incomingRinging ? "Settings_CallWaiting"
+                                            : other.inConference ? "Call_Conference_Mac" : "Call_OnHold"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if other.state != .incomingRinging {
+                if other.state != .incomingRinging && !other.inConference {
+                    let canPair = frontIsLive && [.active, .localHold, .remoteHold].contains(other.state)
                     Button("Call_Switch") { model.swapCalls() }
-                        .disabled(!frontIsLive || ![.active, .localHold, .remoteHold].contains(other.state))
+                        .disabled(!canPair)
+                    Button("Call_Merge_Mac") { model.mergeCalls() }
+                        .help(Text("Call_Merge"))
+                        .disabled(!canPair || model.consultation != nil)
                 }
             }
             if other.state == .incomingRinging {
@@ -559,7 +565,7 @@ struct CallView: View {
         case .earlyMedia: return "Call_Progress"
         case .incomingRinging: return "Call_Incoming"
         case .connecting: return "Call_Connecting"
-        case .active: return call.isMuted ? "Call_Muted" : "Call_Active"
+        case .active: return call.isMuted ? "Call_Muted" : call.inConference ? "Call_Conference_Mac" : "Call_Active"
         case .localHold: return "Call_OnHold"
         case .remoteHold: return "Call_RemoteHold"
         case .transferring: return "Call_Transferring"

@@ -13,6 +13,7 @@ struct CallSnapshot: Equatable {
     let direction: CallDirection
     let isMuted: Bool
     let isRecording: Bool
+    let inConference: Bool
     let answeredAt: Date?
 
     init(_ s: CallSession) {
@@ -23,6 +24,7 @@ struct CallSnapshot: Equatable {
         direction = s.direction
         isMuted = s.isMuted
         isRecording = s.isRecording
+        inConference = s.conferenceGroup != nil
         answeredAt = s.answeredAt
     }
 }
@@ -647,7 +649,7 @@ final class AppModel: ObservableObject {
     /// Two answered calls: the one in front goes on hold and the other one is resumed and comes to the front.
     func swapCalls() {
         guard let o = focus.other, let os = fsm.find(o), os.isLive, os.state != .transferring,
-              let f = currentSession(), f.state != .transferring else { return }
+              let f = currentSession(), f.state != .transferring, f.conferenceGroup == nil else { return }
         holdOthers(than: o)
         if os.state == .localHold, os.engineCallHandle >= 0 { engine.setHold(Int32(os.engineCallHandle), false) }
         bringToFront(o)
@@ -656,19 +658,56 @@ final class AppModel: ObservableObject {
     func toggleHold() {
         guard let s = currentSession(), s.engineCallHandle >= 0 else { return }
         switch s.state {
-        case .active, .remoteHold: engine.setHold(Int32(s.engineCallHandle), true)
+        case .active, .remoteHold:
+            for m in conferenceMembers(s) where m.state == .active || m.state == .remoteHold {
+                engine.setHold(Int32(m.engineCallHandle), true)
+            }
         case .localHold:
-            holdOthers(than: s.id)   // only one call talks at a time
-            engine.setHold(Int32(s.engineCallHandle), false)
+            holdOthers(than: s.id)   // only one call (or one conference) talks at a time
+            for m in conferenceMembers(s) where m.state == .localHold { engine.setHold(Int32(m.engineCallHandle), false) }
         default: break
         }
     }
 
     func toggleMute() {
         guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
-        s.isMuted.toggle()
-        engine.setMute(Int32(s.engineCallHandle), s.isMuted)
-        publish(s)
+        let mute = !s.isMuted
+        for m in conferenceMembers(s) where m.isLive {   // in a conference the microphone goes to every call
+            m.isMuted = mute
+            engine.setMute(Int32(m.engineCallHandle), mute)
+            publish(m)
+        }
+    }
+
+    /// The call and the calls merged with it (just the call when it is not in a conference).
+    private func conferenceMembers(_ s: CallSession) -> [CallSession] {
+        guard let g = s.conferenceGroup else { return [s] }
+        return [focus.focused, focus.other].compactMap { $0 }.compactMap { fsm.find($0) }
+            .filter { $0.conferenceGroup == g && $0.engineCallHandle >= 0 }
+    }
+
+    /// Merges the front call and the second call into a conference, as Windows' CallManager.MergeAsync: the held one is
+    /// resumed and the engine joins their audio. Mute follows the front call.
+    func mergeCalls() {
+        guard consultation == nil, let f = currentSession(), let o = focus.other, let os = fsm.find(o),
+              f.conferenceGroup == nil, f.engineCallHandle >= 0, os.engineCallHandle >= 0,
+              [.active, .localHold, .remoteHold].contains(f.state), [.active, .localHold, .remoteHold].contains(os.state)
+        else { return }
+        engine.conference([Int32(f.engineCallHandle), Int32(os.engineCallHandle)], join: true) { [weak self] err in
+            guard let self else { return }
+            guard err == 0, f.isLive, os.isLive else {
+                if err != 0 { AppLog.warning("merge failed: \(SipEngine.errorText(err))") }
+                self.notice = "Call_MergeFailed_Mac"
+                return
+            }
+            let group = UUID()
+            for s in [f, os] {
+                s.conferenceGroup = group
+                if s.state == .localHold { self.engine.setHold(Int32(s.engineCallHandle), false) }
+                if s.isMuted != f.isMuted { s.isMuted = f.isMuted; self.engine.setMute(Int32(s.engineCallHandle), f.isMuted) }
+                self.publish(s)
+            }
+        }
     }
 
     /// Where call recordings go: "IVRTOP Recordings" in the app's Documents (inside the sandbox container; Settings >
@@ -718,8 +757,10 @@ final class AppModel: ObservableObject {
 
     /// Puts every other call that is talking on hold (re-INVITE), before answering or resuming a call.
     private func holdOthers(than id: UUID) {
+        let group = fsm.find(id)?.conferenceGroup
         for other in [focus.focused, focus.other].compactMap({ $0 }) where other != id {
-            guard let o = fsm.find(other), o.engineCallHandle >= 0, o.state == .active || o.state == .remoteHold else { continue }
+            guard let o = fsm.find(other), o.engineCallHandle >= 0, o.state == .active || o.state == .remoteHold,
+                  group == nil || o.conferenceGroup != group else { continue }
             engine.setHold(Int32(o.engineCallHandle), true)
         }
     }
@@ -1088,7 +1129,7 @@ final class AppModel: ObservableObject {
         }
         // A second call that starts talking while the front call talks (an outgoing call answered after the user took a
         // call waiting) goes on hold at once: only one call has the microphone.
-        if change.to == .active, focus.other == s.id, s.engineCallHandle >= 0,
+        if change.to == .active, focus.other == s.id, s.engineCallHandle >= 0, s.conferenceGroup == nil,
            let f = focus.focused, let fs = fsm.find(f), fs.state == .active || fs.state == .remoteHold {
             engine.setHold(Int32(s.engineCallHandle), true)
         }
@@ -1108,6 +1149,12 @@ final class AppModel: ObservableObject {
         }
         if change.to == .ended {
             s.isRecording = false   // the engine closed the file with the call
+            if let g = s.conferenceGroup {   // the engine took it out of the conference
+                s.conferenceGroup = nil
+                let left = [focus.focused, focus.other].compactMap { $0 }.compactMap { fsm.find($0) }
+                    .filter { $0.id != s.id && $0.conferenceGroup == g }
+                if left.count == 1, let last = left.first { last.conferenceGroup = nil; publish(last) }
+            }
             if transferRequest?.callId == s.id { transferRequest = nil }
             if let original = followedTransfers.removeValue(forKey: s.id),
                let o = fsm.find(original), o.state == .transferring {

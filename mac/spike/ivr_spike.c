@@ -212,6 +212,14 @@ int main(int argc, char **argv)
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
         case 'i': check("dtmf info", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_SIP_INFO)); break;
         case 'D': check("dtmf inband", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_INBAND)); break;
+        case 'J': case 'j': {   /* J <call ids>: conference; j <call ids>: out of it */
+            int ids[8], n = 0, used = 0;
+            const char *p = arg;
+            while (n < 8 && sscanf(p, "%d%n", &ids[n], &used) == 1) { n++; p += used; }
+            check(line[0] == 'J' ? "conference" : "conference leave", ivr_call_conference(ids, n, line[0] == 'J'));
+            printf("conference %s %d calls\n", line[0] == 'J' ? "join" : "leave", n);
+            break;
+        }
         case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
         case 'f': dest_uri(arg, uri, sizeof(uri)); check("redirect", ivr_call_redirect(g_call, uri)); break;
         case 's': {
@@ -252,7 +260,7 @@ int main(int argc, char **argv)
         case 'W': { int e = ivr_call_record_start(g_call, arg); check("record", e); if (!e) printf("record=1\n"); break; }
         case 'Z': check("record stop", ivr_call_record_stop(g_call)); printf("record=0\n"); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> i<digits> D<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> i<digits> D<digits> J<ids> j<ids> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
         }
     }
 done:

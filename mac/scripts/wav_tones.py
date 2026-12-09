@@ -1,6 +1,6 @@
 """wav_tones.py - level of given tones in a WAV file (engine tests [19] echo cancellation, [20] call recording).
 
-    python3 -I mac/scripts/wav_tones.py FILE.wav [--last SECONDS] FREQ [FREQ ...]
+    python3 -I mac/scripts/wav_tones.py FILE.wav [--last SECONDS] [--skip-last SECONDS] FREQ [FREQ ...]
     python3 -I mac/scripts/wav_tones.py FILE.wav --info
     python3 -I mac/scripts/wav_tones.py FILE.wav --dtmf
 
@@ -10,7 +10,7 @@
 when its row and column tones are both above -35 dBFS and 10 dB above the other rows and columns, for 2 blocks or more.
 
 Prints one line "FREQ LEVEL" per frequency: the tone's level in dBFS (0 = a full-scale sine) over the last SECONDS of
-the file (default 3), measured with the Goertzel algorithm. 16-bit PCM only; channels are averaged.
+the file (default 3), or of the part before the last --skip-last seconds, measured with the Goertzel algorithm. 16-bit PCM only; channels are averaged.
 """
 import math
 import struct
@@ -18,13 +18,14 @@ import sys
 import wave
 
 
-def tone_levels(path, freqs, last):
+def tone_levels(path, freqs, last, skip=0.0):
     with wave.open(path, 'rb') as w:
         if w.getsampwidth() != 2:
             raise SystemExit('16-bit PCM only')
         rate, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
-        take = min(n, int(rate * last))
-        w.setpos(n - take)
+        end = max(0, n - int(rate * skip))
+        take = min(end, int(rate * last))
+        w.setpos(end - take)
         raw = w.readframes(take)
     vals = struct.unpack('<%dh' % (len(raw) // 2), raw)
     mono = [sum(vals[i:i + ch]) / ch / 32768.0 for i in range(0, len(vals) - ch + 1, ch)]
@@ -100,9 +101,14 @@ def main(argv):
         i = args.index('--last')
         last = float(args[i + 1])
         del args[i:i + 2]
+    skip = 0.0
+    if '--skip-last' in args:
+        i = args.index('--skip-last')
+        skip = float(args[i + 1])
+        del args[i:i + 2]
     if len(args) < 2:
         raise SystemExit(__doc__)
-    for f, level in tone_levels(args[0], [float(a) for a in args[1:]], last):
+    for f, level in tone_levels(args[0], [float(a) for a in args[1:]], last, skip):
         print('%g %.1f' % (f, level))
 
 

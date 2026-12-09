@@ -574,6 +574,11 @@ mac('Settings_EchoTestFailed_Mac', 'לא ניתן לפתוח את המיקרופ
     'The microphone or the speaker could not be opened. Check that they are connected and try again.')
 mac('Settings_MicDenied_Mac', 'לחייגן אין גישה למיקרופון, והצד השני לא ישמע אתכם. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > מיקרופון.',
     'The dialer has no access to the microphone, so the other side will not hear you. You can allow it in System Settings > Privacy & Security > Microphone.')
+# Conference (Merge, as Windows' CallManager.MergeAsync)
+mac('Call_Merge', win='Call_Merge' + AN)
+mac('Call_Merge_Mac', 'מיזוג', 'Merge')
+mac('Call_Conference_Mac', 'שיחת ועידה', 'Conference call')
+mac('Call_MergeFailed_Mac', 'לא ניתן למזג את השיחות.', 'The calls could not be merged.')
 # Call recording (one WAV with both sides, as Windows; the files stay on the Mac)
 mac('Call_Record', win='Call_RecordLabel.Text')
 mac('Call_StopRecording_Mac', 'עצירת ההקלטה', 'Stop recording')
