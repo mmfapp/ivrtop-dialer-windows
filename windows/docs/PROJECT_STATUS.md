@@ -10,7 +10,9 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-09 – macOS: echo test and microphone level (Codemagic run pending)
+## 2026-12-09 – macOS: echo test and microphone level (passed in Codemagic run 27)
+- Codemagic run 27 of `macos` (commit 25c2a42) passed every step: engine tests 94/94 (the 6 checks of [18] included),
+  Core tests 98/98, app build. Not tried yet with a real microphone and speakers on a Mac (CI uses the test tone).
 - Engine (`ivrtop_sip_baresip.c`): `ivr_audio_capture_level` and `ivr_audio_echo_test` are no longer stubs (no ABI change).
   The level (0..255, as pjsua's on Windows) comes from the microphone frames: in a call through an audio filter that only
   reads them ("ivrlevel"), during the echo test from the test's own source; 0 when no frame came for 500 ms, so the

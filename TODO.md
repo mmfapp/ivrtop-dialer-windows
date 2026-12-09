@@ -141,8 +141,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 Mac app: macOS Focus / Time Sensitive incoming-call notifications are blocked until the App Store provisioning profile
   exists: the Communication Notifications / Time Sensitive entitlements need it (an ad-hoc build with them does not launch).
 - 🟠 Mac app: echo test and microphone level in Settings > Audio (engine `ivr_audio_echo_test` /
-  `ivr_audio_capture_level`, engine test [18]). Passed locally on Windows; Codemagic run pending; still to check on a Mac
-  with a real microphone and speakers.
+  `ivr_audio_capture_level`, engine test [18]). Passed in Codemagic run 27 (commit 25c2a42; engine 94/94, Core 98/98);
+  still to check on a Mac with a real microphone and speakers.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
   entitlement in the App Store profile), "ring on the headset too".
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
