@@ -292,8 +292,8 @@ final class AppModel: ObservableObject {
                     let input = d.port.map { "\(host):\($0)" } ?? d.domain
                     let user = d.username
                     let r = await detector.detect(domainInput: input, username: d.username, password: d.password,
-                                                  authUsername: d.authUsername, requireTls: false) { [weak self] stage in
-                        self?.setupProgress = SetupProgress(user: user, stage: stage)
+                                                  authUsername: d.authUsername, requireTls: false) { stage in
+                        self.setupProgress = SetupProgress(user: user, stage: stage)   // the Task holds self anyway
                     }
                     AppLog.info("autodetect \(acc.key): \(r.stage.rawValue) \(r.code)")
                     if r.stage == .badCredentials {
@@ -502,7 +502,8 @@ final class AppModel: ObservableObject {
         let postDial = SipUri.postDialDigits(target)
         if !postDial.isEmpty { pendingPostDial[s.id] = postDial }
         fsm.fire(s.id, .dial)
-        requestMicrophone {
+        requestMicrophone { [weak self] in
+            guard let self else { return }
             self.engine.makeCall(account: engineId, uri: uri) { [weak self] err, callId in
                 guard let self else { return }
                 if err != 0 {
@@ -1306,7 +1307,8 @@ final class AppModel: ObservableObject {
         guard engineReady, !echoTestRunning, call == nil, otherCall == nil else { return }
         echoTestFailed = false
         echoTestRunning = true
-        requestMicrophone {
+        requestMicrophone { [weak self] in
+            guard let self else { return }
             let status = AVCaptureDevice.authorizationStatus(for: .audio)
             self.microphoneDenied = status == .denied || status == .restricted
             guard self.echoTestRunning, !self.microphoneDenied else {
