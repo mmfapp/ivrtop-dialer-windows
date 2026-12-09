@@ -10,7 +10,7 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-09 – macOS: echo cancellation (WebRTC AEC3) (Codemagic run pending)
+## 2026-12-09 – macOS: echo cancellation (WebRTC AEC3) (passed in Codemagic run 30)
 - Owner's choice: WebRTC's echo canceller (not Apple's VoiceProcessingIO, which baresip uses only on iOS and which
   could not be tested without a Mac). baresip's `webrtc_aec` audio filter with webrtc-audio-processing 1.3
   (PulseAudio's packaging, BSD-3; abseil Apache-2.0 built in), pinned by SHA-256 and built static per arch with Meson by
@@ -27,6 +27,11 @@
   recording is measured. Locally on Windows (MSVC build of the library and the module, with a local-only workaround for
   `struct log` vs `<cmath>`): echo −18.1 dBFS without EC, −79.3 dBFS with EC (about 61 dB removed); alice's voice
   −18.0 → −12.4 dBFS (kept; the gain control raised it). Not heard yet on a Mac with real speakers and microphone.
+- Codemagic run 29 (commit 8109d54) stopped in "Build engine" on a false check: baresip prints `MODULES_DETECTED` to
+  stderr, which the configure log did not capture (fixed in edbe230). Run 30 (commit edbe230) passed: the library and
+  the module built universal with clang, the symbol checks found `webrtc_aec` and the canceller; engine tests 98/98 on
+  the Mac with [19] echo −18.1 → −82.1 dBFS (about 64 dB removed), alice's voice −18.1 → −12.4 dBFS; Core 101/101;
+  app build passed.
 - Licences: LICENSING.md lists the Mac engine's libraries; the app still needs an acknowledgements screen for the
   BSD / Apache notices before the App Store release.
 
