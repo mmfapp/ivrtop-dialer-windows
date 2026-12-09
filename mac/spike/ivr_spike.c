@@ -211,6 +211,7 @@ int main(int argc, char **argv)
         case 'm': g_mute = !g_mute; check("mute", ivr_call_set_mute(g_call, g_mute)); printf("mute=%d\n", g_mute); break;
         case 'd': check("dtmf", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_RFC4733)); break;
         case 'i': check("dtmf info", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_SIP_INFO)); break;
+        case 'D': check("dtmf inband", ivr_call_send_dtmf(g_call, arg, IVR_DTMF_INBAND)); break;
         case 't': dest_uri(arg, uri, sizeof(uri)); check("transfer", ivr_call_transfer(g_call, uri)); break;
         case 'f': dest_uri(arg, uri, sizeof(uri)); check("redirect", ivr_call_redirect(g_call, uri)); break;
         case 's': {
@@ -251,7 +252,7 @@ int main(int argc, char **argv)
         case 'W': { int e = ivr_call_record_start(g_call, arg); check("record", e); if (!e) printf("record=1\n"); break; }
         case 'Z': check("record stop", ivr_call_record_stop(g_call)); printf("record=0\n"); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> i<digits> D<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
         }
     }
 done:

@@ -109,13 +109,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose SIP INFO only if the PBX does not detect key presses in the default mode."
+            "value": "Choose another mode only if the PBX does not detect key presses in the default mode."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "בחרו SIP INFO רק אם המרכזייה לא מזהה הקשות במצב הרגיל."
+            "value": "בחרו מצב אחר רק אם המרכזייה לא מזהה הקשות במצב הרגיל."
           }
         }
       }
@@ -2700,6 +2700,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "השיחה מופנית לתא הקולי של החשבון ונרשמת בשיחות האחרונות. בלי מספר תא קולי (עריכת החשבון), השיחה רק מושתקת."
+          }
+        }
+      }
+    },
+    "DtmfMode_InBand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tones in the audio (in-band)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צלילים בתוך השמע (In-band)"
           }
         }
       }

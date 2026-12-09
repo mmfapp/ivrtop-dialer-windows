@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <math.h>
 #include <re.h>
 #include <rem.h>
 #define DEBUG_MODULE "ivr"
@@ -138,6 +139,7 @@ static struct sipsub *subs_drop(struct sipsub *sub);
 static thrd_t        g_thread;
 static mtx_t         g_start_mtx;
 static mtx_t         g_rec_mtx;     /* call recording (below): the audio threads and the API */
+static mtx_t         g_dtmf_mtx;    /* in-band DTMF (below): the same */
 static cnd_t         g_start_cnd;
 static int           g_started;     /* 0 = starting, 1 = running, -1 = failed */
 static int           g_start_err;
@@ -165,6 +167,8 @@ static void echo_stop(void);             /* microphone level and echo test, belo
 static void level_filter_register(int on);
 static void rec_filter_register(int on); /* call recording, below */
 static void rec_close(int call_id);
+static void inband_filter_register(int on); /* in-band DTMF, below */
+static void inband_clear(int call_id);
 
 static void emit_log(int level, const char *msg)
 {
@@ -519,6 +523,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
                 g_cb.on_transfer_status(id, 200, 1);
             closed_status(id, txt, &code, &reason);
             rec_close(id);          /* the WAV gets its sizes now */
+            inband_clear(id);
             report_call_state(id, ST_DISCONNECTED, code, reason);
             g_call[id].used = 0;    /* baresip frees the call right after this event */
             g_call[id].call = NULL;
@@ -582,6 +587,7 @@ static int engine_thread(void *arg)
     err = conf_modules();
     if (err) goto out;
     audio_processing_apply();
+    inband_filter_register(1); /* after the echo canceller (it would cancel the tones), before the recorder */
     rec_filter_register(1);   /* after the echo canceller: records the microphone as the far end hears it */
 
  out:
@@ -615,6 +621,7 @@ static int engine_thread(void *arg)
     echo_stop();
     level_filter_register(0);
     rec_filter_register(0);   /* closes open recordings */
+    inband_filter_register(0);
 #ifdef IVR_SPIKE_TRACE
     test_echo_register(0);
 #endif
@@ -704,6 +711,7 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
 
     mtx_init(&g_start_mtx, mtx_plain);
     mtx_init(&g_rec_mtx, mtx_plain);
+    mtx_init(&g_dtmf_mtx, mtx_plain);
     cnd_init(&g_start_cnd);
     g_started = 0;
 
@@ -1029,18 +1037,152 @@ IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
     return err;
 }
 
+/* ------------------------------------------------------------------ in-band DTMF
+ *
+ * IVR_DTMF_INBAND, as pjmedia's tone generator on Windows: each digit is its two DTMF sine tones for 120 ms, then
+ * 80 ms of nothing, added to what the microphone sends (also while muted, as on Windows). The "ivrdtmf" audio filter
+ * runs after the echo canceller (which would treat the tones as echo otherwise) and before the recorder. Digits wait in
+ * a small queue per call; it empties when the call closes. Under g_dtmf_mtx: the filter runs on the audio thread.
+ */
+#define IVR_INBAND_ON_MS   120
+#define IVR_INBAND_OFF_MS  80
+#define IVR_INBAND_AMP     (32767.0 * 0.25)   /* each tone at -12 dBFS */
+#define IVR_INBAND_QUEUE   64
+#define IVR_TWO_PI         6.283185307179586
+
+typedef struct ivr_inband {
+    const struct audio *au;            /* NULL = nothing queued */
+    char      q[IVR_INBAND_QUEUE + 1];
+    int       qlen, qpos;
+    uint32_t  t;                       /* samples into the current digit (on + off) */
+    double    ph1, ph2;
+} ivr_inband;
+
+static ivr_inband g_inband[IVR_MAX_CALLS];   /* index = call id */
+
+static int dtmf_freqs(char d, double *lo, double *hi)
+{
+    static const char keys[] = "123A456B789C*0#D";
+    static const double row[] = { 697, 770, 852, 941 }, col[] = { 1209, 1336, 1477, 1633 };
+    const char *p = strchr(keys, toupper((unsigned char)d));
+    if (!p || !d) return 0;
+    *lo = row[(p - keys) / 4];
+    *hi = col[(p - keys) % 4];
+    return 1;
+}
+
+static void inband_clear(int call_id)
+{
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS) return;
+    mtx_lock(&g_dtmf_mtx);
+    memset(&g_inband[call_id], 0, sizeof(g_inband[call_id]));
+    mtx_unlock(&g_dtmf_mtx);
+}
+
+struct inband_enc { struct aufilt_enc_st af; const struct audio *au; };
+
+static void inband_enc_destructor(void *arg) { list_unlink(&((struct inband_enc *)arg)->af.le); }
+
+static int inband_encupd(struct aufilt_enc_st **stp, void **ctx, const struct aufilt *af,
+                         struct aufilt_prm *prm, const struct audio *au)
+{
+    struct inband_enc *st;
+    (void)ctx;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    st = mem_zalloc(sizeof(*st), inband_enc_destructor);
+    if (!st) return ENOMEM;
+    st->au = au;
+    *stp = (struct aufilt_enc_st *)st;
+    return 0;
+}
+
+static int inband_encode(struct aufilt_enc_st *st, struct auframe *af)
+{
+    ivr_inband *b = NULL;
+    int16_t *s = af->sampv;
+    uint32_t on, total;
+    if (af->fmt != AUFMT_S16LE || !af->sampc || !af->srate || !af->ch) return 0;
+    mtx_lock(&g_dtmf_mtx);
+    for (int i = 0; i < IVR_MAX_CALLS; i++)
+        if (g_inband[i].au && g_inband[i].au == ((struct inband_enc *)st)->au) { b = &g_inband[i]; break; }
+    if (!b) goto out;
+    on = af->srate * IVR_INBAND_ON_MS / 1000;
+    total = on + af->srate * IVR_INBAND_OFF_MS / 1000;
+    for (size_t i = 0; i + af->ch <= af->sampc && b->qpos < b->qlen; i += af->ch) {
+        double lo, hi, v = 0;
+        if (b->t < on && dtmf_freqs(b->q[b->qpos], &lo, &hi)) {
+            v = IVR_INBAND_AMP * (sin(b->ph1) + sin(b->ph2));
+            b->ph1 = fmod(b->ph1 + IVR_TWO_PI * lo / af->srate, IVR_TWO_PI);
+            b->ph2 = fmod(b->ph2 + IVR_TWO_PI * hi / af->srate, IVR_TWO_PI);
+        }
+        for (unsigned c = 0; c < af->ch; c++) {
+            int x = s[i + c] + (int)v;
+            s[i + c] = (int16_t)(x > 32767 ? 32767 : x < -32768 ? -32768 : x);
+        }
+        if (++b->t >= total) { b->t = 0; b->ph1 = b->ph2 = 0; b->qpos++; }
+    }
+    if (b->qpos >= b->qlen) memset(b, 0, sizeof(*b));   /* all sent */
+ out:
+    mtx_unlock(&g_dtmf_mtx);
+    return 0;
+}
+
+static struct aufilt g_inband_filt = {
+    .name = "ivrdtmf", .encupdh = inband_encupd, .ench = inband_encode
+};
+
+static void inband_filter_register(int on)
+{
+    if (on) aufilt_register(baresip_aufiltl(), &g_inband_filt);
+    else {
+        aufilt_unregister(&g_inband_filt);
+        for (int i = 0; i < IVR_MAX_CALLS; i++) inband_clear(i);
+    }
+}
+
+/* queues digits (already checked) for the call's audio; ENOSPC when the queue is full */
+static int inband_queue(int call_id, struct audio *au, const char *digits)
+{
+    ivr_inband *b;
+    size_t n = strlen(digits);
+    int err = 0;
+    mtx_lock(&g_dtmf_mtx);
+    b = &g_inband[call_id];
+    if (b->au != au) memset(b, 0, sizeof(*b));
+    if (b->qpos > 0) {   /* drop what was sent */
+        memmove(b->q, b->q + b->qpos, (size_t)(b->qlen - b->qpos));
+        b->qlen -= b->qpos;
+        b->qpos = 0;
+    }
+    if ((size_t)b->qlen + n > IVR_INBAND_QUEUE) err = ENOSPC;
+    else {
+        memcpy(b->q + b->qlen, digits, n);
+        b->qlen += (int)n;
+        b->q[b->qlen] = '\0';
+        b->au = au;
+    }
+    mtx_unlock(&g_dtmf_mtx);
+    return err;
+}
+
 IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int method)
 {
     struct call *c;
     int err = 0;
     if (!engine_ready()) return IVR_E_NOT_INIT;
     if (!digits) return EINVAL;
-    if (method != IVR_DTMF_RFC4733 && method != IVR_DTMF_SIP_INFO) return IVR_E_NOTSUP;   /* TODO(spike): in-band */
+    if (method != IVR_DTMF_RFC4733 && method != IVR_DTMF_SIP_INFO && method != IVR_DTMF_INBAND) return IVR_E_NOTSUP;
     for (const char *p = digits; *p; p++)   /* 0-9 * # A-D only: nothing else may reach an INFO body */
         if (!strchr("0123456789*#ABCDabcd", *p)) return EINVAL;
     re_thread_enter();
     c = call_get(call_id);
     if (!c) err = EINVAL;
+    else if (method == IVR_DTMF_INBAND) {
+        struct audio *au = call_audio(c);
+        err = au ? inband_queue(call_id, au, digits) : EINVAL;
+    }
     else if (method == IVR_DTMF_SIP_INFO) {
         /* baresip sends INFO (application/dtmf-relay, Signal= / Duration=250) when the account's DTMF mode says so:
            set it for this send only, then put it back. All of this runs under the loop lock. */

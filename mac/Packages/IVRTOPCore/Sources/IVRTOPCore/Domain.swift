@@ -17,15 +17,21 @@ public enum DialNumberFormat: String, Codable, Sendable {
 /// How keypad digits reach the far end (Windows DtmfMode). In-band is not offered on the Mac yet. An unknown stored value
 /// (a newer or Windows-only mode) reads as RFC 4733, the default.
 public enum DtmfMode: String, Codable, CaseIterable, Sendable {
-    case rfc4733 = "Rfc4733", sipInfo = "SipInfo"
+    case rfc4733 = "Rfc4733", sipInfo = "SipInfo", inBand = "InBand"
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = DtmfMode(rawValue: raw) ?? .rfc4733
     }
 
-    /// The method number of ivr_call_send_dtmf (IVR_DTMF_RFC4733 = 0, IVR_DTMF_SIP_INFO = 1).
-    public var engineMethod: Int32 { self == .sipInfo ? 1 : 0 }
+    /// The method number of ivr_call_send_dtmf (IVR_DTMF_RFC4733 = 0, IVR_DTMF_SIP_INFO = 1, IVR_DTMF_INBAND = 2).
+    public var engineMethod: Int32 {
+        switch self {
+        case .rfc4733: return 0
+        case .sipInfo: return 1
+        case .inBand: return 2
+        }
+    }
 }
 
 /// A SIP account as stored in settings. The password is NOT here: it lives only in the Keychain.

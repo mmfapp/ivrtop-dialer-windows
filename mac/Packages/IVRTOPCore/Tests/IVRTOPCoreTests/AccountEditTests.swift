@@ -84,13 +84,23 @@ final class AccountEditTests: XCTestCase {
     }
 
     func testUnknownDtmfModeReadsAsRfc4733() throws {
-        // "InBand" and "Auto" exist on Windows but not on the Mac yet; a stored one must not lose the account.
-        for raw in ["InBand", "Auto", "", "sipinfo"] {
+        // "Auto" exists on Windows (it sends RFC 4733 there too); an unknown one must not lose the account.
+        for raw in ["Auto", "", "sipinfo", "inband"] {
             let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped","dtmf":"\#(raw)"}"#
             let a = try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8))
             XCTAssertEqual(a.dtmfMode, .rfc4733, raw)
         }
         let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped","dtmf":"SipInfo"}"#
         XCTAssertEqual(try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8)).dtmfMode, .sipInfo)
+    }
+
+    func testInBandDtmfLikeWindows() throws {
+        // Windows' DtmfMode.InBand = "InBand", engine method IVR_DTMF_INBAND = 2
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"A","phoneNumber":"","username":"1","domain":"d","transport":"udp","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped","dtmf":"InBand"}"#
+        let a = try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8))
+        XCTAssertEqual(a.dtmfMode, .inBand)
+        XCTAssertEqual(a.dtmfMode.engineMethod, 2)
+        let back = try JSONDecoder().decode(SipAccount.self, from: JSONEncoder().encode(a))
+        XCTAssertEqual(back.dtmfMode, .inBand)
     }
 }

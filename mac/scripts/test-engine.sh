@@ -335,6 +335,26 @@ check "both sides in the file"              awk "BEGIN { exit !(\"$R1F\" != \"\"
 check "muted: far end only"                 awk "BEGIN { exit !(\"$R2F\" != \"\" && \"$R2N\" != \"\" && $R2F + 0 > -24 && $R2N + 0 < -60) }"
 check "hang-up ends it: complete WAV"       bash -c "python3 -I '$ROOT/mac/scripts/wav_tones.py' '$LOGS/rec-a/rec3.wav' --info | grep -q 'complete=1' && grep -aq 'DISCONNECTED last=200' '$RA'"
 
+echo "[21] in-band DTMF: the digits are tones in alice's audio (decoded from what bob receives), queued while one plays,"
+echo "     sent while muted, in alice's recording; no RFC 4733 event; a full queue and a bad digit are refused"
+mkdir -p "$LOGS/ib-a" "$LOGS/ib-b"
+( cd "$LOGS/ib-b" && export IVR_TEST_TONE=440 && printf "x\nw 4000\na\nw 14000\nq\n" \
+    | limit 25 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/ib.bob.log" 2>&1 ) &
+bob=$!
+sleep 1
+( cd "$LOGS/ib-a" && export IVR_TEST_TONE=300 \
+    && printf "x\nw 800\nc sip:bob@$IP:5092\nw 5500\nW rec.wav\nD 15\nD 9#\nw 1500\nm\nD *0D7\nw 2000\nZ\nD %065d\nD x\nh\nw 1000\nq\n" 0 \
+    | limit 25 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/ib.alice.log" 2>&1 )
+wait "$bob" 2>/dev/null
+IA="$LOGS/ib.alice.log"
+IB_HEARD="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-b/ivr_test_rx.wav" --dtmf 2>/dev/null)"
+IB_REC="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-a/rec.wav" --dtmf 2>/dev/null)"
+echo "  digits heard by bob: ${IB_HEARD:-none}; in alice's recording: ${IB_REC:-none}"
+check "bob hears 159#*0D7 (muted for *0D7)"  test "$IB_HEARD" = "159#*0D7"
+check "no RFC 4733 event at bob"            bash -c "! grep -aq '\[dtmf\]' '$LOGS/ib.bob.log'"
+check "the digits are in alice's recording" test "$IB_REC" = "159#*0D7"
+check "full queue and bad digit refused"    bash -c "grep -aq '! dtmf inband failed: 28' '$IA' && grep -aq '! dtmf inband failed: 22' '$IA' && [ \$(grep -ac '! dtmf inband failed' '$IA') = 2 ]"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]
