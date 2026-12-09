@@ -10,6 +10,31 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – windows-ci passes on x64 again
+- The last 40+ windows-ci runs had failed. Two causes: `build.ps1` ran `dotnet build` on the whole solution, which
+  reached `ivrtop_sip.vcxproj` (MSB4278: the dotnet CLI cannot build C++ projects), and `build-pjsip.ps1` forced
+  `PlatformToolset=v143`, which the runner (Visual Studio 2026) has for x64 only (MSB8020 on ARM64).
+- Fixed: `IVRTOP.Dialer.Managed.slnf` (the C# projects; MSBuild builds the DLL first), `scripts/vc-toolset.ps1`
+  (v143 when installed for the architecture, else the newest toolset; both native builds use it), the vulnerable-package
+  check runs per csproj.
+- GitHub run 48298812681 (commit 752f658): **x64 built and 142/142 tests passed**. ARM64: with v145 the compiler
+  crashed (0xC0000005) in pjsua_lib, twice. The workflow now installs the v143 ARM64 tools matching the runner's v143 x64
+  component (commit after 752f658); result pending.
+
+## 2026-12-09 – macOS: conference (passed in Codemagic run 34)
+- Engine: `ivr_call_conference(ids, count, join)` (no ABI change) through a new "ivrconf" audio filter: each call in a
+  group gets the other calls' far-end audio added to what it sends, and each call's far end is passed on to the others
+  (resampled when the codecs' rates differ, e.g. Opus 48 kHz with G.711 8 kHz). Joining needs at least two distinct calls
+  (EINVAL); joining groups merges them; a call leaves its group when it ends or with join = 0.
+- App: "Merge" in the second-call bar (as Windows), the call screen shows the conference; hold and mute apply to all
+  conference members; auto-hold skips them. 4 new strings (Mac 308, Windows still 455).
+- Engine test [22] (spike `J` / `j`): alice calls bob (Opus 48 kHz, 440 Hz) and carol (G.711 8 kHz, 600 Hz). Before the
+  merge they do not hear each other; merged, bob hears carol at −12.9 dBFS and carol hears bob at −13.3 (48 → 8 kHz),
+  both still hear alice; when bob hangs up, carol's call goes on without him. Locally on Windows and in Codemagic run 34
+  (commit 23f7928): engine tests 115/115, Core 105/105, app build passed. Not yet tried against Asterisk.
+- Known limit: on loudspeakers, each call's echo canceller knows only its own far end, so the other party can leak back
+  through the room. A headset avoids it.
+
 ## 2026-12-09 – macOS: in-band DTMF (passed in Codemagic run 33)
 - Engine: `IVR_DTMF_INBAND` in `ivr_call_send_dtmf` through a new "ivrdtmf" audio filter, after the echo canceller
   (it would cancel the tones) and before the recorder. As pjmedia's tone generator on Windows: each digit is its two

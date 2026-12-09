@@ -8,7 +8,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 ARM64: install "MSVC ARM64 build tools" and build `build-pjsip.ps1 -Arch ARM64`.
 - 🟠 Visually check the compact window after the letters fix.
 - 🟠 Check beta.3 by hand: one notification on an incoming call, tray left-click opens the window, new icon + logo.
-- 🟠 `build.ps1`: build the solution with MSBuild (or exclude the .vcxproj from `dotnet build`) — fails with MSB4278 under the dotnet CLI.
+- ✅ `build.ps1`: `dotnet` builds `IVRTOP.Dialer.Managed.slnf` (without the .vcxproj; MSB4278 fixed, 2026-12-09).
 - 🟢 Clean up the analyzer warnings (CA1848/CA1822, ~74).
 
 ## Microsoft Store (product reserved 2026-11-29 as "MSIX or PWA app")
@@ -73,7 +73,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac: call recording (engine "ivrrec" filter, call screen button, Show in Finder; Codemagic run 32, engine test [20]).
   Still to try in the app on a Mac. Later: choose the folder (security-scoped bookmark), as Windows' Documents folder.
 - ✅ Mac: in-band DTMF ("ivrdtmf" filter, account DTMF mode; Codemagic run 33, engine test [21]).
-- 🟠 Spike: conference.
+- ✅ Mac: conference ("ivrconf" filter, "Merge" in the second-call bar; Codemagic run 34, engine test [22]).
+  On loudspeakers the other party can leak back through the room (each call's AEC knows only its own far end).
 - ✅ Codemagic run 1 (2026-12-07): the engine builds on the Mac, universal arm64 + x86_64. It stopped on a false symbol-check failure (fixed).
 - ✅ Codemagic run 2: symbol check passed; engine tests on the Mac 22/23 (the DTMF failure was test timing, fixed and checked on Windows).
 - ✅ Codemagic run 3 (2026-12-07): engine tests 23/23 on the Mac.
@@ -137,8 +138,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac, Codemagic run 25 of `macos` (commit d1ff3c4): a received REFER (the PBX transfers us, e.g. Asterisk `Transfer()`)
   is shown as "Transfer to X was requested" with Transfer / Stay; nothing is dialed before the user chooses (ABI 4,
   `baresip-refer-ask.patch`). Engine test [17] passed on the Mac (88/88), Core tests 96/96.
-- 🔴 CI: windows-ci has not passed in its last 40 runs; it stops at the PJSIP build: the GitHub runner has Visual Studio 2026 without the v143
-  toolset (MSB8020). Install the v143 component in the workflow or retarget the PJSIP projects. To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
+- 🟠 CI: windows-ci x64 passes again (2026-12-09, run 48298812681: 142/142 tests; solution filter + `vc-toolset.ps1`).
+  ARM64: the runner's v145 compiler crashed in pjsua_lib; the workflow now installs the v143 ARM64 tools (result pending). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
 - 🟢 Windows: ask the user before following a received REFER too (pjsua `on_call_transfer_request2`, ABI 4 functions are stubs).
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in
   Codemagic run 26 (commit 75c4693); still to check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
