@@ -10,7 +10,9 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-09 – macOS: "Also ring on the headset" (Codemagic run pending)
+## 2026-12-09 – macOS: "Also ring on the headset" (passed in Codemagic run 28)
+- Codemagic run 28 of `macos` (commit 5d920a6) passed every step: Core tests 100/100 (the two new ones included),
+  engine tests 94/94, app build. Not heard yet on a real Mac with a headset and speakers.
 - New setting in Settings > Audio (ringing section), off by default, as Windows' `RingOnBothDevices`: an incoming call
   rings on the ringer device and also on the device chosen for calls, at 60% of the ringer volume (Windows uses the same
   factor). Only when a call device is chosen, connected, and not the device that rings anyway (directly or as the
