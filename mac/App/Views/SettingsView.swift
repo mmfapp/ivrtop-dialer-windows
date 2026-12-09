@@ -99,16 +99,51 @@ struct GeneralSettingsView: View {
 
 struct AudioSettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var micLevel = 0.0
+    private let levelTimer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
             Section {
                 devicePicker("Settings_Microphone", selection: $model.settings.inputDeviceUID, devices: model.audioDevices.filter(\.hasInput))
+                LabeledContent("Settings_MicLevel") {
+                    ProgressView(value: micLevel).frame(maxWidth: 220)
+                }
                 devicePicker("Settings_Speaker", selection: $model.settings.outputDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
                 Toggle("Settings_KeypadTones", isOn: $model.settings.keypadTones)
                 Toggle("Settings_CallWaiting", isOn: $model.settings.callWaiting)
                 Text("Settings_CallWaitingHint_Mac").font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                HStack {
+                    Text("Settings_EchoTestHint_Mac").font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if model.echoTestRunning {
+                        Button("Settings_EchoTestStop_Mac") { model.stopEchoTest() }
+                    } else {
+                        Button("Settings_TestEcho") { model.startEchoTest() }
+                            .disabled(model.call != nil || model.otherCall != nil)
+                    }
+                }
+                if model.echoTestFailed {
+                    Text("Settings_EchoTestFailed_Mac").font(.caption).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if model.microphoneDenied {
+                    HStack {
+                        Text("Settings_MicDenied_Mac").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Settings_OpenSystemSettings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
             Section {
                 devicePicker("Settings_Ringer", selection: $model.settings.ringerDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
@@ -128,6 +163,11 @@ struct AudioSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(levelTimer) { _ in
+            let level = model.microphoneLevel()
+            if level != micLevel { micLevel = level }
+        }
+        .onDisappear { model.stopEchoTest() }   // the test never runs on with the settings window closed
     }
 
     private func devicePicker(_ title: LocalizedStringKey, selection: Binding<String?>, devices: [AudioDevice]) -> some View {

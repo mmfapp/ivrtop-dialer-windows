@@ -66,6 +66,12 @@ final class AppModel: ObservableObject {
     private var suggestTask: Task<Void, Never>?
     /// MWI: the voicemail counts of each account, as the PBX reports them.
     @Published private(set) var voicemail: [UUID: VoicemailStatus] = [:]
+    /// Echo test (Settings > Audio): the microphone plays back on the call speaker for a few seconds.
+    @Published private(set) var echoTestRunning = false
+    @Published private(set) var echoTestFailed = false
+    /// The user refused the microphone (System Settings > Privacy & Security > Microphone).
+    @Published private(set) var microphoneDenied = false
+    private var echoTestEnd: Task<Void, Never>?
     /// BLF: the state of each monitored extension (settings.blfExtensions).
     @Published private(set) var blfStates: [String: BlfState] = [:]
     private var buddies: [Int32: String] = [:]             // engine buddy id -> extension
@@ -475,6 +481,7 @@ final class AppModel: ObservableObject {
             return nil
         }
         notice = nil
+        stopEchoTest()   // the engine ends it too: a call takes the audio devices
         let uri = SipUri.destination(target, account: a)
         // The number without the post-dial part: "100,,5" is shown and kept in the history as 100.
         let number = target.kind == .sipUri ? target.value : String(target.value.prefix { $0 != "," })
@@ -1087,6 +1094,7 @@ final class AppModel: ObservableObject {
             if detector.handleRegistration(engineId: account, code: code, active: active) { return }   // a test REGISTER
             handleRegistration(account: account, code: code, reason: reason, active: active)
         case let .incoming(account, callId, remote, sipCallId, assertedIdentity):
+            stopEchoTest()   // the engine has ended it for the call
             handleIncoming(account: account, call: callId, remote: remote, sipCallId: sipCallId, assertedIdentity: assertedIdentity)
         case let .callState(callId, state, lastStatus, reason, earlyMedia, sipCallId, _):
             handleCallState(call: callId, state: state, lastStatus: lastStatus, reason: reason, earlyMedia: earlyMedia, sipCallId: sipCallId)
@@ -1185,6 +1193,49 @@ final class AppModel: ObservableObject {
     func testRinger() {
         guard call?.state != .incomingRinging else { return }
         ringer.test(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
+    }
+
+    /// The microphone level, 0...1 (during a call or the echo test).
+    func microphoneLevel() -> Double {
+        engineReady ? engine.captureLevel() : 0
+    }
+
+    /// Plays the microphone back on the call speaker for 10 seconds (Settings > Audio), with the devices chosen for calls.
+    /// Not during a call. Asks for the microphone first, like a call.
+    func startEchoTest() {
+        guard engineReady, !echoTestRunning, call == nil, otherCall == nil else { return }
+        echoTestFailed = false
+        echoTestRunning = true
+        requestMicrophone {
+            let status = AVCaptureDevice.authorizationStatus(for: .audio)
+            self.microphoneDenied = status == .denied || status == .restricted
+            guard self.echoTestRunning, !self.microphoneDenied else {
+                self.echoTestRunning = false
+                return
+            }
+            self.engine.echoTest(true) { [weak self] err in
+                guard let self else { return }
+                if err != 0 {
+                    AppLog.warning("echo test not started: \(SipEngine.errorText(err))")
+                    self.echoTestRunning = false
+                    self.echoTestFailed = true
+                    return
+                }
+                guard self.echoTestRunning else { return }   // stopped meanwhile: the stop is queued after the start
+                self.echoTestEnd = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    if !Task.isCancelled { self?.stopEchoTest() }
+                }
+            }
+        }
+    }
+
+    func stopEchoTest() {
+        echoTestEnd?.cancel()
+        echoTestEnd = nil
+        guard echoTestRunning else { return }
+        echoTestRunning = false
+        engine.echoTest(false) { _ in }
     }
 
     private func audioDevicesChanged() {

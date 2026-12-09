@@ -10,6 +10,21 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: echo test and microphone level (Codemagic run pending)
+- Engine (`ivrtop_sip_baresip.c`): `ivr_audio_capture_level` and `ivr_audio_echo_test` are no longer stubs (no ABI change).
+  The level (0..255, as pjsua's on Windows) comes from the microphone frames: in a call through an audio filter that only
+  reads them ("ivrlevel"), during the echo test from the test's own source; 0 when no frame came for 500 ms, so the
+  microphone is never opened just to measure it. The echo test opens the call devices' source and player with a small
+  buffer between them (40 ms before playing, at most 300 ms behind); refused while a call exists (EBUSY), ended when
+  a call starts and at shutdown.
+- App: Settings > Audio shows the microphone level (sampled 10 times a second while the tab is open) and an echo test
+  button: 10 seconds, can be stopped, disabled during a call, stopped when the window closes. It asks for the
+  microphone like a call; refused, Settings explains where to allow it, with a button to the Privacy & Security pane.
+  6 new strings through `generate-resw.py` (Mac 283, Windows still 455).
+- Engine test [18] (spike commands `e` and `L`): the test tone's level while the test runs and 0 before and after, the
+  source played back (WAV), level during a call, echo test refused during a call. Passed locally on Windows (spike build).
+  Not tried yet with a real microphone and speakers on a Mac.
+
 ## 2026-12-09 – macOS: caller names from macOS Contacts (passed in Codemagic run 26)
 - Codemagic run 26 of `macos` (commit 75c4693) passed every step: Core tests 98/98 (the two new ones included), engine
   tests 88/88, app build with the Contacts entitlement. The access prompt and the names were not seen on a real Mac yet.

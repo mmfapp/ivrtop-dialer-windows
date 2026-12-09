@@ -4081,6 +4081,57 @@
         }
       }
     },
+    "Settings_EchoTestFailed_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone or the speaker could not be opened. Check that they are connected and try again."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לפתוח את המיקרופון או את הרמקול. בדקו שהם מחוברים ונסו שוב."
+          }
+        }
+      }
+    },
+    "Settings_EchoTestHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speak and you will hear yourself on the call speaker. The test stops by itself after 10 seconds and is not available during a call."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דברו, ותשמעו את עצמכם ברמקול של השיחות. הבדיקה נעצרת לבד אחרי 10 שניות, ולא זמינה בזמן שיחה."
+          }
+        }
+      }
+    },
+    "Settings_EchoTestStop_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the test"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עצירת הבדיקה"
+          }
+        }
+      }
+    },
     "Settings_General": {
       "extractionState": "manual",
       "localizations": {
@@ -4234,6 +4285,40 @@
         }
       }
     },
+    "Settings_MicDenied_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dialer has no access to the microphone, so the other side will not hear you. You can allow it in System Settings > Privacy & Security > Microphone."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לחייגן אין גישה למיקרופון, והצד השני לא ישמע אתכם. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > מיקרופון."
+          }
+        }
+      }
+    },
+    "Settings_MicLevel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone level"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עוצמת המיקרופון"
+          }
+        }
+      }
+    },
     "Settings_Microphone": {
       "extractionState": "manual",
       "localizations": {
@@ -4383,6 +4468,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "הפעלה עם הכניסה למחשב"
+          }
+        }
+      }
+    },
+    "Settings_TestEcho": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic & speaker echo test"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בדיקת מיקרופון ורמקול (הד)"
           }
         }
       }

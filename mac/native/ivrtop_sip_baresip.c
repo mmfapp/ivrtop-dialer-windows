@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <re.h>
+#include <rem.h>
 #define DEBUG_MODULE "ivr"
 #define DEBUG_LEVEL 4
 #include <re_dbg.h>
@@ -154,6 +155,9 @@ static void wake_handler(int id, void *data, void *arg)
 
 /* ------------------------------------------------------------------ helpers */
 
+static void echo_stop(void);             /* microphone level and echo test, below */
+static void level_filter_register(int on);
+
 static void emit_log(int level, const char *msg)
 {
     if (g_cb.on_log && msg) g_cb.on_log(level, msg);
@@ -228,6 +232,7 @@ static int refer_target(struct call *call, const char *val, char *out, size_t ou
 
 static int call_slot_new(struct call *call, int acc_id)
 {
+    echo_stop();   /* a call takes the audio devices: the echo test ends */
     for (int i = 0; i < IVR_MAX_CALLS; i++) {
         if (!g_call[i].used) {
             memset(&g_call[i], 0, sizeof(g_call[i]));
@@ -543,6 +548,7 @@ static int engine_thread(void *arg)
     cfg = conf_config();
     err = baresip_init(cfg);
     if (err) goto out;
+    level_filter_register(1);
 
     err = ua_init(g_ua_name, true, true, true);
     if (err) goto out;
@@ -591,6 +597,8 @@ static int engine_thread(void *arg)
         g_buddy[i].used = 0;
     }
     bevent_unregister(event_handler);
+    echo_stop();
+    level_filter_register(0);
     ua_close();
     module_app_unload();
     conf_close();
@@ -1295,8 +1303,152 @@ IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index
 }
 
 IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms) { (void)audio_flags; (void)ec_tail_ms; return IVR_E_NOTSUP; }
-IVR_API int IVR_CALL ivr_audio_capture_level(void) { return 0; }
-IVR_API int IVR_CALL ivr_audio_echo_test(int enable) { (void)enable; return IVR_E_NOTSUP; }
+
+/* ------------------------------------------------------------------ microphone level and echo test
+ *
+ * The level (0..255, like pjsua's conference level on Windows) is taken from the frames the microphone delivers:
+ * in a call through the "ivrlevel" audio filter (it only reads the frames), during the echo test from the test's
+ * own source. With no frame for IVR_LEVEL_STALE_MS the level is 0: nothing opens the microphone just to measure it.
+ *
+ * The echo test (Settings > Audio) plays the microphone back on the call speaker, through a small buffer, with the
+ * devices chosen for calls. It is refused while a call exists (the caller would hear the loop), and a new call
+ * stops it. The read and write handlers run on the audio driver's threads: they only touch the buffer (which has
+ * its own lock) and the level.
+ */
+#define IVR_ECHO_SRATE     16000
+#define IVR_ECHO_PTIME     20
+#define IVR_LEVEL_STALE_MS 500
+
+static volatile int g_mic_level;
+static volatile uint64_t g_mic_ts;
+
+static struct {
+    struct ausrc_st *src;
+    struct auplay_st *play;
+    struct aubuf *buf;
+} g_echo;
+
+static void mic_level_put(const struct auframe *af)
+{
+    double db;
+    int lvl;
+    if (!af || !af->sampv || !af->sampc) return;
+    if (af->fmt != AUFMT_S16LE && af->fmt != AUFMT_FLOAT) return;
+    db = aulevel_calc_dbov(af->fmt, af->sampv, af->sampc);   /* -96 (silence) .. 0 dBov */
+    lvl = (int)((db + 60.0) * 255.0 / 60.0 + 0.5);            /* -60 dBov and below = 0 */
+    if (lvl < 0) lvl = 0;
+    if (lvl > 255) lvl = 255;
+    g_mic_level = lvl;
+    g_mic_ts = tmr_jiffies();
+}
+
+struct level_enc {
+    struct aufilt_enc_st af;   /* base, first */
+};
+
+static void level_enc_destructor(void *arg)
+{
+    struct level_enc *st = arg;
+    list_unlink(&st->af.le);
+}
+
+static int level_encode_update(struct aufilt_enc_st **stp, void **ctx, const struct aufilt *af,
+                               struct aufilt_prm *prm, const struct audio *au)
+{
+    struct level_enc *st;
+    (void)ctx; (void)prm; (void)au;
+    if (!stp || !af) return EINVAL;
+    if (*stp) return 0;
+    st = mem_zalloc(sizeof(*st), level_enc_destructor);
+    if (!st) return ENOMEM;
+    *stp = (struct aufilt_enc_st *)st;
+    return 0;
+}
+
+static int level_encode(struct aufilt_enc_st *st, struct auframe *af)
+{
+    (void)st;
+    mic_level_put(af);
+    return 0;
+}
+
+static struct aufilt g_level_filt = {
+    .name = "ivrlevel", .encupdh = level_encode_update, .ench = level_encode
+};
+
+static void level_filter_register(int on)
+{
+    if (on) aufilt_register(baresip_aufiltl(), &g_level_filt);
+    else aufilt_unregister(&g_level_filt);
+}
+
+static void echo_src_read(struct auframe *af, void *arg)
+{
+    mic_level_put(af);
+    (void)aubuf_write_auframe(arg, af);
+}
+
+static void echo_src_error(int err, const char *str, void *arg)
+{
+    (void)err; (void)str; (void)arg;   /* the app stops the test after a few seconds; the level shows 0 */
+}
+
+static void echo_play_write(struct auframe *af, void *arg)
+{
+    aubuf_read_auframe(arg, af);       /* silence while the buffer fills */
+}
+
+static void echo_stop(void)
+{
+    /* the source and the player first: freeing them stops their threads, then nothing uses the buffer */
+    g_echo.src = mem_deref(g_echo.src);
+    g_echo.play = mem_deref(g_echo.play);
+    g_echo.buf = mem_deref(g_echo.buf);
+}
+
+static int echo_start(const struct config *cfg)
+{
+    struct ausrc_prm sp;
+    struct auplay_prm pp;
+    const size_t frame = IVR_ECHO_SRATE * 2 * IVR_ECHO_PTIME / 1000;   /* bytes of one 20 ms mono S16 frame */
+    int err;
+
+    memset(&sp, 0, sizeof(sp));
+    sp.srate = IVR_ECHO_SRATE; sp.ch = 1; sp.ptime = IVR_ECHO_PTIME; sp.fmt = AUFMT_S16LE;
+    memset(&pp, 0, sizeof(pp));
+    pp.srate = IVR_ECHO_SRATE; pp.ch = 1; pp.ptime = IVR_ECHO_PTIME; pp.fmt = AUFMT_S16LE;
+
+    err = aubuf_alloc(&g_echo.buf, frame * 2, frame * 15);    /* 40 ms before playing, at most 300 ms behind */
+    if (!err) err = auplay_alloc(&g_echo.play, baresip_auplayl(), cfg->audio.play_mod, &pp, cfg->audio.play_dev,
+                                 echo_play_write, g_echo.buf);
+    if (!err) err = ausrc_alloc(&g_echo.src, baresip_ausrcl(), cfg->audio.src_mod, &sp, cfg->audio.src_dev,
+                                echo_src_read, echo_src_error, g_echo.buf);
+    if (err) echo_stop();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_audio_capture_level(void)
+{
+    int lvl = g_mic_level;
+    if (!engine_ready()) return 0;
+    if (tmr_jiffies() - g_mic_ts > IVR_LEVEL_STALE_MS) return 0;
+    return lvl;
+}
+
+IVR_API int IVR_CALL ivr_audio_echo_test(int enable)
+{
+    struct config *cfg;
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    re_thread_enter();
+    if (!enable) echo_stop();
+    else if (g_echo.src) err = 0;                  /* already on */
+    else if (any_call_active()) err = EBUSY;
+    else if (!(cfg = conf_config())) err = EINVAL;
+    else err = echo_start(cfg);
+    re_thread_leave();
+    return err;
+}
 IVR_API int IVR_CALL ivr_codec_set_priority(const char *codec_id, int priority) { (void)codec_id; (void)priority; return IVR_E_NOTSUP; }
 
 /* ------------------------------------------------------------------ subscriptions (BLF, MWI) and Fail2Ban

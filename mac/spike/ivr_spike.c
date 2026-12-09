@@ -37,7 +37,7 @@ static void msleep(int ms)   /* usleep() is only defined below 1 s by POSIX; the
 }
 #endif
 
-static int g_acc = -1, g_call = -1, g_hold = 0, g_mute = 0;
+static int g_acc = -1, g_call = -1, g_hold = 0, g_mute = 0, g_echo = 0;
 static char g_domain[256], g_tp[8];
 
 static const char *st_name(int s)
@@ -238,8 +238,17 @@ int main(int argc, char **argv)
             break;
         }
         case 'B': check("buddy remove", ivr_buddy_remove(atoi(arg))); break;
+        case 'e': {
+            int on = *arg ? atoi(arg) != 0 : !g_echo;
+            int e = ivr_audio_echo_test(on);
+            check("echo test", e);
+            if (e == 0) g_echo = on;
+            printf("echo=%d\n", g_echo);
+            break;
+        }
+        case 'L': printf("[level] %d\n", ivr_audio_capture_level()); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> w<ms> q\n");
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L w<ms> q\n");
         }
     }
 done:

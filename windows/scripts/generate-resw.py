@@ -555,6 +555,16 @@ mac('Settings_MacContactsHint_Mac', 'מציג את שם המתקשר מאנשי 
 mac('Settings_MacContactsCount_Mac', 'נקראו {0} אנשי קשר.', '{0} contacts read.')
 mac('Settings_MacContactsDenied_Mac', 'לחייגן אין גישה לאנשי הקשר. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > אנשי קשר.',
     'The dialer has no access to Contacts. You can allow it in System Settings > Privacy & Security > Contacts.')
+# Echo test and microphone level (Settings > Audio)
+mac('Settings_MicLevel', win='Settings_MicLevel' + AN)
+mac('Settings_TestEcho', win='Settings_TestEcho.Content')
+mac('Settings_EchoTestHint_Mac', 'דברו, ותשמעו את עצמכם ברמקול של השיחות. הבדיקה נעצרת לבד אחרי 10 שניות, ולא זמינה בזמן שיחה.',
+    'Speak and you will hear yourself on the call speaker. The test stops by itself after 10 seconds and is not available during a call.')
+mac('Settings_EchoTestStop_Mac', 'עצירת הבדיקה', 'Stop the test')
+mac('Settings_EchoTestFailed_Mac', 'לא ניתן לפתוח את המיקרופון או את הרמקול. בדקו שהם מחוברים ונסו שוב.',
+    'The microphone or the speaker could not be opened. Check that they are connected and try again.')
+mac('Settings_MicDenied_Mac', 'לחייגן אין גישה למיקרופון, והצד השני לא ישמע אתכם. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > מיקרופון.',
+    'The dialer has no access to the microphone, so the other side will not hear you. You can allow it in System Settings > Privacy & Security > Microphone.')
 MAC_PLIST.append(('NSContactsUsageDescription', 'החייגן קורא את אנשי הקשר רק כדי להציג את שמות המתקשרים. הם לא נשמרים ולא נשלחים.',
                   "The dialer reads your contacts only to show callers' names. They are not saved or sent anywhere."))
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',

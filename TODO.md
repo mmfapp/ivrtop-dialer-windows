@@ -140,9 +140,11 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   Codemagic run 26 (commit 75c4693); still to check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
 - 🟠 Mac app: macOS Focus / Time Sensitive incoming-call notifications are blocked until the App Store provisioning profile
   exists: the Communication Notifications / Time Sensitive entitlements need it (an ad-hoc build with them does not launch).
+- 🟠 Mac app: echo test and microphone level in Settings > Audio (engine `ivr_audio_echo_test` /
+  `ivr_audio_capture_level`, engine test [18]). Passed locally on Windows; Codemagic run pending; still to check on a Mac
+  with a real microphone and speakers.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
-  entitlement in the App Store profile), echo test / mic level,
-  "ring on the headset too".
+  entitlement in the App Store profile), "ring on the headset too".
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟢 `web/dialer/mac/` static page (forwards to `ivrtop-dialer://setup`) and later the AASA file: needs the owner's approval for the live site.

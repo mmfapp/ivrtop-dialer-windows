@@ -273,6 +273,19 @@ wait "$mock" 2>/dev/null
 RM="$LOGS/rxref-bad.mock.log"
 check "other transport refused, not asked"   bash -c "! grep -aq '\[refer\]' '$LOGS/rxref-bad.alice.log' && grep -aq 'sipfrag: SIP/2.0 603' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
 
+echo "[18] echo test and microphone level: the source plays back on the call speaker; refused during a call; level 0 when idle"
+mkdir -p "$LOGS/echo"
+( cd "$LOGS/echo" && printf "x\nL\ne 1\nw 1500\nL\ne 0\nw 800\nL\ne 0\nq\n" | limit 15 "$SPIKE" alice "$IP" udp none 5091 > "$LOGS/echo.alice.log" 2>&1 )
+E="$LOGS/echo.alice.log"
+check "echo test started and stopped"        bash -c "grep -aq '^echo=1' '$E' && grep -aq '^echo=0' '$E' && ! grep -aq '! echo test failed' '$E'"
+check "level while the test runs (tone)"     bash -c "[ \"\$(grep -a '\[level\]' '$E' | sed -n 2p | awk '{print \$2}')\" -gt 150 ]"
+check "level 0 before and after"             bash -c "[ \"\$(grep -a '\[level\]' '$E' | sed -n '1p;3p' | awk '{print \$2}' | tr '\n' ' ')\" = '0 0 ' ]"
+check "microphone played back (WAV)"         bash -c "[ \$(wc -c < '$LOGS/echo/ivr_test_rx.wav') -gt 20000 ]"
+call echo2 'w 4000\na\nw 6000\nq\n' 'w 5500\nL\ne 1\nw 500\nh\nw 1000\nq\n'
+E="$LOGS/echo2.alice.log"
+check "level during a call"                  bash -c "[ \"\$(grep -a '\[level\]' '$E' | head -1 | awk '{print \$2}')\" -gt 150 ]"
+check "echo test refused during a call"      bash -c "grep -aq '! echo test failed' '$E' && grep -aq '^echo=0' '$E'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

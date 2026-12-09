@@ -257,6 +257,23 @@ final class SipEngine {
         }
     }
 
+    // MARK: - microphone level and echo test
+
+    /// The microphone level, 0...1, during a call or the echo test (0 otherwise: nothing opens the microphone to
+    /// measure it). The engine keeps the value from its audio threads without a lock: safe to call from the main thread.
+    func captureLevel() -> Double {
+        Double(ivr_audio_capture_level()) / 255
+    }
+
+    /// Starts or stops the echo test: the microphone plays back on the call speaker. The engine refuses it while a call
+    /// exists (EBUSY) and ends it when a call starts. completion gets the engine error, on the main queue.
+    func echoTest(_ on: Bool, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = self.running ? ivr_audio_echo_test(on ? 1 : 0) : 0
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
     // MARK: - helpers
 
     private func run(_ work: @escaping () -> Int32) {
