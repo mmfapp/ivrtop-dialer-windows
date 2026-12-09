@@ -172,7 +172,7 @@ cmake -S "$B/baresip" -B "$B/baresip/out" "${COMMON[@]}" -DSTATIC=ON \
   "-DRE_LIBRARY=$B/re/out/libre.a" "-DRE_INCLUDE_DIR=$B/re/include" "-DMODULES=$MODULES" \
   "-DOPUS_INCLUDE_DIR=$OPUS/include" "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" \
   "-DWEBRTC_AEC_INCLUDE_DIR=$WAP/include/webrtc-audio-processing-1;$WAP/include" "-DWEBRTC_AEC_LIBRARY=$WAP_LIB" \
-  -DCMAKE_CXX_STANDARD=17 | tee "$B/baresip-configure.txt" | grep -E "MODULES_DETECTED" || true
+  -DCMAKE_CXX_STANDARD=17 2>&1 | tee "$B/baresip-configure.txt" | grep -E "MODULES_DETECTED" || true   # message() -> stderr
 grep -q "MODULES_DETECTED=.*webrtc_aec" "$B/baresip-configure.txt" || { echo "baresip did not take the webrtc_aec module"; exit 1; }
 cmake --build "$B/baresip/out" --target baresip -j "$JOBS"
 
