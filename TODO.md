@@ -145,6 +145,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   still to check on a Mac with a real microphone and speakers.
 - 🟠 Mac app: "Also ring on the headset" (Settings > Audio, off by default; RingPlan + two players). Passed in Codemagic
   run 28 (commit 5d920a6; Core 100/100); still to check on a Mac with a headset and speakers.
+- 🟠 Mac app: echo cancellation (WebRTC AEC3, Settings > Audio, on by default; engine test [19]). Passed locally on
+  Windows (about 61 dB of a simulated echo removed); Codemagic run pending; still to hear on a Mac with speakers.
+- 🔴 Mac app: acknowledgements (About / Settings) with the BSD and Apache-2.0 notices of libre, baresip, OpenSSL, Opus,
+  webrtc-audio-processing and abseil, before the App Store release.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (both need the
   entitlement in the App Store profile).
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.

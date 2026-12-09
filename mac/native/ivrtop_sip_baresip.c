@@ -125,6 +125,11 @@ static ivr_call      g_call[IVR_MAX_CALLS];
 static ivr_buddy     g_buddy[IVR_MAX_BUDDIES];
 static ivr_dev       g_dev[IVR_MAX_DEVS];
 static int           g_dev_count;
+static int           g_audio_flags;          /* ivr_audio_flags: IVR_AUDIO_EC turns the echo canceller on */
+static void          audio_processing_apply(void);
+#ifdef IVR_SPIKE_TRACE
+static void          test_echo_register(int on);
+#endif
 static void          buddies_kick(void);
 static void          mwi_kick(int a);
 static void          subs_block(int a);
@@ -549,6 +554,10 @@ static int engine_thread(void *arg)
     err = baresip_init(cfg);
     if (err) goto out;
     level_filter_register(1);
+#ifdef IVR_SPIKE_TRACE
+    /* before the echo canceller (conf_modules): filters run in the order they were registered */
+    if (getenv("IVR_TEST_ECHO")) test_echo_register(1);
+#endif
 
     err = ua_init(g_ua_name, true, true, true);
     if (err) goto out;
@@ -568,6 +577,7 @@ static int engine_thread(void *arg)
 
     err = conf_modules();
     if (err) goto out;
+    audio_processing_apply();
 
  out:
     if (!err) g_running = 1;   /* set before ivr_init returns, or API calls race with startup */
@@ -599,6 +609,9 @@ static int engine_thread(void *arg)
     bevent_unregister(event_handler);
     echo_stop();
     level_filter_register(0);
+#ifdef IVR_SPIKE_TRACE
+    test_echo_register(0);
+#endif
     ua_close();
     module_app_unload();
     conf_close();
@@ -630,6 +643,7 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     memset(g_buddy, 0, sizeof(g_buddy));
     for (int i = 0; i < IVR_MAX_BUDDIES; i++) tmr_init(&g_buddy[i].tmr);
     g_dev_count = 0;
+    g_audio_flags = cfg->audio_flags;
     snprintf(g_ua_name, sizeof(g_ua_name), "%s", cfg->user_agent ? cfg->user_agent : "IVRTOP Dialer");
 
     /* audio modules: the platform driver; spike only: IVR_TEST_AUDIO=1 -> 440 Hz tone instead of the microphone and
@@ -643,13 +657,19 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     snprintf(alert, sizeof(alert), "%s,default", drv);
 #ifdef IVR_SPIKE_TRACE
     if (getenv("IVR_TEST_AUDIO")) {
-        snprintf(src, sizeof(src), "ausine,440");
+        const char *tone = getenv("IVR_TEST_TONE");   /* engine test [19]: each side its own frequency */
+        snprintf(src, sizeof(src), "ausine,%d", tone && atoi(tone) >= 10 && atoi(tone) <= 20000 ? atoi(tone) : 440);
         snprintf(play, sizeof(play), "aufile,ivr_test_rx.wav");
         snprintf(alert, sizeof(alert), "aufile,ivr_test_alert.wav");
         snprintf(extra, sizeof(extra), "module\tausine\nmodule\taufile\n");
     }
 #endif
 
+#ifdef IVR_HAVE_WEBRTC_AEC
+#  define IVR_AEC_MODULE "module\twebrtc_aec\n"   /* audio filter: WebRTC AEC3 echo canceller (+ adaptive digital gain) */
+#else
+#  define IVR_AEC_MODULE ""
+#endif
     /* baresip config: no config files on disk, no stdin UI, verified TLS, audio only. */
     n = snprintf(g_conf, sizeof(g_conf),
         "sip_listen\t0.0.0.0:%d\n"
@@ -660,8 +680,12 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
         "audio_alert\t%s\n"
         "audio_level\tno\n"
         "rtp_stats\tyes\n"
+        /* mono Opus: a phone call needs no stereo, and the echo canceller handles one channel */
+        "opus_stereo\tno\n"
+        "opus_sprop_stereo\tno\n"
         "module\tg711\n"
         "module\topus\n"
+        IVR_AEC_MODULE
         "module\tsrtp\n"
         "module\tstun\n"
         "module\tturn\n"
@@ -759,7 +783,8 @@ static int build_aor(const ivr_account_config *c, char *aor, size_t sz)
     }
     if (n <= 0 || n >= (int)sizeof(uri)) return EINVAL;
 
-    n = snprintf(aor, sz, "%s;regint=%d;answermode=manual;dtmfmode=rtpevent;audio_codecs=opus/48000/2,PCMU,PCMA",
+    /* opus/48000/1: baresip's codec with opus_stereo no (mono inside); SDP still says opus/48000/2 (RFC 7587) */
+    n = snprintf(aor, sz, "%s;regint=%d;answermode=manual;dtmfmode=rtpevent;audio_codecs=opus/48000/1,PCMU,PCMA",
                  uri, c->reg_expires > 0 ? c->reg_expires : 300);
     if (n <= 0 || n >= (int)sz) return EINVAL;
 
@@ -1302,7 +1327,110 @@ IVR_API int IVR_CALL ivr_audio_set_devices(int capture_index, int playback_index
     return err;
 }
 
-IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms) { (void)audio_flags; (void)ec_tail_ms; return IVR_E_NOTSUP; }
+/* ------------------------------------------------------------------ echo cancellation
+ *
+ * WebRTC AEC3 through baresip's webrtc_aec audio filter (webrtc-audio-processing 1.3, built by build-engine.sh): the
+ * microphone frames (encoder side) are cleaned with the far end's frames (decoder side) as the reference. The module
+ * also turns on WebRTC's adaptive digital gain. IVR_AUDIO_EC switches the filter on or off for the calls that start
+ * after it (a call keeps the filters it started with); NS / AGC / VAD have no separate switch here, and the echo tail
+ * is not used (AEC3 finds the echo delay itself). A build without the library: EC is refused (IVR_E_NOTSUP).
+ * The echo test (ivr_audio_echo_test) is not filtered: it plays the raw microphone.
+ */
+static void audio_processing_apply(void)
+{
+#ifdef IVR_HAVE_WEBRTC_AEC
+    aufilt_enable(baresip_aufiltl(), "webrtc_aec", (g_audio_flags & IVR_AUDIO_EC) != 0);
+#endif
+}
+
+IVR_API int IVR_CALL ivr_audio_set_processing(int audio_flags, int ec_tail_ms)
+{
+    (void)ec_tail_ms;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+#ifndef IVR_HAVE_WEBRTC_AEC
+    if (audio_flags & IVR_AUDIO_EC) return IVR_E_NOTSUP;
+#endif
+    re_thread_enter();
+    g_audio_flags = audio_flags;
+    audio_processing_apply();
+    re_thread_leave();
+    return 0;
+}
+
+#ifdef IVR_SPIKE_TRACE
+/* Engine test [19] only (IVR_TEST_ECHO): a simulated acoustic echo. The far end's audio (decoder side) comes back into
+ * the microphone (encoder side) IVR_TEST_ECHO_MS later at half level, as from a speaker next to the microphone.
+ * This filter runs before the echo canceller, so with IVR_AUDIO_EC the far end should hardly hear itself. */
+#define IVR_TEST_ECHO_MS 60
+struct test_echo_enc { struct aufilt_enc_st af; };
+struct test_echo_dec { struct aufilt_dec_st af; };
+static struct aubuf *g_test_echo_buf;
+static int16_t g_test_echo_tmp[48000 / 50 * 2];   /* one 20 ms frame, 48 kHz, up to stereo */
+
+static void test_echo_enc_destructor(void *arg) { list_unlink(&((struct test_echo_enc *)arg)->af.le); }
+static void test_echo_dec_destructor(void *arg) { list_unlink(&((struct test_echo_dec *)arg)->af.le); }
+
+static int test_echo_encupd(struct aufilt_enc_st **stp, void **ctx, const struct aufilt *af,
+                            struct aufilt_prm *prm, const struct audio *au)
+{
+    size_t delay;
+    (void)ctx; (void)au;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    delay = (size_t)prm->srate * prm->ch * 2 * IVR_TEST_ECHO_MS / 1000;
+    if (!g_test_echo_buf && aubuf_alloc(&g_test_echo_buf, delay, delay * 20)) return ENOMEM;
+    *stp = mem_zalloc(sizeof(struct test_echo_enc), test_echo_enc_destructor);
+    return *stp ? 0 : ENOMEM;
+}
+
+static int test_echo_decupd(struct aufilt_dec_st **stp, void **ctx, const struct aufilt *af,
+                            struct aufilt_prm *prm, const struct audio *au)
+{
+    (void)ctx; (void)au;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    *stp = mem_zalloc(sizeof(struct test_echo_dec), test_echo_dec_destructor);
+    return *stp ? 0 : ENOMEM;
+}
+
+static int test_echo_decode(struct aufilt_dec_st *st, struct auframe *af)   /* the far end, heard by the "room" */
+{
+    (void)st;
+    if (g_test_echo_buf && af->fmt == AUFMT_S16LE) (void)aubuf_write_auframe(g_test_echo_buf, af);
+    return 0;
+}
+
+static int test_echo_encode(struct aufilt_enc_st *st, struct auframe *af)   /* the microphone picks it up */
+{
+    struct auframe echo;
+    int16_t *mic = af->sampv;
+    (void)st;
+    if (!g_test_echo_buf || af->fmt != AUFMT_S16LE || af->sampc > sizeof(g_test_echo_tmp) / sizeof(int16_t)) return 0;
+    auframe_init(&echo, AUFMT_S16LE, g_test_echo_tmp, af->sampc, af->srate, af->ch);
+    aubuf_read_auframe(g_test_echo_buf, &echo);      /* silence until IVR_TEST_ECHO_MS have arrived */
+    for (size_t i = 0; i < af->sampc; i++) {
+        int v = mic[i] / 2 + g_test_echo_tmp[i] / 2;   /* near end and echo, each at half level */
+        mic[i] = (int16_t)v;
+    }
+    return 0;
+}
+
+static struct aufilt g_test_echo_filt = {
+    .name = "ivrtestecho", .encupdh = test_echo_encupd, .ench = test_echo_encode,
+    .decupdh = test_echo_decupd, .dech = test_echo_decode
+};
+
+static void test_echo_register(int on)
+{
+    if (on) aufilt_register(baresip_aufiltl(), &g_test_echo_filt);
+    else {
+        aufilt_unregister(&g_test_echo_filt);
+        g_test_echo_buf = mem_deref(g_test_echo_buf);
+    }
+}
+#endif
 
 /* ------------------------------------------------------------------ microphone level and echo test
  *

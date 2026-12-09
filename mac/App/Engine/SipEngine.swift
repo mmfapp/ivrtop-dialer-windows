@@ -86,7 +86,8 @@ final class SipEngine {
 
     // MARK: - lifecycle
 
-    func start(completion: @escaping (Int32) -> Void) {
+    /// `audioFlags`: ivr_audio_flags (AppSettings.engineAudioFlags).
+    func start(audioFlags: Int32, completion: @escaping (Int32) -> Void) {
         queue.async {
             var err: Int32 = 0
             if !self.running {
@@ -97,6 +98,7 @@ final class SipEngine {
                     cfg.user_agent = ua
                     cfg.log_level = 3
                     cfg.max_calls = 4
+                    cfg.audio_flags = audioFlags
                     return ivr_init(&cfg, &cb)
                 }
                 self.running = err == 0
@@ -255,6 +257,11 @@ final class SipEngine {
             let err = ivr_audio_set_devices(capture, playback)
             if err != 0 { AppLog.warning("audio devices not set: \(SipEngine.errorText(err))") }
         }
+    }
+
+    /// Echo cancellation on or off (ivr_audio_flags) for the calls that start after this; a call keeps what it started with.
+    func setAudioProcessing(_ flags: Int32) {
+        run { self.running ? ivr_audio_set_processing(flags, 0) : 0 }
     }
 
     // MARK: - microphone level and echo test

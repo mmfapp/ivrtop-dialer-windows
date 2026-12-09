@@ -559,6 +559,10 @@ mac('Settings_MacContactsDenied_Mac', 'לחייגן אין גישה לאנשי �
 mac('Settings_RingBoth', win='Settings_RingBoth.Header')
 mac('Settings_RingBothHint_Mac', 'שיחה נכנסת מצלצלת גם ברמקול / באוזניות שנבחרו לשיחה, בעוצמה נמוכה יותר. רק כשנבחר התקן לשיחה והוא שונה מהתקן הצלצול.',
     'An incoming call also rings on the speaker / headset chosen for calls, more quietly. Only when a call device is chosen and it is not the ringing device.')
+# Echo cancellation (Settings > Audio)
+mac('Settings_EchoCancel', win='Settings_EchoCancel.Header')
+mac('Settings_EchoCancelHint_Mac', 'מסיר את הקול של הצד השני שחוזר מהרמקולים אל המיקרופון, כדי שלא ישמע את עצמו. השינוי חל מהשיחה הבאה.',
+    "Removes the other side's voice that comes back from your speakers into the microphone, so they do not hear themselves. The change applies from the next call.")
 # Echo test and microphone level (Settings > Audio)
 mac('Settings_MicLevel', win='Settings_MicLevel' + AN)
 mac('Settings_TestEcho', win='Settings_TestEcho.Content')

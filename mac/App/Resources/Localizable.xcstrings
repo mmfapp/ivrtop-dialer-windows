@@ -4081,6 +4081,40 @@
         }
       }
     },
+    "Settings_EchoCancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Echo cancellation"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול הד"
+          }
+        }
+      }
+    },
+    "Settings_EchoCancelHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes the other side's voice that comes back from your speakers into the microphone, so they do not hear themselves. The change applies from the next call."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסיר את הקול של הצד השני שחוזר מהרמקולים אל המיקרופון, כדי שלא ישמע את עצמו. השינוי חל מהשיחה הבאה."
+          }
+        }
+      }
+    },
     "Settings_EchoTestFailed_Mac": {
       "extractionState": "manual",
       "localizations": {

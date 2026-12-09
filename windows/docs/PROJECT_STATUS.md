@@ -10,6 +10,26 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: echo cancellation (WebRTC AEC3) (Codemagic run pending)
+- Owner's choice: WebRTC's echo canceller (not Apple's VoiceProcessingIO, which baresip uses only on iOS and which
+  could not be tested without a Mac). baresip's `webrtc_aec` audio filter with webrtc-audio-processing 1.3
+  (PulseAudio's packaging, BSD-3; abseil Apache-2.0 built in), pinned by SHA-256 and built static per arch with Meson by
+  `build-engine.sh` (cached in `mac/build/deps`). The module also turns on WebRTC's adaptive digital gain.
+- Engine: `IVR_AUDIO_EC` in `ivr_init_config.audio_flags` and `ivr_audio_set_processing` (applies to calls that start
+  after it); a build without the library refuses EC. Opus is now mono inside (`opus_stereo no`; the SDP still says
+  `opus/48000/2` as RFC 7587 requires): the canceller handles one channel. New `baresip-webrtc-aec.patch`: a filter that
+  refuses a stream (ENOTSUP) is skipped instead of stopping the call's audio; the module's gcc-only flags are kept off
+  MSVC/Apple.
+- App: Settings > Audio > "Echo cancellation", on by default (as Windows), passed at engine start and applied from the
+  next call. Core test `testEchoCancellationDefaultsOnAndDecodes`. 2 new strings (Mac 287, Windows still 455).
+- Engine test [19] (spike `P`, `IVR_TEST_ECHO`, `IVR_TEST_TONE`, `mac/scripts/wav_tones.py`): bob sends 440 Hz, which
+  comes back into alice's microphone 60 ms later at half level (a simulated room), alice's own voice is 1000 Hz; bob's
+  recording is measured. Locally on Windows (MSVC build of the library and the module, with a local-only workaround for
+  `struct log` vs `<cmath>`): echo −18.1 dBFS without EC, −79.3 dBFS with EC (about 61 dB removed); alice's voice
+  −18.0 → −12.4 dBFS (kept; the gain control raised it). Not heard yet on a Mac with real speakers and microphone.
+- Licences: LICENSING.md lists the Mac engine's libraries; the app still needs an acknowledgements screen for the
+  BSD / Apache notices before the App Store release.
+
 ## 2026-12-09 – macOS: "Also ring on the headset" (passed in Codemagic run 28)
 - Codemagic run 28 of `macos` (commit 5d920a6) passed every step: Core tests 100/100 (the two new ones included),
   engine tests 94/94, app build. Not heard yet on a real Mac with a headset and speakers.

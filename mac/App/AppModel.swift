@@ -104,6 +104,9 @@ final class AppModel: ObservableObject {
             if settings.dnd != oldValue.dnd { scheduleDndExpiry() }
             if settings.blfExtensions != oldValue.blfExtensions { syncBuddies() }
             if settings.macContacts != oldValue.macContacts { macContactsSettingChanged() }
+            if settings.echoCancellation != oldValue.echoCancellation, engineReady {
+                engine.setAudioProcessing(settings.engineAudioFlags)
+            }
         }
     }
     @Published private(set) var audioDevices: [AudioDevice] = []
@@ -196,7 +199,7 @@ final class AppModel: ObservableObject {
         deviceListener = AudioDevices.observe { [weak self] in self?.audioDevicesChanged() }
         scheduleDndExpiry()
         engine.onEvent = { [weak self] event in self?.handle(event) }
-        engine.start { [weak self] err in
+        engine.start(audioFlags: settings.engineAudioFlags) { [weak self] err in
             guard let self else { return }
             if err != 0 {
                 self.engineError = SipEngine.errorText(err)

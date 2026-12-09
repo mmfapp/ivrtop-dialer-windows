@@ -29,6 +29,10 @@ IVRTOP Dialer for Windows is **open source under GPL-3.0-or-later** (`LICENSE` a
 | Velopack | MIT | ✅ | |
 | xunit (tests only, not distributed) | Apache-2.0 | n/a | |
 | Nginx | BSD-2 | ✅ | |
+| Mac engine: libre + baresip 4.13 | BSD-3 | ✅ | |
+| Mac engine: OpenSSL 3.5 | Apache-2.0 | ✅ | |
+| Mac engine: webrtc-audio-processing 1.3 (echo canceller, PulseAudio's packaging of WebRTC) | BSD-3 | ✅ | Notice needed in the app's acknowledgements |
+| Mac engine: abseil-cpp 20230125.1 (inside webrtc-audio-processing) | Apache-2.0 | ✅ | Notice needed in the app's acknowledgements |
 | G.729 | — | ❌ not included | See SIP_ENGINE_RESEARCH.md |
 
 ## Assets

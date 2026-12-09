@@ -15,6 +15,8 @@ public struct AppSettings: Codable, Equatable {
     public var ringerDeviceUID: String?
     /// "Also ring on the headset": an incoming call rings on the call device too (quieter), as on Windows. Off by default.
     public var ringOnBothDevices = false
+    /// Echo cancellation in calls (the engine's WebRTC AEC3 filter). On by default, as on Windows.
+    public var echoCancellation = true
     /// Local sound for keypad presses (the dialer and DTMF in a call).
     public var keypadTones = true
     /// A second call may ring during a call (a short tone in the call's device); off = it gets 486 Busy. On by default, as Windows.
@@ -34,6 +36,11 @@ public struct AppSettings: Codable, Equatable {
 
     public init() {}
 
+    /// ivr_audio_flags for the engine (ivrtop_sip.h): IVR_AUDIO_EC = 1.
+    public var engineAudioFlags: Int32 {
+        echoCancellation ? 1 : 0
+    }
+
     /// The incoming-call decision with these settings (IncomingCallPolicy).
     public func decide(_ ctx: IncomingContext) -> IncomingDecision {
         IncomingCallPolicy.decide(ctx, dnd: dnd, blockMode: blockMode, blockAnonymous: blockAnonymous, rules: blockRules)
@@ -41,7 +48,7 @@ public struct AppSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, ringOnBothDevices, keypadTones, callWaiting
-        case macContacts
+        case macContacts, echoCancellation
         case dnd, blockMode, blockAnonymous, blockRules, blfExtensions
     }
 
@@ -58,6 +65,7 @@ public struct AppSettings: Codable, Equatable {
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
         if let v = value(Bool.self, .ringOnBothDevices) { ringOnBothDevices = v }
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
+        if let v = value(Bool.self, .echoCancellation) { echoCancellation = v }
         if let v = value(Bool.self, .callWaiting) { callWaiting = v }
         if let v = value(Bool.self, .macContacts) { macContacts = v }
         if let v = value(DndSettings.self, .dnd) { dnd = v }

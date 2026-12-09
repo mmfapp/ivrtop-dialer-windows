@@ -109,6 +109,9 @@ struct AudioSettingsView: View {
                 LabeledContent("Settings_MicLevel") {
                     ProgressView(value: micLevel).frame(maxWidth: 220)
                 }
+                Toggle("Settings_EchoCancel", isOn: $model.settings.echoCancellation)
+                Text("Settings_EchoCancelHint_Mac").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 devicePicker("Settings_Speaker", selection: $model.settings.outputDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
                 Toggle("Settings_KeypadTones", isOn: $model.settings.keypadTones)
                 Toggle("Settings_CallWaiting", isOn: $model.settings.callWaiting)

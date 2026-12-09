@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # build-engine.sh - build the IVRTOP SIP engine for macOS (universal arm64 + x86_64).
 #
-# Builds OpenSSL (static), Opus (static), libre and baresip (static), then mac/spike (the engine as a dylib +
+# Builds OpenSSL (static), Opus (static), webrtc-audio-processing (static, the echo canceller), libre and baresip
+# (static), then mac/spike (the engine as a dylib +
 # the ivr_spike test CLI, and the production static library), and packs IVRTOPSip.xcframework:
 #   mac/build/dist/IVRTOPSip.xcframework       one static library + ivrtop_sip.h + module.modulemap (Swift: import IVRTOPSip)
 #   mac/build/dist/IVRTOPSip.xcframework.zip
 #
-# Runs on a Mac with Xcode, CMake, Ninja, Perl and Git (Codemagic: codemagic.yaml, workflow macos-engine).
+# Runs on a Mac with Xcode, CMake, Ninja, Meson, Perl and Git (Codemagic: codemagic.yaml, workflow macos-engine).
 # Versions are pinned below. Everything goes into mac/build (git-ignored); mac/build/deps is safe to cache.
 set -euo pipefail
 
@@ -20,12 +21,15 @@ RE_TAG="v4.13.0"
 BARESIP_TAG="v4.13.0"
 OPENSSL_TAG="openssl-3.5.10"   # 3.5 LTS, Apache-2.0
 OPUS_TAG="v1.5.2"
+# PulseAudio's packaging of the WebRTC audio processing module (AEC3), BSD-3-Clause; abseil inside (Apache-2.0)
+WAP_VERSION="1.3"
+WAP_SHA256="2365e93e778d7b61b5d6e02d21c47d97222e9c7deff9e1d0838ad6ec2e86f1b9"
 
 ARCHS="${ARCHS:-arm64 x86_64}"
 CMAKE_ARCHS="$(echo "$ARCHS" | tr ' ' ';')"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
-MODULES="g711;opus;srtp;presence;coreaudio;stun;turn;ice;ausine;aufile"
+MODULES="g711;opus;srtp;presence;coreaudio;stun;turn;ice;ausine;aufile;webrtc_aec"
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -107,6 +111,52 @@ if [ ! -f "$OPUS/lib/libopus.a" ]; then
 fi
 lipo -info "$OPUS/lib/libopus.a"
 
+# ---------------------------------------------------------------- webrtc-audio-processing (static, per arch, then lipo)
+# baresip's webrtc_aec module (echo cancellation) needs it. Meson builds abseil as a subproject (forcefallback: never a
+# Homebrew copy) and puts its objects into the one static library. Pinned by SHA-256.
+WAP="$DEPS/webrtc-audio-processing-$WAP_VERSION"
+WAP_LIB="$WAP/lib/libwebrtc-audio-processing-1.a"
+if [ ! -f "$WAP_LIB" ]; then
+  log "webrtc-audio-processing $WAP_VERSION ($ARCHS)"
+  tarball="$SRC/webrtc-audio-processing-$WAP_VERSION.tar.xz"
+  [ -f "$tarball" ] || curl -sSfL -o "$tarball" \
+    "https://freedesktop.org/software/pulseaudio/webrtc-audio-processing/webrtc-audio-processing-$WAP_VERSION.tar.xz"
+  echo "$WAP_SHA256  $tarball" | shasum -a 256 -c -
+  rm -rf "$SRC/webrtc-audio-processing-$WAP_VERSION"; tar -xJf "$tarball" -C "$SRC"
+  libs=()
+  for arch in $ARCHS; do
+    cross=()
+    if [ "$arch" != "$(uname -m)" ]; then
+      family="$arch"; [ "$arch" = arm64 ] && family=aarch64
+      mkdir -p "$B/obj"
+      cat > "$B/obj/meson-cross-$arch.ini" <<EOF
+[binaries]
+c = ['clang', '-arch', '$arch']
+cpp = ['clang++', '-arch', '$arch']
+ar = 'ar'
+strip = 'strip'
+
+[host_machine]
+system = 'darwin'
+cpu_family = '$family'
+cpu = '$arch'
+endian = 'little'
+EOF
+      cross=(--cross-file "$B/obj/meson-cross-$arch.ini")
+    fi
+    rm -rf "$B/obj/wap-$arch" "$DEPS/wap-$arch"
+    meson setup "$B/obj/wap-$arch" "$SRC/webrtc-audio-processing-$WAP_VERSION" ${cross[@]+"${cross[@]}"} \
+      --prefix="$DEPS/wap-$arch" --buildtype=release --default-library=static --wrap-mode=forcefallback >/dev/null
+    ninja -C "$B/obj/wap-$arch" -j "$JOBS" >/dev/null
+    meson install -C "$B/obj/wap-$arch" --quiet
+    libs+=("$DEPS/wap-$arch/lib/libwebrtc-audio-processing-1.a")
+  done
+  mkdir -p "$WAP/lib"
+  rm -rf "$WAP/include"; cp -R "$DEPS/wap-$(echo "$ARCHS" | cut -d' ' -f1)/include" "$WAP/include"
+  lipo -create "${libs[@]}" -output "$WAP_LIB"
+fi
+lipo -info "$WAP_LIB"
+
 COMMON=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=$CMAKE_ARCHS"
         "-DOPENSSL_ROOT_DIR=$OSSL" -DOPENSSL_USE_STATIC_LIBS=TRUE)
 
@@ -120,13 +170,16 @@ cmake --build "$B/re/out" --target re -j "$JOBS"
 log "baresip $BARESIP_TAG (modules: $MODULES)"
 cmake -S "$B/baresip" -B "$B/baresip/out" "${COMMON[@]}" -DSTATIC=ON \
   "-DRE_LIBRARY=$B/re/out/libre.a" "-DRE_INCLUDE_DIR=$B/re/include" "-DMODULES=$MODULES" \
-  "-DOPUS_INCLUDE_DIR=$OPUS/include" "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" | grep -E "MODULES_DETECTED" || true
+  "-DOPUS_INCLUDE_DIR=$OPUS/include" "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" \
+  "-DWEBRTC_AEC_INCLUDE_DIR=$WAP/include/webrtc-audio-processing-1;$WAP/include" "-DWEBRTC_AEC_LIBRARY=$WAP_LIB" \
+  -DCMAKE_CXX_STANDARD=17 | tee "$B/baresip-configure.txt" | grep -E "MODULES_DETECTED" || true
+grep -q "MODULES_DETECTED=.*webrtc_aec" "$B/baresip-configure.txt" || { echo "baresip did not take the webrtc_aec module"; exit 1; }
 cmake --build "$B/baresip/out" --target baresip -j "$JOBS"
 
 # ---------------------------------------------------------------- engine (dylib + CLI + production static lib)
 log "IVRTOP engine (mac/spike)"
 cmake -S "$ROOT/mac/spike" -B "$B/spike-out" "${COMMON[@]}" "-DBUILD_ROOT=$B" \
-  "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" >/dev/null
+  "-DOPUS_LIBRARY=$OPUS/lib/libopus.a" "-DWEBRTC_AP_LIBRARY=$WAP_LIB" >/dev/null
 cmake --build "$B/spike-out" -j "$JOBS"
 
 # ---------------------------------------------------------------- xcframework
@@ -134,13 +187,14 @@ log "IVRTOPSip.xcframework"
 rm -rf "$DIST"/*; mkdir -p "$DIST/include"
 libtool -static -no_warning_for_no_symbols -o "$DIST/libivrtop_sip.a" \
   "$B/spike-out/libivrtop_sip_static.a" "$B/baresip/out/libbaresip.a" "$B/re/out/libre.a" \
-  "$OPUS/lib/libopus.a" "$OSSL/lib/libssl.a" "$OSSL/lib/libcrypto.a"
+  "$OPUS/lib/libopus.a" "$WAP_LIB" "$OSSL/lib/libssl.a" "$OSSL/lib/libcrypto.a"
 cp "$ROOT/windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.h" "$DIST/include/"
 cat > "$DIST/include/module.modulemap" <<'EOF'
 module IVRTOPSip {
     header "ivrtop_sip.h"
     link "z"
     link "resolv"
+    link "c++"
     link framework "CoreFoundation"
     link framework "CoreAudio"
     link framework "AudioToolbox"
@@ -164,6 +218,9 @@ for arch in arm64 x86_64; do
     if ! grep -q " T _$sym$" "$B/dist-symbols-$arch.txt"; then echo "missing symbol ($arch): $sym"; missing=1; fi
   done
 done
+# the echo canceller is inside (baresip's module and the WebRTC library)
+grep -q "webrtc_aec" "$B/dist-symbols-arm64.txt" || { echo "missing: baresip webrtc_aec module"; missing=1; }
+grep -q "AudioProcessingBuilder" "$B/dist-symbols-arm64.txt" || { echo "missing: WebRTC AudioProcessing"; missing=1; }
 echo "exported ivr_* functions: $(grep -c ' T _ivr_' "$B/dist-symbols-arm64.txt" || true) (arm64)"
 [ "$missing" = 0 ] || exit 1
 echo "engine: $(ls "$B/spike-out"/libivrtop_sip_bs.dylib) and $(ls "$B/spike-out/ivr_spike")"

@@ -1,0 +1,78 @@
+diff --git a/modules/webrtc_aec/CMakeLists.txt b/modules/webrtc_aec/CMakeLists.txt
+index 772672f..ca2cd68 100644
+--- a/modules/webrtc_aec/CMakeLists.txt
++++ b/modules/webrtc_aec/CMakeLists.txt
+@@ -20,11 +20,15 @@ endif()
+ target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
+     ${WEBRTC_AEC_INCLUDE_DIRS})
+ target_link_libraries(${PROJECT_NAME} PRIVATE ${WEBRTC_AEC_LIBRARIES})
+-target_compile_options(${PROJECT_NAME} PRIVATE
+-  -fPIC
+-  -Wno-shadow
+-  -Wno-pedantic
+-  -Wno-missing-field-initializers
+-  -Wno-unused-parameter
+-)
+-target_link_options(${PROJECT_NAME} PUBLIC -lstdc++)
++if(NOT MSVC)
++  target_compile_options(${PROJECT_NAME} PRIVATE
++    -fPIC
++    -Wno-shadow
++    -Wno-pedantic
++    -Wno-missing-field-initializers
++    -Wno-unused-parameter
++  )
++endif()
++if(NOT MSVC AND NOT APPLE)
++  target_link_options(${PROJECT_NAME} PUBLIC -lstdc++)
++endif()
+diff --git a/modules/webrtc_aec/aec.h b/modules/webrtc_aec/aec.h
+index 072b67b..79efc8e 100644
+--- a/modules/webrtc_aec/aec.h
++++ b/modules/webrtc_aec/aec.h
+@@ -4,7 +4,11 @@
+  * Copyright (C) 2010 Alfred E. Heggestad
+  */
+ 
++#ifdef _WIN32
++#define WEBRTC_WIN 1
++#else
+ #define WEBRTC_POSIX 1
++#endif
+ #include <modules/audio_processing/include/audio_processing.h>
+ 
+ 
+diff --git a/src/audio.c b/src/audio.c
+index e42f963..fb22bf3 100644
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -1027,6 +1027,16 @@ static int aufilt_setup(struct audio *a, struct list *aufiltl)
+ 
+ 		if (af->encupdh && update_enc) {
+ 			err = af->encupdh(&encst, &ctx, af, &encprm, a);
++			if (err == ENOTSUP) {
++				/* IVRTOP: a filter that cannot handle this
++				   stream (e.g. the echo canceller and a
++				   stereo codec) is left out; the call keeps
++				   its audio */
++				warning("audio: encode audio-filter '%s'"
++					" skipped (%m)\n", af->name, err);
++				err = 0;
++				continue;
++			}
+ 			if (err) {
+ 				warning("audio: error in encode audio-filter"
+ 					" '%s' (%m)\n", af->name, err);
+@@ -1041,6 +1051,12 @@ static int aufilt_setup(struct audio *a, struct list *aufiltl)
+ 
+ 		if (af->decupdh && update_dec) {
+ 			err = af->decupdh(&decst, &ctx, af, &plprm, a);
++			if (err == ENOTSUP) {
++				warning("audio: decode audio-filter '%s'"
++					" skipped (%m)\n", af->name, err);
++				err = 0;
++				continue;
++			}
+ 			if (err) {
+ 				warning("audio: error in decode audio-filter"
+ 					" '%s' (%m)\n", af->name, err);

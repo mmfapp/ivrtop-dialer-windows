@@ -32,8 +32,8 @@ workflows:
     scripts:
       - name: Build tools
         script: |
-          for t in cmake ninja xcodegen; do command -v $t >/dev/null || brew install $t; done
-          cmake --version | head -1; ninja --version; xcodegen --version; xcodebuild -version | head -1; swift --version | head -1
+          for t in cmake ninja meson xcodegen; do command -v $t >/dev/null || brew install $t; done
+          cmake --version | head -1; ninja --version; meson --version; xcodegen --version; xcodebuild -version | head -1; swift --version | head -1
       - name: Core tests (Swift package, shared vectors)
         script: cd mac/Packages/IVRTOPCore && swift test
       - name: Build engine (arm64 + x86_64)

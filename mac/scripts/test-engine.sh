@@ -286,6 +286,31 @@ E="$LOGS/echo2.alice.log"
 check "level during a call"                  bash -c "[ \"\$(grep -a '\[level\]' '$E' | head -1 | awk '{print \$2}')\" -gt 150 ]"
 check "echo test refused during a call"      bash -c "grep -aq '! echo test failed' '$E' && grep -aq '^echo=0' '$E'"
 
+echo "[19] echo cancellation (WebRTC AEC3): bob's 440 Hz comes back into alice's microphone 60 ms later at half level"
+echo "     (a simulated room); alice's own voice is 1000 Hz. Measured in what bob receives, over the last 4 s"
+echo_call() { # name, alice's processing flags
+  mkdir -p "$LOGS/$1-a" "$LOGS/$1-b"
+  ( cd "$LOGS/$1-b" && export IVR_TEST_TONE=440 && printf "x\nw 4000\na\nw 12000\nq\n" \
+      | limit 25 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/$1.bob.log" 2>&1 ) &
+  local bob=$!
+  sleep 1
+  ( cd "$LOGS/$1-a" && export IVR_TEST_TONE=1000 IVR_TEST_ECHO=1 && printf "x\nP $2\nw 800\nc sip:bob@$IP:5092\nw 11000\nh\nw 1000\nq\n" \
+      | limit 25 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/$1.alice.log" 2>&1 )
+  wait "$bob" 2>/dev/null
+  sleep 1
+}
+tone_db() { # name, frequency -> dBFS in what bob received
+  python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1-b/ivr_test_rx.wav" --last 4 "$2" 2>/dev/null | awk '{print $2}'
+}
+echo_call aec-off 0
+echo_call aec-on 1
+OFF_E="$(tone_db aec-off 440)"; OFF_N="$(tone_db aec-off 1000)"; ON_E="$(tone_db aec-on 440)"; ON_N="$(tone_db aec-on 1000)"
+echo "  dBFS at bob: echo ${OFF_E:-?} -> ${ON_E:-?}, alice's voice ${OFF_N:-?} -> ${ON_N:-?}"
+check "EC accepted by the engine"            bash -c "grep -aq '^processing=1' '$LOGS/aec-on.alice.log' && ! grep -aq '! audio processing failed' '$LOGS/aec-on.alice.log'"
+check "echo heard without EC"                awk "BEGIN { exit !(\"$OFF_E\" != \"\" && $OFF_E + 0 > -30) }"
+check "echo removed with EC (30 dB or more)" awk "BEGIN { exit !(\"$ON_E\" != \"\" && \"$OFF_E\" != \"\" && $ON_E + 0 < $OFF_E - 30) }"
+check "alice's voice kept with EC (6 dB)"    awk "BEGIN { exit !(\"$ON_N\" != \"\" && \"$OFF_N\" != \"\" && $ON_N + 0 > $OFF_N - 6) }"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

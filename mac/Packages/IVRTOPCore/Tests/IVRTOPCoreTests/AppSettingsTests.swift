@@ -26,6 +26,16 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).macContacts)
     }
 
+    func testEchoCancellationDefaultsOnAndDecodes() throws {
+        XCTAssertTrue(AppSettings().echoCancellation)
+        XCTAssertEqual(AppSettings().engineAudioFlags, 1)          // IVR_AUDIO_EC
+        XCTAssertTrue(try decode("{}").echoCancellation)            // older settings files: on
+        let off = try decode(#"{"echoCancellation":false}"#)
+        XCTAssertFalse(off.echoCancellation)
+        XCTAssertEqual(off.engineAudioFlags, 0)
+        XCTAssertTrue(try decode(#"{"echoCancellation":"no"}"#).echoCancellation)   // wrong type: the default
+    }
+
     func testRingOnBothDevicesDecodes() throws {
         XCTAssertFalse(AppSettings().ringOnBothDevices)
         XCTAssertTrue(try decode(#"{"ringOnBothDevices":true}"#).ringOnBothDevices)
