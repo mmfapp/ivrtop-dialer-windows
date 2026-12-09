@@ -10,6 +10,14 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: a hold waits for queued DTMF; no Swift warnings (Codemagic run 35)
+- Engine: a hold right after keypad digits used to cut the RFC 4733 / in-band digits still queued. The hold now waits
+  for them (polls every 20 ms, at most 3 s); a resume while it waits cancels it; the timers stop when the call ends.
+  Engine test [1] now holds at once after "159#" and still checks that all four digits arrive (commit b6f6bb4).
+- App: the Swift compiler warnings in the earlier logs are fixed (`[weak self]` in the outer closures of the call and
+  echo-test paths, `import Combine` for the microphone level timer; commit 350dc31).
+- Codemagic run 35 (commit f56cf8c): engine tests 115/115, Core 105/105, app build with no `warning:` lines in its log.
+
 ## 2026-12-09 – windows-ci passes again (x64 and ARM64)
 - The last 40+ windows-ci runs had failed. Two causes: `build.ps1` ran `dotnet build` on the whole solution, which
   reached `ivrtop_sip.vcxproj` (MSB4278: the dotnet CLI cannot build C++ projects), and `build-pjsip.ps1` forced

@@ -157,8 +157,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   build-engine.sh from the sources' licence files; Codemagic run 31, commit 43ced91). Still to look at on a Mac.
 - 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (both need the
   entitlement in the App Store profile).
-- 🟠 Engine: a hold now waits for queued RFC 4733 / in-band digits (commit b6f6bb4, checked locally; Codemagic run pending).
+- ✅ Engine: a hold waits for queued RFC 4733 / in-band digits (commit b6f6bb4; engine test [1] holds at once after
+  the digits; Codemagic run 35, 115/115). Swift compiler warnings fixed in the same run.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟠 `web1/dialer/mac/index.html` written (uses the Windows page's setup.js; checked with a DOM stub: lists the accounts,
-  forwards the same parameters, clears the address bar). Owner: approve uploading it to ivr.top/dialer/mac (with the
+  forwards the same parameters, clears the address bar). Owner approved the upload (2026-12-09); not uploaded yet (no server access from the dev session): upload it to ivr.top/dialer/mac (with the
   nginx no-log block in web1/README.md); add the App Store link when the app is published. Later: the AASA file.
