@@ -72,7 +72,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Spike: EC on the Mac: webrtc_aec (owner's choice over VPIO), passed in Codemagic run 30.
 - ✅ Mac: call recording (engine "ivrrec" filter, call screen button, Show in Finder; Codemagic run 32, engine test [20]).
   Still to try in the app on a Mac. Later: choose the folder (security-scoped bookmark), as Windows' Documents folder.
-- 🟠 Spike: conference, in-band DTMF.
+- ✅ Mac: in-band DTMF ("ivrdtmf" filter, account DTMF mode; Codemagic run 33, engine test [21]).
+- 🟠 Spike: conference.
 - ✅ Codemagic run 1 (2026-12-07): the engine builds on the Mac, universal arm64 + x86_64. It stopped on a false symbol-check failure (fixed).
 - ✅ Codemagic run 2: symbol check passed; engine tests on the Mac 22/23 (the DTMF failure was test timing, fixed and checked on Windows).
 - ✅ Codemagic run 3 (2026-12-07): engine tests 23/23 on the Mac.

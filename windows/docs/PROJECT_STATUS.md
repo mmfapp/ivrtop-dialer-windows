@@ -10,6 +10,19 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: in-band DTMF (passed in Codemagic run 33)
+- Engine: `IVR_DTMF_INBAND` in `ivr_call_send_dtmf` through a new "ivrdtmf" audio filter, after the echo canceller
+  (it would cancel the tones) and before the recorder. As pjmedia's tone generator on Windows: each digit is its two
+  DTMF tones (each −12 dBFS) for 120 ms, then 80 ms of nothing, added to what the microphone sends, also while muted.
+  A 64-digit queue per call (more: ENOSPC), emptied when the call closes; digits other than 0-9 * # A-D: EINVAL.
+- App: "Tones in the audio (in-band)" in the account's DTMF mode (`DtmfMode.inBand` = "InBand", stored as Windows
+  stores it); the keypad and post-dial digits use it. Core test `testInBandDtmfLikeWindows`. 1 new string (Mac 304,
+  Windows still 455).
+- Engine test [21] (spike `D <digits>`, `wav_tones.py --dtmf`, a DTMF decoder): alice (a 300 Hz "voice") sends
+  "15" + "9#" (queued while the first plays), then "*0D7" while muted. Locally on Windows and in Codemagic run 33
+  (commit 3f59438): bob's received audio decodes as "159#*0D7", alice's recording too, no RFC 4733 event at bob,
+  65 digits and "x" refused. Engine tests 108/108, Core 105/105, app build passed. Not yet tried against Asterisk.
+
 ## 2026-12-09 – macOS: call recording (passed in Codemagic run 32)
 - Engine: `ivr_call_record_start` / `ivr_call_record_stop` (they existed and returned NOTSUP: no ABI change) through a
   new "ivrrec" audio filter, registered after the echo canceller. Like pjsua's recorder on Windows: one WAV, 16-bit PCM,

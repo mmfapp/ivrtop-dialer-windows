@@ -77,7 +77,8 @@ Built: libre + baresip 4.13.0 static (OpenSSL 4.1, Opus 1.5.2), modules g711/opu
 | Capture level, echo test | ✅ level from the microphone frames (an audio filter in calls, the test's source otherwise), 0 when idle; echo test = the call devices' source played back through a small buffer, refused during a call. Engine test [18] |
 | Echo cancellation | ✅ WebRTC AEC3: baresip's `webrtc_aec` audio filter with webrtc-audio-processing 1.3 (BSD-3, abseil Apache-2.0 inside), built static by `build-engine.sh`; `IVR_AUDIO_EC` at init and through `ivr_audio_set_processing` (new calls). Opus runs mono (`opus_stereo no`; SDP still `opus/48000/2`). `baresip-webrtc-aec.patch`: a filter that refuses a stream is skipped instead of stopping the call's audio. Engine test [19]: a simulated room echo, about 61 dB removed locally (Windows), about 64 dB on the Mac (Codemagic run 30) |
 | Recording | ✅ own "ivrrec" audio filter after the echo canceller: one WAV with both sides, like pjsua's recorder; engine test [20] (Codemagic run 32) |
-| Conference, in-band DTMF | ⏳ return `ENOSYS` for now |
+| In-band DTMF | ✅ own "ivrdtmf" audio filter (120 ms tones, 80 ms gap, as pjmedia's tone generator); engine test [21] decodes the digits from what the far end receives (Codemagic run 33) |
+| Conference | ⏳ returns `ENOSYS` for now |
 | macOS (Codemagic, Mac mini M2, 2026-12-07) | ✅ universal arm64 + x86_64 build and `IVRTOPSip.xcframework`. `test-engine.sh`: 22/23 on the first run. The one failure (`#` of `159#` not received) was the test's timing and reproduced on Windows too: the hold re-INVITE came 500 ms after 4 queued digits that need ~1 s, and cut off the last one. With 2.5 s all 9 call checks pass (Windows). Real microphone/speakers on a Mac not tested yet (CI uses the test tone) |
 
 Lessons: incoming INVITEs need `call_accept yes` (otherwise baresip waits for a UI module to accept). baresip ignores
