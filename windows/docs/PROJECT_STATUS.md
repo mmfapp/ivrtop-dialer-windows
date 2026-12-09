@@ -10,6 +10,15 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: "Also ring on the headset" (Codemagic run pending)
+- New setting in Settings > Audio (ringing section), off by default, as Windows' `RingOnBothDevices`: an incoming call
+  rings on the ringer device and also on the device chosen for calls, at 60% of the ringer volume (Windows uses the same
+  factor). Only when a call device is chosen, connected, and not the device that rings anyway (directly or as the
+  system default); a ringer that is unplugged falls back to the system default. Call waiting still plays only its short
+  tone on the call device.
+- `RingPlan` (Core) decides the devices; `Ringer` starts both players together (`play(atTime:)`) and stops both.
+- Core tests: `testRingPlan`, `testRingOnBothDevicesDecodes`. 2 new strings (Mac 285, Windows still 455). No engine change.
+
 ## 2026-12-09 – macOS: echo test and microphone level (passed in Codemagic run 27)
 - Codemagic run 27 of `macos` (commit 25c2a42) passed every step: engine tests 94/94 (the 6 checks of [18] included),
   Core tests 98/98, app build. Not tried yet with a real microphone and speakers on a Mac (CI uses the test tone).

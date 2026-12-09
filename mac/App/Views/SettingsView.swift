@@ -148,6 +148,9 @@ struct AudioSettingsView: View {
             Section {
                 devicePicker("Settings_Ringer", selection: $model.settings.ringerDeviceUID, devices: model.audioDevices.filter(\.hasOutput))
                 Text("Settings_RingerHint").font(.caption).foregroundStyle(.secondary)
+                Toggle("Settings_RingBoth", isOn: $model.settings.ringOnBothDevices)
+                Text("Settings_RingBothHint_Mac").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Settings_Ringtone", selection: $model.settings.ringtone) {
                     ForEach(ToneSynth.ringtoneIds, id: \.self) { id in
                         Text(LocalizedStringKey("Ringtone_" + id)).tag(id)

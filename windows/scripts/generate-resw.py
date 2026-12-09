@@ -555,6 +555,10 @@ mac('Settings_MacContactsHint_Mac', 'מציג את שם המתקשר מאנשי 
 mac('Settings_MacContactsCount_Mac', 'נקראו {0} אנשי קשר.', '{0} contacts read.')
 mac('Settings_MacContactsDenied_Mac', 'לחייגן אין גישה לאנשי הקשר. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > אנשי קשר.',
     'The dialer has no access to Contacts. You can allow it in System Settings > Privacy & Security > Contacts.')
+# "Also ring on the headset" (Settings > Audio)
+mac('Settings_RingBoth', win='Settings_RingBoth.Header')
+mac('Settings_RingBothHint_Mac', 'שיחה נכנסת מצלצלת גם ברמקול / באוזניות שנבחרו לשיחה, בעוצמה נמוכה יותר. רק כשנבחר התקן לשיחה והוא שונה מהתקן הצלצול.',
+    'An incoming call also rings on the speaker / headset chosen for calls, more quietly. Only when a call device is chosen and it is not the ringing device.')
 # Echo test and microphone level (Settings > Audio)
 mac('Settings_MicLevel', win='Settings_MicLevel' + AN)
 mac('Settings_TestEcho', win='Settings_TestEcho.Content')

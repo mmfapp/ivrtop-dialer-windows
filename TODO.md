@@ -143,8 +143,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 Mac app: echo test and microphone level in Settings > Audio (engine `ivr_audio_echo_test` /
   `ivr_audio_capture_level`, engine test [18]). Passed in Codemagic run 27 (commit 25c2a42; engine 94/94, Core 98/98);
   still to check on a Mac with a real microphone and speakers.
-- 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (needs the
-  entitlement in the App Store profile), "ring on the headset too".
+- 🟠 Mac app: "Also ring on the headset" (Settings > Audio, off by default; RingPlan + two players). Codemagic run
+  pending; still to check on a Mac with a headset and speakers.
+- 🟢 Mac app next: macOS Focus (the ringtone still plays under Focus), Time Sensitive notifications (both need the
+  entitlement in the App Store profile).
 - 🟢 Engine: RFC 4733 digits still queued when a hold/re-INVITE starts are lost. Consider delaying hold until `audio_txtelev_empty()`.
 - ✅ `/dialer/mac` in `contracts/deep-links.md`, accepted by both parsers; shared vectors in `contracts/test-vectors/`.
 - 🟢 `web/dialer/mac/` static page (forwards to `ivrtop-dialer://setup`) and later the AASA file: needs the owner's approval for the live site.

@@ -26,6 +26,42 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).macContacts)
     }
 
+    func testRingOnBothDevicesDecodes() throws {
+        XCTAssertFalse(AppSettings().ringOnBothDevices)
+        XCTAssertTrue(try decode(#"{"ringOnBothDevices":true}"#).ringOnBothDevices)
+        XCTAssertFalse(try decode(#"{"ringOnBothDevices":1}"#).ringOnBothDevices)
+    }
+
+    func testRingPlan() {
+        let speaker = "BuiltInSpeakerDevice", headset = "AppleUSBAudioEngine:Jabra:Evolve:1234:1"
+        var s = AppSettings()
+        s.ringerVolume = 0.5
+        s.ringerDeviceUID = speaker
+        s.outputDeviceUID = headset
+        let both = [speaker, headset]
+        // off: the ringer only
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: both, defaultOutput: speaker),
+                       [RingPlan.Target(deviceUID: speaker, volume: 0.5)])
+        s.ringOnBothDevices = true
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: both, defaultOutput: speaker),
+                       [RingPlan.Target(deviceUID: speaker, volume: 0.5), RingPlan.Target(deviceUID: headset, volume: 0.3)])
+        // the headset unplugged: the ringer only
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: [speaker], defaultOutput: speaker).count, 1)
+        // the ringer unplugged: it falls back to the default output, the headset still rings
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: [headset], defaultOutput: headset),
+                       [RingPlan.Target(deviceUID: nil, volume: 0.5)])
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: [headset, "Other"], defaultOutput: "Other"),
+                       [RingPlan.Target(deviceUID: nil, volume: 0.5), RingPlan.Target(deviceUID: headset, volume: 0.3)])
+        // the same device for both, directly or through the system default: it rings once
+        s.ringerDeviceUID = headset
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: both, defaultOutput: speaker).count, 1)
+        s.ringerDeviceUID = nil
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: both, defaultOutput: headset).count, 1)
+        // no call device chosen (the system default): nothing more
+        s.outputDeviceUID = nil
+        XCTAssertEqual(RingPlan.targets(s, connectedOutputs: both, defaultOutput: speaker).count, 1)
+    }
+
     func testRoundTrip() throws {
         var s = AppSettings()
         s.ringtone = "soft"
@@ -34,6 +70,7 @@ final class AppSettingsTests: XCTestCase {
         s.outputDeviceUID = "AppleUSBAudioEngine:Jabra:Evolve:1234:1"
         s.ringerDeviceUID = "BuiltInSpeakerDevice"
         s.keypadTones = false
+        s.ringOnBothDevices = true
         let data = try JSONEncoder().encode(s)
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: data), s)
     }

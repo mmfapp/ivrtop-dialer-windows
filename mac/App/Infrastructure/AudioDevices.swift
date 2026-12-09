@@ -33,6 +33,18 @@ enum AudioDevices {
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// The UID of the system default output device (where a nil device UID plays).
+    static func defaultOutputUID() -> String? {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id) == noErr, id != 0 else {
+            return nil
+        }
+        return string(id, kAudioDevicePropertyDeviceUID)
+    }
+
     /// Calls `onChange` on the main queue whenever the device list changes. Keep the returned token to stop listening.
     static func observe(_ onChange: @escaping () -> Void) -> AudioObjectPropertyListenerBlock {
         let block: AudioObjectPropertyListenerBlock = { _, _ in onChange() }

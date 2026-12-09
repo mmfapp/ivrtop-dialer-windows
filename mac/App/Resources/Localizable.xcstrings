@@ -4370,6 +4370,40 @@
         }
       }
     },
+    "Settings_RingBoth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also ring on the headset"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צלצול גם באוזניות"
+          }
+        }
+      }
+    },
+    "Settings_RingBothHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An incoming call also rings on the speaker / headset chosen for calls, more quietly. Only when a call device is chosen and it is not the ringing device."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיחה נכנסת מצלצלת גם ברמקול / באוזניות שנבחרו לשיחה, בעוצמה נמוכה יותר. רק כשנבחר התקן לשיחה והוא שונה מהתקן הצלצול."
+          }
+        }
+      }
+    },
     "Settings_Ringer": {
       "extractionState": "manual",
       "localizations": {

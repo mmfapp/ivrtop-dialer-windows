@@ -709,7 +709,9 @@ final class AppModel: ObservableObject {
         } else if inCall {
             ringer.start(ringtone: "call-waiting", deviceUID: settings.outputDeviceUID, volume: settings.ringerVolume)
         } else {
-            ringer.start(ringtone: settings.ringtone, deviceUID: settings.ringerDeviceUID, volume: settings.ringerVolume)
+            let outputs = audioDevices.filter(\.hasOutput).map(\.uid)
+            ringer.start(ringtone: settings.ringtone,
+                         targets: RingPlan.targets(settings, connectedOutputs: outputs, defaultOutput: AudioDevices.defaultOutputUID()))
         }
     }
 

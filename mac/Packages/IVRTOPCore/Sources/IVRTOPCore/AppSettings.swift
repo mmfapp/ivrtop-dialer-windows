@@ -13,6 +13,8 @@ public struct AppSettings: Codable, Equatable {
     public var outputDeviceUID: String?
     /// Where incoming calls ring (e.g. the speakers while the call itself is on a headset). nil = the system default output.
     public var ringerDeviceUID: String?
+    /// "Also ring on the headset": an incoming call rings on the call device too (quieter), as on Windows. Off by default.
+    public var ringOnBothDevices = false
     /// Local sound for keypad presses (the dialer and DTMF in a call).
     public var keypadTones = true
     /// A second call may ring during a call (a short tone in the call's device); off = it gets 486 Busy. On by default, as Windows.
@@ -38,7 +40,8 @@ public struct AppSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, keypadTones, callWaiting, macContacts
+        case ringtone, ringerVolume, inputDeviceUID, outputDeviceUID, ringerDeviceUID, ringOnBothDevices, keypadTones, callWaiting
+        case macContacts
         case dnd, blockMode, blockAnonymous, blockRules, blfExtensions
     }
 
@@ -53,6 +56,7 @@ public struct AppSettings: Codable, Equatable {
         inputDeviceUID = Self.validUID(value(String.self, .inputDeviceUID))
         outputDeviceUID = Self.validUID(value(String.self, .outputDeviceUID))
         ringerDeviceUID = Self.validUID(value(String.self, .ringerDeviceUID))
+        if let v = value(Bool.self, .ringOnBothDevices) { ringOnBothDevices = v }
         if let v = value(Bool.self, .keypadTones) { keypadTones = v }
         if let v = value(Bool.self, .callWaiting) { callWaiting = v }
         if let v = value(Bool.self, .macContacts) { macContacts = v }
