@@ -10,7 +10,9 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-09 – macOS: caller names from macOS Contacts (Codemagic run pending)
+## 2026-12-09 – macOS: caller names from macOS Contacts (passed in Codemagic run 26)
+- Codemagic run 26 of `macos` (commit 75c4693) passed every step: Core tests 98/98 (the two new ones included), engine
+  tests 88/88, app build with the Contacts entitlement. The access prompt and the names were not seen on a real Mac yet.
 - New setting "Names from macOS Contacts" (General), off by default. Turning it on asks macOS for access (the system
   prompt, `NSContactsUsageDescription`); refused, it goes back off and Settings explains where to allow it, with a button
   to the Privacy & Security pane. Sandbox entitlement `com.apple.security.personal-information.addressbook`.
