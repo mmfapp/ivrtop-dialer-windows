@@ -10,7 +10,7 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
-## 2026-12-09 – windows-ci passes on x64 again
+## 2026-12-09 – windows-ci passes again (x64 and ARM64)
 - The last 40+ windows-ci runs had failed. Two causes: `build.ps1` ran `dotnet build` on the whole solution, which
   reached `ivrtop_sip.vcxproj` (MSB4278: the dotnet CLI cannot build C++ projects), and `build-pjsip.ps1` forced
   `PlatformToolset=v143`, which the runner (Visual Studio 2026) has for x64 only (MSB8020 on ARM64).
@@ -19,7 +19,9 @@
   check runs per csproj.
 - GitHub run 48298812681 (commit 752f658): **x64 built and 142/142 tests passed**. ARM64: with v145 the compiler
   crashed (0xC0000005) in pjsua_lib, twice. The workflow now installs the v143 ARM64 tools matching the runner's v143 x64
-  component (commit after 752f658); result pending.
+  component (`Microsoft.VisualStudio.Component.VC.14.44.17.14.ARM64`).
+- GitHub run 48300362477: **both jobs passed**: x64 built, 142/142 tests; ARM64 built (PJSIP + ivrtop_sip.dll +
+  solution; tests run on x64 only). No vulnerable NuGet packages.
 
 ## 2026-12-09 – macOS: conference (passed in Codemagic run 34)
 - Engine: `ivr_call_conference(ids, count, join)` (no ABI change) through a new "ivrconf" audio filter: each call in a

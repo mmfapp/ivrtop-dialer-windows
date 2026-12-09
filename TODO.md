@@ -138,8 +138,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Mac, Codemagic run 25 of `macos` (commit d1ff3c4): a received REFER (the PBX transfers us, e.g. Asterisk `Transfer()`)
   is shown as "Transfer to X was requested" with Transfer / Stay; nothing is dialed before the user chooses (ABI 4,
   `baresip-refer-ask.patch`). Engine test [17] passed on the Mac (88/88), Core tests 96/96.
-- 🟠 CI: windows-ci x64 passes again (2026-12-09, run 48298812681: 142/142 tests; solution filter + `vc-toolset.ps1`).
-  ARM64: the runner's v145 compiler crashed in pjsua_lib; the workflow now installs the v143 ARM64 tools (result pending). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
+- ✅ CI: windows-ci passes again, x64 and ARM64 (2026-12-09, run 48300362477: 142/142 tests; solution filter,
+  `vc-toolset.ps1`, the v143 ARM64 tools installed on the runner since its v145 ARM64 compiler crashed in pjsua_lib). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
 - 🟢 Windows: ask the user before following a received REFER too (pjsua `on_call_transfer_request2`, ABI 4 functions are stubs).
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in
   Codemagic run 26 (commit 75c4693); still to check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
