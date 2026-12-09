@@ -4,7 +4,7 @@
 | Link | Where it opens |
 |---|---|
 | `https://ivr.top/dialer/windows?user=101&pass=SECRET` | MSIX: directly in the app. Otherwise: the static page, which forwards to the link below |
-| `https://ivr.top/dialer/mac?user=101&pass=SECRET` | Same parameters. Mac: the static page (to be added, owner approval) forwards to the link below; Universal Links later. Both apps accept both paths when a link is pasted |
+| `https://ivr.top/dialer/mac?user=101&pass=SECRET` | Same parameters. Mac: the static page `web1/dialer/mac/index.html` (in the repository; on the live site after owner approval) forwards to the link below; Universal Links later. Both apps accept both paths when a link is pasted |
 | `ivrtop-dialer://setup?user=101&pass=SECRET` | The app (registered scheme) |
 
 Parameters: `user`/`u` (required), `pass`/`p` (required), `domain`/`d` (default `sip.ivr.top`), `name`/`n`, `auth`/`a`,

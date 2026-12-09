@@ -9,6 +9,7 @@ Static files only: no Node, database or API.
 | `/dialer/windows/setup.js` | `dialer/windows/setup.js` |
 | `/dialer/windows/landing.css`, `/dialer/windows/favicon.png` | Same design as the Android page (`/dialer/android`); Windows additions at the end of the CSS |
 | `/dialer/windows/logo-on-white.png` | `dialer/windows/logo-on-white.png` (original logo) |
+| `/dialer/mac` (and `/dialer/mac/`) | `dialer/mac/index.html`: the Mac setup page (`https://ivr.top/dialer/mac?user=XXX&pass=YYY`). It uses the Windows page's `setup.js`, `landing.css`, favicon and logo (upload `dialer/windows/` too). No App Store link yet: add it when the app is published |
 | `/dialer/privacy` | `dialer/privacy/index.html`: privacy policy (Microsoft Store "Privacy policy URL"). Replace `SUPPORT_EMAIL` before uploading |
 | `/dialer/windows/downloads/` | Installers `IVRTOP-Dialer-Setup-x64.exe` (and later `-arm64.exe`) from `windows/artifacts` |
 | `/dialer/windows/releases/<stable\|beta>/` | Velopack update feed from `windows/artifacts/feed/<channel>` |
@@ -28,4 +29,5 @@ Without `domain`, the account connects to **`sip.ivr.top`** (`SetupLink.DefaultD
 ## Server log settings (recommended)
 The password travels in the query string, so turn off logging on this path. In nginx:
 `location /dialer/windows { access_log off; add_header Cache-Control "no-store"; add_header Referrer-Policy "no-referrer"; }`
+and the same block for `location /dialer/mac`.
 Alternatively, `#` instead of `?` (`/dialer/windows#user=…&pass=…`). The page and the app support both, and the fragment never reaches the server.

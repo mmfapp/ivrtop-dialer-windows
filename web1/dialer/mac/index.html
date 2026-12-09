@@ -1,0 +1,50 @@
+<!doctype html>
+<!--
+  https://ivr.top/dialer/mac?user=XXX&pass=YYY[&user2=..&pass2=..][&domain=..]
+  Static page, no server code: passes the parameters to the installed Mac app (ivrtop-dialer://setup?...).
+  Nothing is stored or sent anywhere. The logic, styles and logo are the Windows page's (one copy on the server):
+  /dialer/windows/setup.js reads the link, lists the accounts and forwards; the app checks the link again and asks
+  the user to confirm. Universal Links (the app opening https://ivr.top/dialer/mac directly) come later, with the
+  apple-app-site-association file (contracts/deep-links.md).
+-->
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The link carries SIP credentials: never leak it via Referer, never let it be indexed. -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#0A78A6">
+  <title>חייגן השיחות של אהבת ישראל</title>
+  <link rel="icon" href="/dialer/windows/favicon.png">
+  <link rel="stylesheet" href="/dialer/windows/landing.css">
+</head>
+<body>
+  <main class="card">
+    <div class="logo"><img src="/dialer/windows/logo-on-white.png" alt="אהבת ישראל – פתרונות תקשורת ואוטומציות"></div>
+    <h1>חייגן השיחות של אהבת ישראל</h1>
+    <p class="lead">קיבלתם קישור להגדרת חשבון השיחות שלכם ב-Mac.</p>
+
+    <section id="ok" class="hidden">
+      <div id="list" class="accounts"></div>
+
+      <ol class="steps">
+        <li><strong>מתקינים</strong> את החייגן ל-Mac מה-App Store.</li>
+        <li><strong>לוחצים "פתיחה בחייגן"</strong> ומאשרים כשהדפדפן שואל.</li>
+        <li><strong>מאשרים בחייגן</strong> את הוספת החשבון – וזהו.</li>
+      </ol>
+
+      <a id="open" class="btn primary" href="#">פתיחה בחייגן</a>
+      <!-- setup.js removes the credentials from the address bar at once: the user copies the link from the message -->
+      <p class="fine">אם החייגן לא נפתח: פותחים אותו, ובמסך ההגדרה מדביקים את הקישור מההודעה שקיבלתם.</p>
+    </section>
+
+    <p id="error" class="error hidden" role="alert">הקישור אינו שלם. בקשו קישור חדש מהתמיכה.</p>
+    <p class="fine">הקישור מכיל את פרטי ההתחברות שלכם – אל תעבירו אותו לאחרים.<br>
+      <span lang="en" dir="ltr">IVRTOP Dialer for Mac · personal setup link</span></p>
+  </main>
+  <footer><a href="https://ivr.top" rel="noopener noreferrer">ivr.top</a> · <a href="/dialer/privacy">מדיניות פרטיות</a></footer>
+  <script src="/dialer/windows/setup.js"></script>
+</body>
+</html>
