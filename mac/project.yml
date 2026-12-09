@@ -26,6 +26,9 @@ targets:
     scheme: {}
     sources:
       - path: App
+      # Settings > About > Third-party licenses; written by build-engine.sh from the licence files it builds from.
+      - path: build/dist/THIRD-PARTY-NOTICES.txt
+        buildPhase: resources
     dependencies:
       - package: IVRTOPCore
       - framework: build/dist/IVRTOPSip.xcframework

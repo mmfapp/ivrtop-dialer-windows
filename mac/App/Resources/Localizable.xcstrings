@@ -3792,6 +3792,40 @@
         }
       }
     },
+    "Settings_About": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About & support"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אודות ותמיכה"
+          }
+        }
+      }
+    },
+    "Settings_AboutTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IVRTOP Dialer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חייגן השיחות של אהבת ישראל"
+          }
+        }
+      }
+    },
     "Settings_AllowListOnly": {
       "extractionState": "manual",
       "localizations": {
@@ -4166,6 +4200,23 @@
         }
       }
     },
+    "Settings_FreeSoftware_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free, open-source software under GPL-3.0-or-later."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכנה חופשית בקוד פתוח, ברישיון GPL-3.0 ומעלה."
+          }
+        }
+      }
+    },
     "Settings_General": {
       "extractionState": "manual",
       "localizations": {
@@ -4213,6 +4264,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "צלילי מקשים"
+          }
+        }
+      }
+    },
+    "Settings_Licenses": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Third-party licenses"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רישיונות צד שלישי"
+          }
+        }
+      }
+    },
+    "Settings_LicensesHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copyright notices and licences of the libraries in the app"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זכויות היוצרים והרישיונות של הספריות שבתוכנה"
           }
         }
       }
@@ -4506,6 +4591,23 @@
         }
       }
     },
+    "Settings_SourceCode_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source code"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קוד המקור"
+          }
+        }
+      }
+    },
     "Settings_Speaker": {
       "extractionState": "manual",
       "localizations": {
@@ -4570,6 +4672,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "בדיקת צלצול"
+          }
+        }
+      }
+    },
+    "Settings_Version_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %1$@ (%2$@)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גרסה %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Settings_Website": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahavat Israel website – ivr.top"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אתר אהבת ישראל – ivr.top"
+          }
+        }
+      }
+    },
+    "Settings_WebsiteHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support and communication solutions"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תמיכה טכנית ופתרונות תקשורת"
           }
         }
       }

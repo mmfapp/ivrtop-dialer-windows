@@ -15,7 +15,8 @@ B="$MAC/build"
 DIST="$B/dist"
 DERIVED="$B/app"
 
-[ -d "$DIST/IVRTOPSip.xcframework" ] || { echo "engine missing: run mac/scripts/build-engine.sh first"; exit 1; }
+[ -d "$DIST/IVRTOPSip.xcframework" ] && [ -f "$DIST/THIRD-PARTY-NOTICES.txt" ] \
+  || { echo "engine missing: run mac/scripts/build-engine.sh first"; exit 1; }
 
 echo "==> strings (windows/scripts/generate-resw.py also writes mac/App/Resources/*.xcstrings)"
 python3 -I "$ROOT/windows/scripts/generate-resw.py"
@@ -44,6 +45,9 @@ codesign -d --entitlements - "$APP" 2>/dev/null | grep -E "app-sandbox|audio-inp
 for lang in he en; do
   [ -d "$APP/Contents/Resources/$lang.lproj" ] || { echo "no $lang.lproj in the app"; exit 1; }
 done
+# the licence notices the BSD and Apache licences require (Settings > About)
+cmp -s "$DIST/THIRD-PARTY-NOTICES.txt" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt" \
+  || { echo "THIRD-PARTY-NOTICES.txt missing from the app (or not the engine's)"; exit 1; }
 
 rm -f "$DIST/IVRTOPDialer-unsigned.zip"
 ( cd "$(dirname "$APP")" && ditto -c -k --keepParent "IVRTOP Dialer.app" "$DIST/IVRTOPDialer-unsigned.zip" )

@@ -16,6 +16,8 @@ struct SettingsView: View {
             BlockingSettingsView()
                 .frame(height: 520)
                 .tabItem { Label("Settings_Blocking", systemImage: "hand.raised") }
+            AboutSettingsView()
+                .tabItem { Label("Settings_About", systemImage: "info.circle") }
         }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)

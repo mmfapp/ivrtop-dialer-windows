@@ -573,6 +573,15 @@ mac('Settings_EchoTestFailed_Mac', 'לא ניתן לפתוח את המיקרופ
     'The microphone or the speaker could not be opened. Check that they are connected and try again.')
 mac('Settings_MicDenied_Mac', 'לחייגן אין גישה למיקרופון, והצד השני לא ישמע אתכם. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > מיקרופון.',
     'The dialer has no access to the microphone, so the other side will not hear you. You can allow it in System Settings > Privacy & Security > Microphone.')
+# About tab (Settings > About): the same entries as Windows' Settings > About, plus the GPL and source code line.
+for k, win in [('Settings_About', 'Settings_About.Text'), ('Settings_AboutTitle', 'AppTitle.Text'),
+               ('Settings_Licenses', 'Settings_Licenses.Header'), ('Settings_Website', 'Settings_Website.Header'),
+               ('Settings_WebsiteHint', 'Settings_Website.Description')]:
+    mac(k, win=win)
+mac('Settings_Version_Mac', 'גרסה {0} ({1})', 'Version {0} ({1})')
+mac('Settings_FreeSoftware_Mac', 'תוכנה חופשית בקוד פתוח, ברישיון GPL-3.0 ומעלה.', 'Free, open-source software under GPL-3.0-or-later.')
+mac('Settings_SourceCode_Mac', 'קוד המקור', 'Source code')
+mac('Settings_LicensesHint_Mac', 'זכויות היוצרים והרישיונות של הספריות שבתוכנה', 'Copyright notices and licences of the libraries in the app')
 MAC_PLIST.append(('NSContactsUsageDescription', 'החייגן קורא את אנשי הקשר רק כדי להציג את שמות המתקשרים. הם לא נשמרים ולא נשלחים.',
                   "The dialer reads your contacts only to show callers' names. They are not saved or sent anywhere."))
 MAC_PLIST.append(('NSMicrophoneUsageDescription', 'החייגן צריך את המיקרופון כדי שתוכלו לדבר בשיחות.',

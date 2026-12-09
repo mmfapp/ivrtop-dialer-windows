@@ -6,6 +6,7 @@
 # the ivr_spike test CLI, and the production static library), and packs IVRTOPSip.xcframework:
 #   mac/build/dist/IVRTOPSip.xcframework       one static library + ivrtop_sip.h + module.modulemap (Swift: import IVRTOPSip)
 #   mac/build/dist/IVRTOPSip.xcframework.zip
+#   mac/build/dist/THIRD-PARTY-NOTICES.txt     the licences of everything above, from their sources (the app bundles it)
 #
 # Runs on a Mac with Xcode, CMake, Ninja, Meson, Perl and Git (Codemagic: codemagic.yaml, workflow macos-engine).
 # Versions are pinned below. Everything goes into mac/build (git-ignored); mac/build/deps is safe to cache.
@@ -156,6 +157,18 @@ EOF
   lipo -create "${libs[@]}" -output "$WAP_LIB"
 fi
 lipo -info "$WAP_LIB"
+# Its licence files stay with the cached library (mac/build/deps), for THIRD-PARTY-NOTICES.txt below. A cache from
+# before this step has none: take them from the (pinned) tarball.
+if [ ! -f "$WAP/licenses/PATENTS" ]; then
+  tarball="$SRC/webrtc-audio-processing-$WAP_VERSION.tar.xz"
+  [ -f "$tarball" ] || curl -sSfL -o "$tarball" \
+    "https://freedesktop.org/software/pulseaudio/webrtc-audio-processing/webrtc-audio-processing-$WAP_VERSION.tar.xz"
+  echo "$WAP_SHA256  $tarball" | shasum -a 256 -c -
+  mkdir -p "$WAP/licenses"
+  tar -xJf "$tarball" -C "$WAP/licenses" --strip-components 1 \
+    "webrtc-audio-processing-$WAP_VERSION/webrtc/LICENSE" "webrtc-audio-processing-$WAP_VERSION/webrtc/PATENTS"
+  mv "$WAP/licenses/webrtc/LICENSE" "$WAP/licenses/webrtc/PATENTS" "$WAP/licenses/" && rmdir "$WAP/licenses/webrtc"
+fi
 
 COMMON=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=$CMAKE_ARCHS"
         "-DOPENSSL_ROOT_DIR=$OSSL" -DOPENSSL_USE_STATIC_LIBS=TRUE)
@@ -207,6 +220,33 @@ EOF
 xcodebuild -create-xcframework -library "$DIST/libivrtop_sip.a" -headers "$DIST/include" \
   -output "$DIST/IVRTOPSip.xcframework" >/dev/null
 ( cd "$DIST" && ditto -c -k --keepParent IVRTOPSip.xcframework IVRTOPSip.xcframework.zip )
+
+# ---------------------------------------------------------------- THIRD-PARTY-NOTICES.txt (Settings > About in the app)
+# The licence files of the exact sources built above, verbatim: BSD-3 and Apache-2.0 require their notices in what is
+# distributed. mac/notices/header.txt says what the app is and lists them; the app's own GPL text closes the file.
+log "THIRD-PARTY-NOTICES.txt"
+NOTICES="$DIST/THIRD-PARTY-NOTICES.txt"
+ossl_copyright="$(grep -E '^Copyright \(c\)' "$SRC/openssl/README.md" || true)"
+[ -n "$ossl_copyright" ] || { echo "no Copyright line in OpenSSL's README.md"; exit 1; }
+rule() { printf '\n\n'; printf '=%.0s' $(seq 1 100); printf '\n'; }
+{
+  cat "$ROOT/mac/notices/header.txt"
+  rule; printf '1. libre %s - https://github.com/baresip/re\n\n' "$RE_TAG";            cat "$B/re/LICENSE"
+  rule; printf '2. baresip %s - https://github.com/baresip/baresip\n\n' "$BARESIP_TAG"; cat "$B/baresip/LICENSE"
+  rule; printf '3. Opus %s - https://opus-codec.org\n\n' "$OPUS_TAG";                  cat "$SRC/opus/COPYING"
+  rule; printf '4. webrtc-audio-processing %s - https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing\n\n' "$WAP_VERSION"
+  cat "$WAP/licenses/LICENSE"; echo; cat "$WAP/licenses/PATENTS"
+  rule; printf '5. Abseil 20230125.1 (inside webrtc-audio-processing) - https://abseil.io\n\n'
+  printf 'Copyright The Abseil Authors. Licensed under the Apache License, Version 2.0; the full text is in section 6.\n'
+  rule; printf '6. OpenSSL %s - https://www.openssl.org\n\n%s\n\n' "$OPENSSL_TAG" "$ossl_copyright"
+  cat "$SRC/openssl/LICENSE.txt"
+  rule; printf 'IVRTOP Dialer - GNU General Public License, version 3\n\n'; cat "$ROOT/LICENSE"
+} | tr -d '\r' > "$NOTICES"
+for want in "Baresip Foundation" "Xiph.Org" "WebRTC project authors" "Additional IP Rights Grant (Patents)" \
+            "The OpenSSL Project Authors" "Apache License" "GNU GENERAL PUBLIC LICENSE"; do
+  grep -q "$want" "$NOTICES" || { echo "THIRD-PARTY-NOTICES.txt: missing \"$want\""; exit 1; }
+done
+echo "notices: $NOTICES ($(wc -l < "$NOTICES" | tr -d ' ') lines)"
 
 log "Checks"
 lipo -info "$DIST/libivrtop_sip.a"

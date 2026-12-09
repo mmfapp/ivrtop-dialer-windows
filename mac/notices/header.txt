@@ -1,0 +1,26 @@
+IVRTOP Dialer for macOS - third-party software notices
+=======================================================
+
+IVRTOP Dialer is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full licence
+text is at the end of this file.
+Source code: https://github.com/mmfapp/ivrtop-dialer-windows (the macOS app is in mac/).
+
+The app's SIP engine includes the following third-party software. Their copyright notices, licence terms and
+disclaimers follow, as their licences require. This file is assembled from the licence files of the exact
+sources the engine is built from (mac/scripts/build-engine.sh).
+
+  1. libre (SIP, SDP, RTP, TLS and network library) - BSD-3-Clause
+  2. baresip (SIP user agent and audio modules) - BSD-3-Clause
+  3. Opus audio codec (libopus) - BSD-3-Clause, with royalty-free patent licences
+  4. webrtc-audio-processing (WebRTC echo cancellation and gain control) - BSD-3-Clause, with a patent grant
+  5. Abseil (C++ library inside webrtc-audio-processing) - Apache License 2.0
+  6. OpenSSL (TLS and SRTP cryptography) - Apache License 2.0
+
+Apple's frameworks (SwiftUI, AppKit, CoreAudio, Contacts and others) are part of macOS and are not
+redistributed with the app.
+
+The brand assets ("אהבת ישראל – פתרונות תקשורת ואוטומציות" / Ahavat Israel logo and marks) are the property
+of Ahavat Israel and are NOT licensed for reuse under the GPL.
