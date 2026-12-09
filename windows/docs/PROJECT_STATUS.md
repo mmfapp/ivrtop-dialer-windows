@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: Settings > About and the third-party licence notices (passed in Codemagic run 31)
+- `build-engine.sh` writes `mac/build/dist/THIRD-PARTY-NOTICES.txt` verbatim from the licence files of the exact
+  sources it builds: libre and baresip (BSD-3), Opus (BSD-3 + patent licences), webrtc-audio-processing (BSD-3 + the
+  WebRTC patent grant; kept with the cached library in `mac/build/deps`), OpenSSL (its copyright lines + Apache-2.0),
+  Abseil (Apache-2.0, same text), then the app's GPL-3.0 text; `mac/notices/header.txt` opens it (GPL statement, source
+  link, list, brand assets not licensed). The script fails if a notice is missing. project.yml bundles the file;
+  `build-app.sh` fails if the app's copy differs from the engine's.
+- App: Settings > About tab (as Windows' Settings > About): app name, version and build, "free software,
+  GPL-3.0-or-later", source code link, ivr.top, and "Third-party licenses" (a read-only, selectable, left-to-right text
+  view in a sheet). 9 new strings (Mac 296, Windows still 455).
+- Checked locally: the notices section of the script run on Windows with the real licence files (1078 lines).
+  Codemagic run 31 (commit 43ced91): notices written (1078 lines), engine tests 98/98, Core 101/101, app build passed
+  with the notices check. Not yet looked at on a Mac.
+
 ## 2026-12-09 – macOS: echo cancellation (WebRTC AEC3) (passed in Codemagic run 30)
 - Owner's choice: WebRTC's echo canceller (not Apple's VoiceProcessingIO, which baresip uses only on iOS and which
   could not be tested without a Mac). baresip's `webrtc_aec` audio filter with webrtc-audio-processing 1.3
@@ -32,8 +46,7 @@
   the module built universal with clang, the symbol checks found `webrtc_aec` and the canceller; engine tests 98/98 on
   the Mac with [19] echo −18.1 → −82.1 dBFS (about 64 dB removed), alice's voice −18.1 → −12.4 dBFS; Core 101/101;
   app build passed.
-- Licences: LICENSING.md lists the Mac engine's libraries; the app still needs an acknowledgements screen for the
-  BSD / Apache notices before the App Store release.
+- Licences: LICENSING.md lists the Mac engine's libraries; their notices are in Settings > About (Codemagic run 31).
 
 ## 2026-12-09 – macOS: "Also ring on the headset" (passed in Codemagic run 28)
 - Codemagic run 28 of `macos` (commit 5d920a6) passed every step: Core tests 100/100 (the two new ones included),
