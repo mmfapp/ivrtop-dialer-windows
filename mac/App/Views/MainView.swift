@@ -444,6 +444,11 @@ struct CallView: View {
                     Text(verbatim: duration(from: answered, to: ctx.date)).font(.title3.monospacedDigit()).ltr()
                 }
             }
+            if call.isRecording && call.state != .ended {
+                Label("Call_Recording_Mac", systemImage: "record.circle.fill")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Brand.hangupRed)
+            }
             if call.state == .incomingRinging {
                 HStack(spacing: 16) {
                     Button { model.hangup() } label: { Label("Call_Decline", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
@@ -467,6 +472,11 @@ struct CallView: View {
                         }
                         Button { model.toggleHold() } label: {
                             Label(LocalizedStringKey(call.state == .localHold ? "Call_Resume" : "Call_Hold"), systemImage: call.state == .localHold ? "play.fill" : "pause.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        Button { model.toggleRecording() } label: {
+                            Label(LocalizedStringKey(call.isRecording ? "Call_StopRecording_Mac" : "Call_Record"),
+                                  systemImage: call.isRecording ? "stop.circle" : "record.circle")
                                 .frame(maxWidth: .infinity)
                         }
                     }

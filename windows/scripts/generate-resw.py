@@ -573,6 +573,14 @@ mac('Settings_EchoTestFailed_Mac', 'לא ניתן לפתוח את המיקרופ
     'The microphone or the speaker could not be opened. Check that they are connected and try again.')
 mac('Settings_MicDenied_Mac', 'לחייגן אין גישה למיקרופון, והצד השני לא ישמע אתכם. אפשר לאשר אותה בהגדרות המערכת > פרטיות ואבטחה > מיקרופון.',
     'The dialer has no access to the microphone, so the other side will not hear you. You can allow it in System Settings > Privacy & Security > Microphone.')
+# Call recording (one WAV with both sides, as Windows; the files stay on the Mac)
+mac('Call_Record', win='Call_RecordLabel.Text')
+mac('Call_StopRecording_Mac', 'עצירת ההקלטה', 'Stop recording')
+mac('Call_Recording_Mac', 'מקליט', 'Recording')
+mac('Call_RecordFailed_Mac', 'לא ניתן להתחיל את ההקלטה.', 'The recording could not start.')
+mac('Settings_Recordings_Mac', 'הקלטות שיחה', 'Call recordings')
+mac('Settings_RecordingsHint_Mac', 'נשמרות רק במחשב הזה, בתיקייה של החייגן.', "Kept only on this Mac, in the dialer's folder.")
+mac('Settings_ShowRecordings_Mac', 'הצגה ב-Finder', 'Show in Finder')
 # About tab (Settings > About): the same entries as Windows' Settings > About, plus the GPL and source code line.
 for k, win in [('Settings_About', 'Settings_About.Text'), ('Settings_AboutTitle', 'AppTitle.Text'),
                ('Settings_Licenses', 'Settings_Licenses.Header'), ('Settings_Website', 'Settings_Website.Header'),

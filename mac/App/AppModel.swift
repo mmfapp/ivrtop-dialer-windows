@@ -12,6 +12,7 @@ struct CallSnapshot: Equatable {
     let state: CallState
     let direction: CallDirection
     let isMuted: Bool
+    let isRecording: Bool
     let answeredAt: Date?
 
     init(_ s: CallSession) {
@@ -21,6 +22,7 @@ struct CallSnapshot: Equatable {
         state = s.state
         direction = s.direction
         isMuted = s.isMuted
+        isRecording = s.isRecording
         answeredAt = s.answeredAt
     }
 }
@@ -669,6 +671,51 @@ final class AppModel: ObservableObject {
         publish(s)
     }
 
+    /// Where call recordings go: "IVRTOP Recordings" in the app's Documents (inside the sandbox container; Settings >
+    /// General shows it in Finder). Only on this Mac: nothing is uploaded.
+    static var recordingsFolder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("IVRTOP Recordings", isDirectory: true)
+    }
+
+    /// Starts or stops recording the front call (one WAV with both sides, as Windows). The engine ends the recording
+    /// when the call ends.
+    func toggleRecording() {
+        guard let s = currentSession(), s.engineCallHandle >= 0, s.isLive else { return }
+        let handle = Int32(s.engineCallHandle)
+        if s.isRecording {
+            engine.stopRecording(handle)
+            s.isRecording = false
+            publish(s)
+            return
+        }
+        let folder = Self.recordingsFolder
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            AppLog.warning("recordings folder: \(error.localizedDescription)")
+            notice = "Call_RecordFailed_Mac"
+            return
+        }
+        let name = RecordingName.make(number: s.remoteNumber, direction: s.direction, at: Date())
+        let url = RecordingName.unique(name, in: folder) { FileManager.default.fileExists(atPath: $0.path) }
+        s.isRecording = true   // at once, so a second click does not start another one
+        publish(s)
+        engine.startRecording(handle, path: url.path) { [weak self] err in
+            guard let self, err != 0 else { return }
+            AppLog.warning("recording not started: \(SipEngine.errorText(err))")
+            s.isRecording = false
+            self.publish(s)
+            self.notice = "Call_RecordFailed_Mac"
+        }
+    }
+
+    func showRecordings() {
+        let folder = Self.recordingsFolder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
     /// Puts every other call that is talking on hold (re-INVITE), before answering or resuming a call.
     private func holdOthers(than id: UUID) {
         for other in [focus.focused, focus.other].compactMap({ $0 }) where other != id {
@@ -1060,6 +1107,7 @@ final class AppModel: ObservableObject {
             }
         }
         if change.to == .ended {
+            s.isRecording = false   // the engine closed the file with the call
             if transferRequest?.callId == s.id { transferRequest = nil }
             if let original = followedTransfers.removeValue(forKey: s.id),
                let o = fsm.find(original), o.state == .transferring {

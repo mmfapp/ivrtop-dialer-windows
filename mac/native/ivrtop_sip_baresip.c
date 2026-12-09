@@ -137,6 +137,7 @@ static void          buddy_queue(ivr_buddy *b);
 static struct sipsub *subs_drop(struct sipsub *sub);
 static thrd_t        g_thread;
 static mtx_t         g_start_mtx;
+static mtx_t         g_rec_mtx;     /* call recording (below): the audio threads and the API */
 static cnd_t         g_start_cnd;
 static int           g_started;     /* 0 = starting, 1 = running, -1 = failed */
 static int           g_start_err;
@@ -162,6 +163,8 @@ static void wake_handler(int id, void *data, void *arg)
 
 static void echo_stop(void);             /* microphone level and echo test, below */
 static void level_filter_register(int on);
+static void rec_filter_register(int on); /* call recording, below */
+static void rec_close(int call_id);
 
 static void emit_log(int level, const char *msg)
 {
@@ -515,6 +518,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
             if (txt && strcmp(txt, "Call transfered") == 0 && g_cb.on_transfer_status)
                 g_cb.on_transfer_status(id, 200, 1);
             closed_status(id, txt, &code, &reason);
+            rec_close(id);          /* the WAV gets its sizes now */
             report_call_state(id, ST_DISCONNECTED, code, reason);
             g_call[id].used = 0;    /* baresip frees the call right after this event */
             g_call[id].call = NULL;
@@ -578,6 +582,7 @@ static int engine_thread(void *arg)
     err = conf_modules();
     if (err) goto out;
     audio_processing_apply();
+    rec_filter_register(1);   /* after the echo canceller: records the microphone as the far end hears it */
 
  out:
     if (!err) g_running = 1;   /* set before ivr_init returns, or API calls race with startup */
@@ -609,6 +614,7 @@ static int engine_thread(void *arg)
     bevent_unregister(event_handler);
     echo_stop();
     level_filter_register(0);
+    rec_filter_register(0);   /* closes open recordings */
 #ifdef IVR_SPIKE_TRACE
     test_echo_register(0);
 #endif
@@ -697,6 +703,7 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     /* TODO(spike): nameservers -> dns_server, stun_servers, ipv6, audio_flags/EC */
 
     mtx_init(&g_start_mtx, mtx_plain);
+    mtx_init(&g_rec_mtx, mtx_plain);
     cnd_init(&g_start_cnd);
     g_started = 0;
 
@@ -1190,8 +1197,207 @@ IVR_API int IVR_CALL ivr_call_get_stats(int call_id, ivr_call_stats *out)
     return err;
 }
 
-IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path) { (void)call_id; (void)wav_path; return IVR_E_NOTSUP; }
-IVR_API int IVR_CALL ivr_call_record_stop(int call_id) { (void)call_id; return IVR_E_NOTSUP; }
+/* ------------------------------------------------------------------ call recording
+ *
+ * Like pjsua's recorder on Windows: one WAV file (16-bit PCM, the call's codec rate, mono) with both sides mixed.
+ * The "ivrrec" audio filter, registered after the echo canceller, sees the microphone after echo cancellation
+ * (encoder side, also silence while muted) and the far end as decoded (decoder side). The microphone's frames set the
+ * pace: each one is mixed with the same amount of far-end audio from a small buffer (silence if none came, e.g. on
+ * hold) and written. Recording ends with ivr_call_record_stop or when the call closes; the WAV header gets its sizes
+ * then. The filter runs on the audio threads: everything here is under g_rec_mtx, and does no work for calls that are
+ * not being recorded. If the codec's rate or channels change mid-call, writing stops (the file stays valid).
+ */
+#define IVR_REC_MAX_SAMPC  (48000 / 1000 * 60 * 2)   /* one frame: up to 60 ms at 48 kHz, stereo */
+#define IVR_REC_DATA_MAX   0x7FFFFF00u                /* WAV limit (sizes are 32-bit); about 6 h at 48 kHz */
+
+typedef struct ivr_rec {
+    const struct audio *au;          /* the recorded call's audio; NULL = not recording */
+    FILE          *f;
+    uint32_t       srate;            /* set by the first microphone frame */
+    uint8_t        ch;
+    uint32_t       data_bytes;
+    int            stopped;          /* rate changed, write failed or too long: keep the file, write no more */
+    struct aubuf  *farbuf;           /* far-end frames waiting to be mixed in ("far" is a Windows macro) */
+} ivr_rec;
+
+static ivr_rec  g_rec[IVR_MAX_CALLS];   /* index = call id */
+static int16_t  g_rec_far[IVR_REC_MAX_SAMPC];
+static int16_t  g_rec_mix[IVR_REC_MAX_SAMPC];
+
+static void put_le32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static void put_le16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+
+static int wav_header_write(FILE *f, uint32_t srate, uint8_t ch, uint32_t data_bytes)
+{
+    uint8_t h[44];
+    memcpy(h, "RIFF", 4); put_le32(h + 4, 36 + data_bytes); memcpy(h + 8, "WAVEfmt ", 8);
+    put_le32(h + 16, 16); put_le16(h + 20, 1); put_le16(h + 22, ch);
+    put_le32(h + 24, srate); put_le32(h + 28, srate * ch * 2); put_le16(h + 32, (uint16_t)(ch * 2)); put_le16(h + 34, 16);
+    memcpy(h + 36, "data", 4); put_le32(h + 40, data_bytes);
+    if (fseek(f, 0, SEEK_SET) != 0) return EIO;
+    return fwrite(h, 1, sizeof(h), f) == sizeof(h) ? 0 : EIO;
+}
+
+/* under g_rec_mtx */
+static void rec_close_locked(ivr_rec *r)
+{
+    if (r->f) {
+        /* no microphone frame came: an empty but valid file */
+        (void)wav_header_write(r->f, r->srate ? r->srate : 8000, r->ch ? r->ch : 1, r->data_bytes);
+        fclose(r->f);
+    }
+    r->farbuf = mem_deref(r->farbuf);
+    memset(r, 0, sizeof(*r));
+}
+
+static void rec_close(int call_id)
+{
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS) return;
+    mtx_lock(&g_rec_mtx);
+    if (g_rec[call_id].au) rec_close_locked(&g_rec[call_id]);
+    mtx_unlock(&g_rec_mtx);
+}
+
+/* under g_rec_mtx */
+static ivr_rec *rec_find(const struct audio *au)
+{
+    if (!au) return NULL;
+    for (int i = 0; i < IVR_MAX_CALLS; i++)
+        if (g_rec[i].au == au && !g_rec[i].stopped) return &g_rec[i];
+    return NULL;
+}
+
+struct rec_enc { struct aufilt_enc_st af; const struct audio *au; };
+struct rec_dec { struct aufilt_dec_st af; const struct audio *au; };
+
+static void rec_enc_destructor(void *arg) { list_unlink(&((struct rec_enc *)arg)->af.le); }
+static void rec_dec_destructor(void *arg) { list_unlink(&((struct rec_dec *)arg)->af.le); }
+
+static int rec_encupd(struct aufilt_enc_st **stp, void **ctx, const struct aufilt *af,
+                      struct aufilt_prm *prm, const struct audio *au)
+{
+    struct rec_enc *st;
+    (void)ctx;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;   /* skipped (baresip-webrtc-aec.patch): no recording */
+    st = mem_zalloc(sizeof(*st), rec_enc_destructor);
+    if (!st) return ENOMEM;
+    st->au = au;
+    *stp = (struct aufilt_enc_st *)st;
+    return 0;
+}
+
+static int rec_decupd(struct aufilt_dec_st **stp, void **ctx, const struct aufilt *af,
+                      struct aufilt_prm *prm, const struct audio *au)
+{
+    struct rec_dec *st;
+    (void)ctx;
+    if (!stp || !af || !prm) return EINVAL;
+    if (*stp) return 0;
+    if (prm->fmt != AUFMT_S16LE) return ENOTSUP;
+    st = mem_zalloc(sizeof(*st), rec_dec_destructor);
+    if (!st) return ENOMEM;
+    st->au = au;
+    *stp = (struct aufilt_dec_st *)st;
+    return 0;
+}
+
+/* the far end: kept until the microphone's next frame takes it */
+static int rec_decode(struct aufilt_dec_st *st, struct auframe *af)
+{
+    ivr_rec *r;
+    if (af->fmt != AUFMT_S16LE || !af->sampc) return 0;
+    mtx_lock(&g_rec_mtx);
+    r = rec_find(((struct rec_dec *)st)->au);
+    if (r && r->srate == af->srate && r->ch == af->ch) {
+        if (!r->farbuf) {
+            size_t ms20 = (size_t)af->srate * af->ch * 2 / 50;   /* bytes in 20 ms */
+            (void)aubuf_alloc(&r->farbuf, ms20 * 2, ms20 * 15);  /* starts after 40 ms, drops beyond 300 ms */
+        }
+        if (r->farbuf) (void)aubuf_write_auframe(r->farbuf, af);
+    }
+    mtx_unlock(&g_rec_mtx);
+    return 0;
+}
+
+/* the microphone (after the echo canceller): mixed with the far end and written */
+static int rec_encode(struct aufilt_enc_st *st, struct auframe *af)
+{
+    ivr_rec *r;
+    const int16_t *mic = af->sampv;
+    size_t bytes;
+    if (af->fmt != AUFMT_S16LE || !af->sampc) return 0;
+    mtx_lock(&g_rec_mtx);
+    r = rec_find(((struct rec_enc *)st)->au);
+    if (!r) goto out;
+    if (!r->srate) { r->srate = af->srate; r->ch = af->ch; }
+    bytes = af->sampc * 2;
+    if (r->srate != af->srate || r->ch != af->ch || af->sampc > IVR_REC_MAX_SAMPC
+        || r->data_bytes + bytes > IVR_REC_DATA_MAX) {
+        r->stopped = 1;
+        goto out;
+    }
+    memset(g_rec_far, 0, bytes);
+    if (r->farbuf) {
+        struct auframe fa;
+        auframe_init(&fa, AUFMT_S16LE, g_rec_far, af->sampc, af->srate, af->ch);
+        aubuf_read_auframe(r->farbuf, &fa);   /* silence when nothing is waiting */
+    }
+    for (size_t i = 0; i < af->sampc; i++) {
+        int v = mic[i] + g_rec_far[i];
+        g_rec_mix[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    if (fwrite(g_rec_mix, 1, bytes, r->f) != bytes) r->stopped = 1;
+    else r->data_bytes += (uint32_t)bytes;
+ out:
+    mtx_unlock(&g_rec_mtx);
+    return 0;
+}
+
+static struct aufilt g_rec_filt = {
+    .name = "ivrrec", .encupdh = rec_encupd, .ench = rec_encode, .decupdh = rec_decupd, .dech = rec_decode
+};
+
+static void rec_filter_register(int on)
+{
+    if (on) aufilt_register(baresip_aufiltl(), &g_rec_filt);
+    else {
+        aufilt_unregister(&g_rec_filt);
+        for (int i = 0; i < IVR_MAX_CALLS; i++) rec_close(i);
+    }
+}
+
+IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path)
+{
+    struct call *c;
+    struct audio *au;
+    FILE *f = NULL;
+    int err = 0;
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (!wav_path || !*wav_path) return EINVAL;
+    re_thread_enter();
+    c = call_get(call_id);
+    au = c ? call_audio(c) : NULL;
+    if (!au) { err = EINVAL; goto out; }
+    mtx_lock(&g_rec_mtx);
+    if (g_rec[call_id].au) err = EALREADY;
+    else if (!(f = fopen(wav_path, "wb"))) err = errno ? errno : EIO;
+    else if ((err = wav_header_write(f, 8000, 1, 0)) != 0) { fclose(f); remove(wav_path); }   /* sizes at the end */
+    else { g_rec[call_id].au = au; g_rec[call_id].f = f; }
+    mtx_unlock(&g_rec_mtx);
+ out:
+    re_thread_leave();
+    return err;
+}
+
+IVR_API int IVR_CALL ivr_call_record_stop(int call_id)
+{
+    if (!engine_ready()) return IVR_E_NOT_INIT;
+    if (call_id < 0 || call_id >= IVR_MAX_CALLS) return EINVAL;
+    rec_close(call_id);   /* not recording: nothing to do, as on Windows */
+    return 0;
+}
 
 /* ------------------------------------------------------------------ audio devices
  *

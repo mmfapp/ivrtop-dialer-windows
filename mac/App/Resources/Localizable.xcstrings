@@ -936,6 +936,57 @@
         }
       }
     },
+    "Call_Record": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקלטה"
+          }
+        }
+      }
+    },
+    "Call_RecordFailed_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not start."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להתחיל את ההקלטה."
+          }
+        }
+      }
+    },
+    "Call_Recording_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקליט"
+          }
+        }
+      }
+    },
     "Call_RemoteHold": {
       "extractionState": "manual",
       "localizations": {
@@ -983,6 +1034,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "מצלצל…"
+          }
+        }
+      }
+    },
+    "Call_StopRecording_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop recording"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עצירת ההקלטה"
           }
         }
       }
@@ -4489,6 +4557,40 @@
         }
       }
     },
+    "Settings_RecordingsHint_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept only on this Mac, in the dialer's folder."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נשמרות רק במחשב הזה, בתיקייה של החייגן."
+          }
+        }
+      }
+    },
+    "Settings_Recordings_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call recordings"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקלטות שיחה"
+          }
+        }
+      }
+    },
     "Settings_RingBoth": {
       "extractionState": "manual",
       "localizations": {
@@ -4587,6 +4689,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "צלצול"
+          }
+        }
+      }
+    },
+    "Settings_ShowRecordings_Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגה ב-Finder"
           }
         }
       }

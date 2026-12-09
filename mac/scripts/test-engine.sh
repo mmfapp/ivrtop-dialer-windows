@@ -311,6 +311,30 @@ check "echo heard without EC"                awk "BEGIN { exit !(\"$OFF_E\" != \
 check "echo removed with EC (30 dB or more)" awk "BEGIN { exit !(\"$ON_E\" != \"\" && \"$OFF_E\" != \"\" && $ON_E + 0 < $OFF_E - 30) }"
 check "alice's voice kept with EC (6 dB)"    awk "BEGIN { exit !(\"$ON_N\" != \"\" && \"$OFF_N\" != \"\" && $ON_N + 0 > $OFF_N - 6) }"
 
+echo "[20] call recording: one WAV with both sides (bob 440 Hz, alice's microphone 1000 Hz); stopped by the user, by the"
+echo "     hang-up, and while muted (no microphone in the file); refused without a call and when already recording"
+mkdir -p "$LOGS/rec-a" "$LOGS/rec-b"
+( cd "$LOGS/rec-b" && export IVR_TEST_TONE=440 && printf "x\nw 4000\na\nw 20000\nq\n" \
+    | limit 30 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/rec.bob.log" 2>&1 ) &
+bob=$!
+sleep 1
+( cd "$LOGS/rec-a" && export IVR_TEST_TONE=1000 \
+    && printf "x\nW early.wav\nw 800\nc sip:bob@$IP:5092\nw 5500\nW rec1.wav\nW again.wav\nw 4000\nZ\nw 500\nW rec2.wav\nm\nw 3000\nm\nZ\nW rec3.wav\nw 2500\nh\nw 1000\nq\n" \
+    | limit 30 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/rec.alice.log" 2>&1 )
+wait "$bob" 2>/dev/null
+RA="$LOGS/rec.alice.log"
+wav_info() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --info 2>/dev/null; }
+wav_db() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --last 2 "$2" 2>/dev/null | awk '{print $2}'; }
+secs() { wav_info "$1" | sed -n 's/.*seconds=\([0-9.]*\).*/\1/p'; }
+R1F="$(wav_db rec1.wav 440)"; R1N="$(wav_db rec1.wav 1000)"; R2F="$(wav_db rec2.wav 440)"; R2N="$(wav_db rec2.wav 1000)"
+echo "  rec1 $(wav_info rec1.wav) far ${R1F:-?} mic ${R1N:-?} dBFS; rec2 (muted) far ${R2F:-?} mic ${R2N:-?}; rec3 $(wav_info rec3.wav)"
+check "refused without a call, and twice"    bash -c "[ \$(grep -ac '! record failed' '$RA') = 2 ] && [ \$(grep -ac '^record=1' '$RA') = 3 ] && [ ! -e '$LOGS/rec-a/early.wav' ] && [ ! -e '$LOGS/rec-a/again.wav' ]"
+check "stopped recording: complete WAV, ~4 s" bash -c "wav_info() { python3 -I '$ROOT/mac/scripts/wav_tones.py' \"\$1\" --info; }; wav_info '$LOGS/rec-a/rec1.wav' | grep -q 'rate=48000 channels=1 complete=1'"
+check "length follows the call (3.5-5 s)"   awk "BEGIN { s = \"$(secs rec1.wav)\" + 0; exit !(s >= 3.5 && s <= 5) }"
+check "both sides in the file"              awk "BEGIN { exit !(\"$R1F\" != \"\" && \"$R1N\" != \"\" && $R1F + 0 > -24 && $R1N + 0 > -24) }"
+check "muted: far end only"                 awk "BEGIN { exit !(\"$R2F\" != \"\" && \"$R2N\" != \"\" && $R2F + 0 > -24 && $R2N + 0 < -60) }"
+check "hang-up ends it: complete WAV"       bash -c "python3 -I '$ROOT/mac/scripts/wav_tones.py' '$LOGS/rec-a/rec3.wav' --info | grep -q 'complete=1' && grep -aq 'DISCONNECTED last=200' '$RA'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

@@ -78,6 +78,12 @@ struct GeneralSettingsView: View {
                 }
             }
             Section("Settings_Privacy") {
+                LabeledContent {
+                    Button("Settings_ShowRecordings_Mac") { model.showRecordings() }
+                } label: {
+                    Text("Settings_Recordings_Mac")
+                    Text("Settings_RecordingsHint_Mac")
+                }
                 LabeledContent("Settings_ClearHistory") {
                     Button("Settings_ClearHistoryButton", role: .destructive) { confirmClear = true }
                         .disabled(model.history.isEmpty)

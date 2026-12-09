@@ -21,6 +21,7 @@ public final class CallSession: Identifiable {
 
     public var sipCallId: String?
     public var isMuted = false
+    public var isRecording = false
     public var hangupRequestedLocally = false
 
     init(accountId: UUID, direction: CallDirection, remoteUri: String, remoteNumber: String, remoteDisplayName: String?) {

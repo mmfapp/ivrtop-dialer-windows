@@ -169,6 +169,17 @@ final class SipEngine {
         }
     }
 
+    /// Records the call (both sides, one WAV) to `path`; the engine closes the file when the call ends. completion gets
+    /// the engine error, on the main queue.
+    func startRecording(_ call: Int32, path: String, completion: @escaping (Int32) -> Void) {
+        queue.async {
+            let err = path.withCString { ivr_call_record_start(call, $0) }
+            DispatchQueue.main.async { completion(err) }
+        }
+    }
+
+    func stopRecording(_ call: Int32) { run { ivr_call_record_stop(call) } }
+
     /// Blind transfer (REFER). completion gets 0 when the REFER was sent; the result arrives as `.transfer` events.
     func transfer(_ call: Int32, to uri: String, completion: @escaping (Int32) -> Void) {
         queue.async {

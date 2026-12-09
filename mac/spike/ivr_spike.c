@@ -248,8 +248,10 @@ int main(int argc, char **argv)
         }
         case 'L': printf("[level] %d\n", ivr_audio_capture_level()); break;
         case 'P': check("audio processing", ivr_audio_set_processing(atoi(arg), 0)); printf("processing=%d\n", atoi(arg)); break;
+        case 'W': { int e = ivr_call_record_start(g_call, arg); check("record", e); if (!e) printf("record=1\n"); break; }
+        case 'Z': check("record stop", ivr_call_record_stop(g_call)); printf("record=0\n"); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> w<ms> q\n");
+        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
         }
     }
 done:

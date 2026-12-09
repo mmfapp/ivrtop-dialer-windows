@@ -1,6 +1,10 @@
-"""wav_tones.py - level of given tones in a WAV file (engine test [19], echo cancellation).
+"""wav_tones.py - level of given tones in a WAV file (engine tests [19] echo cancellation, [20] call recording).
 
     python3 -I mac/scripts/wav_tones.py FILE.wav [--last SECONDS] FREQ [FREQ ...]
+    python3 -I mac/scripts/wav_tones.py FILE.wav --info
+
+--info prints "seconds=S rate=R channels=C complete=1|0": complete=1 when the header's data size matches the file
+(the recorder wrote the sizes when it stopped).
 
 Prints one line "FREQ LEVEL" per frequency: the tone's level in dBFS (0 = a full-scale sine) over the last SECONDS of
 the file (default 3), measured with the Goertzel algorithm. 16-bit PCM only; channels are averaged.
@@ -36,9 +40,20 @@ def tone_levels(path, freqs, last):
     return out
 
 
+def wav_info(path):
+    import os
+    with wave.open(path, 'rb') as w:
+        rate, ch, n, width = w.getframerate(), w.getnchannels(), w.getnframes(), w.getsampwidth()
+    complete = os.path.getsize(path) == 44 + n * ch * width
+    return 'seconds=%.2f rate=%d channels=%d complete=%d' % (n / rate if rate else 0.0, rate, ch, int(complete))
+
+
 def main(argv):
     last = 3.0
     args = argv[1:]
+    if len(args) == 2 and args[1] == '--info':
+        print(wav_info(args[0]))
+        return
     if '--last' in args:
         i = args.index('--last')
         last = float(args[i + 1])
