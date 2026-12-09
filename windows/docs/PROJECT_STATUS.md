@@ -10,6 +10,24 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-09 – macOS: call recording (passed in Codemagic run 32)
+- Engine: `ivr_call_record_start` / `ivr_call_record_stop` (they existed and returned NOTSUP: no ABI change) through a
+  new "ivrrec" audio filter, registered after the echo canceller. Like pjsua's recorder on Windows: one WAV, 16-bit PCM,
+  the codec's rate, mono, both sides mixed. The microphone is taken as the far end hears it (after echo cancellation;
+  silence while muted; Windows records the microphone even when muted), the far end as decoded; the microphone's frames
+  set the pace and the far end waits in a small buffer (silence if none came). The WAV header gets its sizes on stop or
+  when the call closes. A second start returns EALREADY; no call returns EINVAL. A mid-call change of codec rate stops
+  writing (the file stays valid). If the microphone stops sending frames (e.g. during a hold), the file does not grow
+  for that time.
+- App: Record / Stop recording on the call screen (next to Mute and Hold) and a red "Recording" line under the timer.
+  Files go to "IVRTOP Recordings" in the app's Documents (inside the sandbox container), named like Windows
+  (`RecordingName`: date_in|out_number.wav, ASCII letters and digits of the number only, never overwritten); Settings >
+  General > Privacy has "Show in Finder". Core tests `RecordingTests` (3). 7 new strings (Mac 303, Windows still 455).
+- Engine test [20] (spike `W <wav>` / `Z`, `wav_tones.py --info`): bob 440 Hz, alice's microphone 1000 Hz. Locally on
+  Windows and in Codemagic run 32 (commit e1f342f): stopped by the user 4.00 s, complete header, far end −12.1 and
+  microphone −12.0 dBFS; muted: far end −12.1, microphone −116.3; ended by the hang-up: complete; refused without a call
+  and when already recording. Engine tests 104/104, Core 104/104, app build passed. Not yet tried in the app on a Mac.
+
 ## 2026-12-09 – macOS: Settings > About and the third-party licence notices (passed in Codemagic run 31)
 - `build-engine.sh` writes `mac/build/dist/THIRD-PARTY-NOTICES.txt` verbatim from the licence files of the exact
   sources it builds: libre and baresip (BSD-3), Opus (BSD-3 + patent licences), webrtc-audio-processing (BSD-3 + the
