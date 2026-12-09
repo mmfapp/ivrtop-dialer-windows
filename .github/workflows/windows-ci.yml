@@ -39,6 +39,24 @@ jobs:
           path: windows/build/pjproject/out/${{ matrix.arch }}
           key: pjsip-2.15.1-opus-1.5.2-${{ matrix.arch }}-${{ hashFiles('windows/src/IVRTOP.Dialer.Native/native/config_site.h', 'windows/scripts/build-pjsip.ps1') }}
 
+      # The runner's Visual Studio 2026 has the v143 (VS 2022) toolset for x64 only; its v145 ARM64 compiler
+      # crashed (0xC0000005) in pjsua_lib. Add the v143 ARM64 tools matching the installed v143 x64 component,
+      # so ARM64 builds with the same compiler as x64 and the release (scripts/vc-toolset.ps1 prefers v143).
+      - name: Install MSVC v143 ARM64 tools
+        if: matrix.arch == 'ARM64' && steps.pjcache.outputs.cache-hit != 'true'
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -property installationPath
+          $ids = @((& $vswhere -latest -include packages -format json | ConvertFrom-Json)[0].packages.id)
+          $ids | Where-Object { $_ -match '^Microsoft\.VisualStudio\.Component\.VC\.(14\.|v14|Tools)' } | Sort-Object | Write-Host
+          $x64 = $ids | Where-Object { $_ -match '^Microsoft\.VisualStudio\.Component\.VC\.14\.4\d\.17\.\d+\.x86\.x64$' } | Sort-Object | Select-Object -Last 1
+          if (-not $x64) { throw 'No MSVC v143 x64 component found on the runner' }
+          $arm = $x64 -replace '\.x86\.x64$', '.ARM64'
+          Write-Host "Adding $arm (matches $x64)"
+          $p = Start-Process "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe" -Wait -PassThru `
+            -ArgumentList 'modify', '--installPath', "`"$vs`"", '--add', $arm, '--quiet', '--norestart', '--nocache'
+          if ($p.ExitCode -notin 0, 3010) { throw "vs_installer failed with exit code $($p.ExitCode)" }
+
       - name: Build pjproject (native SIP engine)
         if: steps.pjcache.outputs.cache-hit != 'true'
         run: ./scripts/build-pjsip.ps1 -Arch ${{ matrix.arch }}
