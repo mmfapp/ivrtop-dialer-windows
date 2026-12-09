@@ -1,0 +1,19 @@
+{
+  "solution": {
+    "path": "IVRTOP.Dialer.sln",
+    "projects": [
+      "src\\IVRTOP.Dialer.App\\IVRTOP.Dialer.App.csproj",
+      "src\\IVRTOP.Dialer.Domain\\IVRTOP.Dialer.Domain.csproj",
+      "src\\IVRTOP.Dialer.Core\\IVRTOP.Dialer.Core.csproj",
+      "src\\IVRTOP.Dialer.Infrastructure\\IVRTOP.Dialer.Infrastructure.csproj",
+      "src\\IVRTOP.Dialer.Security\\IVRTOP.Dialer.Security.csproj",
+      "src\\IVRTOP.Dialer.Native\\IVRTOP.Dialer.Native.csproj",
+      "src\\IVRTOP.Dialer.Sip\\IVRTOP.Dialer.Sip.csproj",
+      "src\\IVRTOP.Dialer.Audio\\IVRTOP.Dialer.Audio.csproj",
+      "src\\IVRTOP.Dialer.Notifications\\IVRTOP.Dialer.Notifications.csproj",
+      "src\\IVRTOP.Dialer.Integrations\\IVRTOP.Dialer.Integrations.csproj",
+      "src\\IVRTOP.Dialer.DesignSystem\\IVRTOP.Dialer.DesignSystem.csproj",
+      "tests\\IVRTOP.Dialer.Tests\\IVRTOP.Dialer.Tests.csproj"
+    ]
+  }
+}

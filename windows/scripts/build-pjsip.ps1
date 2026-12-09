@@ -37,6 +37,8 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $msbuild = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 if (-not $msbuild) { throw 'MSBuild with C++ tools not found (install VS 2022 / Build Tools with the C++ workload).' }
+. (Join-Path $PSScriptRoot 'vc-toolset.ps1')
+$toolset = Get-VcToolset $msbuild $Arch
 
 # ---- libopus (BSD-3) ----
 $opusDir = Join-Path $WorkDir 'opus'
@@ -68,7 +70,7 @@ Copy-Item (Join-Path $opusDir 'include\*.h') $opusInc -Force
 # executables are skipped: pjmedia's opus.c requests "libopus.a" via #pragma comment(lib), which only
 # our own DLL link resolves (see the copy below).
 $sln = Join-Path $pjDir 'pjproject-vs14.sln'
-Invoke-Native $msbuild @($sln, '/m', '/v:minimal', '/t:libpjproject', '/p:Configuration=Release', "/p:Platform=$Arch", '/p:PlatformToolset=v143', '/p:WindowsTargetPlatformVersion=10.0')
+Invoke-Native $msbuild @($sln, '/m', '/v:minimal', '/t:libpjproject', '/p:Configuration=Release', "/p:Platform=$Arch", "/p:PlatformToolset=$toolset", '/p:WindowsTargetPlatformVersion=10.0')
 
 # ---- layout: out/<Arch>/include + lib ----
 $out = Join-Path $pjDir "out\$Arch"

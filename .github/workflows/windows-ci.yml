@@ -48,7 +48,8 @@ jobs:
 
       - name: Vulnerable / deprecated dependency check
         run: |
-          dotnet list IVRTOP.Dialer.sln package --vulnerable --include-transitive 2>&1 | Tee-Object vuln.txt
+          Get-ChildItem src, tests -Recurse -Filter *.csproj | ForEach-Object {
+            dotnet list $_.FullName package --vulnerable --include-transitive 2>&1 } | Tee-Object vuln.txt
           if (Select-String -Path vuln.txt -Pattern 'has the following vulnerable packages') { throw 'Vulnerable NuGet packages found' }
 
       - name: Upload test results

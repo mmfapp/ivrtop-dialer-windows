@@ -32,11 +32,15 @@ $msbuild = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Compo
 if (-not $SkipNative) {
     $pjOut = Join-Path $root "build\pjproject\out\$Arch\lib\pjproject.lib"
     if (-not (Test-Path $pjOut)) { & (Join-Path $PSScriptRoot 'build-pjsip.ps1') -Arch $Arch }
-    Invoke-Native $msbuild @((Join-Path $root 'src\IVRTOP.Dialer.Native\native\ivrtop_sip.vcxproj'), '/m', '/v:minimal', "/p:Configuration=$Configuration", "/p:Platform=$Arch", "/p:PjDir=$(Join-Path $root 'build\pjproject')")
+    . (Join-Path $PSScriptRoot 'vc-toolset.ps1')
+    $toolset = Get-VcToolset $msbuild $Arch
+    Invoke-Native $msbuild @((Join-Path $root 'src\IVRTOP.Dialer.Native\native\ivrtop_sip.vcxproj'), '/m', '/v:minimal', "/p:Configuration=$Configuration", "/p:Platform=$Arch", "/p:PlatformToolset=$toolset", "/p:PjDir=$(Join-Path $root 'build\pjproject')")
 }
 
-Invoke-Native dotnet @('restore', (Join-Path $root 'IVRTOP.Dialer.sln'), "-p:Platform=$Arch")
-Invoke-Native dotnet @('build', (Join-Path $root 'IVRTOP.Dialer.sln'), '-c', $Configuration, "-p:Platform=$Arch", "-p:IvrChannel=$Channel", '--no-restore', '-v', 'q')
+# The managed projects only: the dotnet CLI cannot build ivrtop_sip.vcxproj (MSB4278); MSBuild built it above.
+$managed = Join-Path $root 'IVRTOP.Dialer.Managed.slnf'
+Invoke-Native dotnet @('restore', $managed, "-p:Platform=$Arch")
+Invoke-Native dotnet @('build', $managed, '-c', $Configuration, "-p:Platform=$Arch", "-p:IvrChannel=$Channel", '--no-restore', '-v', 'q')
 
 if (-not $SkipTests -and $Arch -eq 'x64') {
     Invoke-Native dotnet @('test', (Join-Path $root 'tests\IVRTOP.Dialer.Tests\IVRTOP.Dialer.Tests.csproj'), '-c', $Configuration, "-p:Platform=$Arch", '--no-build', '--logger', 'trx;LogFileName=tests.trx')
