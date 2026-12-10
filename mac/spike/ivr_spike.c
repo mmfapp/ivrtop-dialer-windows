@@ -13,6 +13,7 @@
  *            y / n follow / decline a received REFER on the selected call (y selects the new call)
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
+ *            I <n> wait (at most 10 s) until the n-th incoming call has arrived (tests: no race with a slow peer)
  * When stdin is not a console (scripted test), the first stdin line is the password.
  */
 #include "ivrtop_sip.h"
@@ -38,6 +39,7 @@ static void msleep(int ms)   /* usleep() is only defined below 1 s by POSIX; the
 #endif
 
 static int g_acc = -1, g_call = -1, g_hold = 0, g_mute = 0, g_echo = 0;
+static volatile int g_incoming = 0;   /* incoming calls so far (command I) */
 static char g_domain[256], g_tp[8];
 
 static const char *st_name(int s)
@@ -53,6 +55,7 @@ static void IVR_CALL on_reg(int acc, int code, const char *reason, int expires, 
 static void IVR_CALL on_inc(int acc, int call, const char *remote, const char *cid, const char *pai, const char *ai, const char *pbx)
 {
     g_call = call;
+    g_incoming++;
     printf("[incoming] acc=%d call=%d from %s (Call-ID %s) - type a to answer\n", acc, call, remote, cid);
     printf("[incoming-hdrs] pai=[%s] alert=[%s] pbx=[%s]\n", pai ? pai : "(null)", ai ? ai : "(null)", pbx ? pbx : "(null)");
 }
@@ -234,6 +237,12 @@ int main(int argc, char **argv)
             break;
         }
         case 'w': msleep(atoi(arg)); break;
+        case 'I': {
+            int n = atoi(arg), waited = 0;
+            while (g_incoming < n && waited < 10000) { msleep(20); waited += 20; }
+            if (g_incoming < n) printf("! incoming call %d did not arrive\n", n);
+            break;
+        }
         case 'l': list_devices(); break;
         case 'R': check("audio refresh", ivr_audio_refresh()); list_devices(); break;
         case 'v': {

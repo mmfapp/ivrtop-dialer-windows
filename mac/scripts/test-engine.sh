@@ -176,7 +176,8 @@ check "exactly one final response"           test "$(grep -acE 'INVITE -> [2-6][
 
 echo "[12] call waiting: bob's call is held while alice answers carol, then resumed"
 mkdir -p "$LOGS/carol"
-( cd "$LOGS/alice" && printf "x\nw 3500\na\nw 3500\nk 0\no 1\nw 1500\nk 1\na\nw 3000\ns\nh\nw 1500\nk 0\no 0\nw 2500\ns\nh\nw 1500\nq\n" \
+# I <n>: alice answers each call once it has arrived (run 36: on a slow machine bob's INVITE came after a fixed wait)
+( cd "$LOGS/alice" && printf "x\nI 1\nw 500\na\nw 2500\nk 0\no 1\nI 2\nw 500\nk 1\na\nw 3000\ns\nh\nw 1500\nk 0\no 0\nw 2500\ns\nh\nw 1500\nq\n" \
     | limit 40 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/cw.alice.log" 2>&1 ) &
 alice=$!
 sleep 1
