@@ -35,6 +35,12 @@
   in the target URI); `IVR_NO_TEST_AUDIO=1` skips [18]-[22]. The spike sets `log_level` 3 and Opus first (both ignored
   by the baresip engine).
 - Result after the fixes (local, Windows engine, silent): **88/88 passed**, [18]-[22] skipped. Not yet against Asterisk.
+- CI: windows-ci run 48490487062 (commit 4c109f4, pjproject rebuilt for the new config_site): x64 and ARM64 passed.
+  Codemagic run 38 (same commit, Mac engine): 116/116, the script changes break nothing there.
+- windows-ci now runs the suite on the Windows engine (x64): `windows/scripts/build-engine-test.ps1` builds
+  `windows/build/engine-test/win_spike.exe` (null sound device, `/WX`), then Git Bash runs `test-engine.sh` with
+  `TEST_IP=127.0.0.1 PYTHON=python IVR_NO_TEST_AUDIO=1`; logs as the `engine-test-logs` artifact. The workflow also runs
+  on changes to `mac/spike/**` and `test-engine.sh`. Checked locally on 127.0.0.1: 88/88.
 
 ## 2026-12-10 – Windows: a received transfer (REFER) waits for the user, as on the Mac
 - Before: pjsua followed a REFER from the PBX by itself and dialed the target at once (against "no silent actions").

@@ -3,9 +3,9 @@ name: windows-ci
 on:
   push:
     branches: [main]
-    paths: ['windows/**', '.github/workflows/windows-ci.yml']
+    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', '.github/workflows/windows-ci.yml']
   pull_request:
-    paths: ['windows/**', '.github/workflows/windows-ci.yml']
+    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', '.github/workflows/windows-ci.yml']
 
 permissions:
   contents: read
@@ -63,6 +63,32 @@ jobs:
 
       - name: Build + test
         run: ./scripts/build.ps1 -Arch ${{ matrix.arch }} -Configuration Release -Channel Debug
+
+      # The engine test suite (two engines calling each other, BLF, MWI, transfers and the Fail2Ban stops against
+      # mac/spike/mock_pbx.py) on the Windows engine: ivr_spike.c built with ivrtop_sip.c and pjsua's null sound
+      # device (IVR_TEST_NULL_AUDIO), so the audio checks [18]-[22] are skipped. x64 only (it runs on the runner).
+      - name: Build the engine test program
+        if: matrix.arch == 'x64'
+        run: ./scripts/build-engine-test.ps1
+
+      - name: Engine tests (Windows engine against the mock PBX)
+        if: matrix.arch == 'x64'
+        shell: bash
+        working-directory: .
+        env:
+          IVR_TEST_AUDIO: '1'
+          IVR_NO_TEST_AUDIO: '1'
+          TEST_IP: 127.0.0.1
+          PYTHON: python
+        run: bash mac/scripts/test-engine.sh windows/build/engine-test/win_spike.exe
+
+      - name: Upload engine test logs
+        if: always() && matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-test-logs
+          path: mac/build/test-logs
+          if-no-files-found: ignore
 
       - name: Vulnerable / deprecated dependency check
         run: |

@@ -14,9 +14,11 @@ LOGS="$ROOT/mac/build/test-logs"
 MOCK="$ROOT/mac/spike/mock_pbx.py"
 FAIL=0
 PASS=0
+PY="${PYTHON:-python3}"              # Windows runners: PYTHON=python
 NO_AUDIO="${IVR_NO_TEST_AUDIO:-0}"   # 1: the engine under test has no IVR_TEST_AUDIO files (Windows pjsua null-audio build)
 
 [ -x "$SPIKE" ] || { echo "ivr_spike not found: $SPIKE (run mac/scripts/build-engine.sh first)"; exit 1; }
+SPIKE="$(cd "$(dirname "$SPIKE")" && pwd)/$(basename "$SPIKE")"   # the tests run it from their log folders
 
 IP="${TEST_IP:-$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)}"
 if [ -z "$IP" ]; then
@@ -73,7 +75,7 @@ check "alice 487"                           has "$LOGS/cancelled.alice.log" "DIS
 check "bob 487"                             has "$LOGS/cancelled.bob.log"   "DISCONNECTED last=487"
 
 echo "[4] BLF against the mock PBX"
-python3 -I "$MOCK" "$IP" 5070 --seconds 16 > "$LOGS/blf.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --seconds 16 > "$LOGS/blf.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 7000\nB 0\nw 1500\nq\n" | limit 30 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/blf.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -87,7 +89,7 @@ check "Unavailable -> OFFLINE"              has "$L" 'OFFLINE "Unavailable"'
 check "un-SUBSCRIBE on remove"              has "$LOGS/blf.mock.log" "SUBSCRIBE #2 expires=0"
 
 echo "[5] Fail2Ban: wrong password -> one REGISTER pair, then silence for 75 s"
-python3 -I "$MOCK" "$IP" 5070 --auth-fail --seconds 80 > "$LOGS/fail2ban.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --auth-fail --seconds 80 > "$LOGS/fail2ban.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 75000\nq\n" | limit 90 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/fail2ban.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -97,7 +99,7 @@ check "exactly 2 REGISTERs (no retry)"      has "$M" "totals: {'REGISTER': 2}"
 check "no SUBSCRIBE with a failed account"  bash -c "! grep -aq SUBSCRIBE '$M'"
 
 echo "[6] INVITE from the PBX: P-Asserted-Identity, Alert-Info and the PBX call id reach the app"
-python3 -I "$MOCK" "$IP" 5070 --invite --seconds 14 > "$LOGS/pai.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 14 > "$LOGS/pai.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 5000\nh\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pai.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -109,7 +111,7 @@ check "X-Asterisk-Linkedid as PBX call id"  has "$P" 'pbx=\[1700000000.42\]'
 check "declined with 603"                   has "$LOGS/pai.mock.log" "INVITE -> 603"
 
 echo "[7] blind transfer (REFER): accepted -> the call ends; refused -> the call stays until hangup"
-python3 -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 14 > "$LOGS/xfer-ok.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 14 > "$LOGS/xfer-ok.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-ok.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -119,7 +121,7 @@ check "REFER to the target sent"            has "$LOGS/xfer-ok.mock.log" "Refer-
 check "transfer reported done (200, final)" has "$X" "\[transfer\] call=0 code=200 final=1"
 check "call ended after the transfer"       has "$X" "DISCONNECTED last=200"
 check "BYE sent to the PBX"                 has "$LOGS/xfer-ok.mock.log" "<- BYE"
-python3 -I "$MOCK" "$IP" 5070 --invite --refer 486 --seconds 14 > "$LOGS/xfer-fail.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --refer 486 --seconds 14 > "$LOGS/xfer-fail.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 2500\ns\nh\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-fail.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -129,7 +131,7 @@ check "call still up after the failure"     has "$Y" "codec=PCMU"
 check "BYE after the user hangs up"         has "$LOGS/xfer-fail.mock.log" "<- BYE"
 
 echo "[8] MWI (voicemail): message-summary SUBSCRIBE after REGISTER, counts reach the app"
-python3 -I "$MOCK" "$IP" 5070 --seconds 10 > "$LOGS/mwi.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --seconds 10 > "$LOGS/mwi.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/mwi.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -140,7 +142,7 @@ check "then 0 new / 7 old reported"         has "$W" "\[mwi\] acc=0 new=0 old=7"
 check "Message-Account reported"            has "$W" "new=2 old=5 account=sip:\*97@"
 
 echo "[9] Fail2Ban: the password changes on the PBX while subscribed (MWI + 2 BLF) -> one failed SUBSCRIBE, no more"
-python3 -I "$MOCK" "$IP" 5070 --sub-expires 6 --auth-fail-after 6 --seconds 16 > "$LOGS/pwchange.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --sub-expires 6 --auth-fail-after 6 --seconds 16 > "$LOGS/pwchange.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nb 102\nw 18000\nq\n" | limit 30 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pwchange.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -152,7 +154,7 @@ check "after the change: 1 challenged SUBSCRIBE, no other request" \
                                             has "$LOGS/pwchange.mock.log" "late: {'SUBSCRIBE': 1, 'SUBSCRIBE with auth': 1}"
 
 echo "[10] Fail2Ban: a re-REGISTER is rejected while subscribed -> subscriptions stop without another request"
-python3 -I "$MOCK" "$IP" 5070 --auth-fail-after 5 --seconds 14 > "$LOGS/regrej.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --auth-fail-after 5 --seconds 14 > "$LOGS/regrej.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 4000\nr\nw 9000\nq\n" | limit 25 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/regrej.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -164,7 +166,7 @@ check "no SUBSCRIBE after the rejection"    bash -c "grep -a 'late:' '$LOGS/regr
 check "one rejected attempt (no un-REGISTER)" bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qE \"'REGISTER with auth': 1[,}]\""
 
 echo "[11] redirect (302) an unanswered call to voicemail; a URI that could inject a header is refused"
-python3 -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\nf sip:a>b@x\nf *97\nw 2000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/redirect.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -196,7 +198,7 @@ check "bob's call still up after carol"     grep -aqE "call 0 .*tx_bytes=[1-9]" 
 check "bob's call ended by alice (200)"     has "$LOGS/cw.bob.log" "DISCONNECTED last=200"
 
 echo "[13] attended transfer: the PBX call is held, a consultation call is made, then REFER with Replaces"
-python3 -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 16 > "$LOGS/attxfer.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 16 > "$LOGS/attxfer.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\no 1\nw 1000\nc 200\nw 2000\nk 0\nT 1\nw 3500\nq\n" | limit 25 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/attxfer.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -209,11 +211,11 @@ check "first call ended"                    has "$T" "\[call\] 0 DISCONNECTED"
 check "consultation call ended by the PBX"  has "$T" "\[call\] 1 DISCONNECTED"
 
 echo "[14] unsolicited MWI (no SUBSCRIBE, as Asterisk with mailboxes on the endpoint): taken only for the account's Contact"
-python3 -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 9 > "$LOGS/umwi.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 9 > "$LOGS/umwi.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 6000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
-python3 -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 7 > "$LOGS/umwi-off.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 7 > "$LOGS/umwi-off.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi-off.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -224,7 +226,7 @@ check "NOTIFY to another user not taken"     bash -c "! grep -aq 'unsolicited MW
 check "not taken without MWI on the account" bash -c "! grep -aq 'unsolicited MWI to contact -> 200' '$LOGS/umwi-off.mock.log' && ! grep -aq '\[mwi\]' '$LOGS/umwi-off.alice.log'"
 
 echo "[15] manual re-REGISTER with the right password, then disconnect"
-python3 -I "$MOCK" "$IP" 5070 --seconds 9 > "$LOGS/rereg.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --seconds 9 > "$LOGS/rereg.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nr\nw 1500\nu\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rereg.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -233,7 +235,7 @@ check "exactly 3 REGISTERs (no un-REGISTER in between)" has "$LOGS/rereg.mock.lo
 check "disconnect unregistered (expires 0)"  has "$LOGS/rereg.alice.log" "code=200 OK expires=0 active=0"
 
 echo "[16] DTMF as SIP INFO (PBX with dtmf_mode=info): INFO bodies to the PBX, a bad digit refused, RFC 4733 still works after"
-python3 -I "$MOCK" "$IP" 5070 --invite --seconds 12 > "$LOGS/info.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 12 > "$LOGS/info.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\ni 15#\nw 1000\ni 1x\nw 500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/info.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -245,7 +247,7 @@ check "INFO digit received by the peer"      has "$LOGS/info2.bob.log" "\[dtmf\]
 check "RFC 4733 digit right after INFO"      has "$LOGS/info2.bob.log" "\[dtmf\] call=0 '8'"
 
 echo "[17] received REFER (the PBX transfers us): nothing dialed until the user chooses; follow, decline, busy target, unsafe target"
-python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 16 > "$LOGS/rxref-ok.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 16 > "$LOGS/rxref-ok.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 3000\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-ok.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -257,7 +259,7 @@ check "progress to the PBX as sipfrag"       bash -c "grep -aq 'sipfrag: SIP/2.0
 check "new call up, first call ended"        bash -c "grep -aq '\[call\] 1 CONFIRMED' '$R' && grep -aq '\[call\] 0 DISCONNECTED' '$R'"
 # pjsua reports CONNECTING once when the call is answered; none may follow the REFER
 check "no transfer status, no CONNECTING"    bash -c "! grep -aq '\[transfer\]' '$R' && awk '/\[refer\]/{r=1} r && /\[call\] 0 CONNECTING/{f=1} END{exit f}' '$R'"
-python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 14 > "$LOGS/rxref-no.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 14 > "$LOGS/rxref-no.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nn\nw 1000\ni 5\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-no.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -265,14 +267,14 @@ RM="$LOGS/rxref-no.mock.log"
 check "declined: sipfrag 603"                has "$RM" "sipfrag: SIP/2.0 603 "
 check "declined: nothing dialed"             bash -c "grep -aq 'totals:' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
 check "declined: the call goes on (DTMF)"    has "$RM" "INFO application/dtmf-relay Signal=5"
-python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:486@$IP:5070" --seconds 16 > "$LOGS/rxref-busy.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:486@$IP:5070" --seconds 16 > "$LOGS/rxref-busy.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 2500\nk 0\no 0\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-busy.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 R="$LOGS/rxref-busy.alice.log"; RM="$LOGS/rxref-busy.mock.log"
 check "busy target: new call 486, sipfrag 486" bash -c "grep -aq '\[call\] 1 DISCONNECTED last=486' '$R' && grep -aq 'sipfrag: SIP/2.0 486' '$RM'"
 check "busy target: first call resumed"      bash -c "grep -aq '200 OK to re-INVITE (resume)' '$RM' && grep -aq '<- BYE #1' '$RM'"
-python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070;transport=tcp" --seconds 12 > "$LOGS/rxref-bad.mock.log" 2>&1 &
+"$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070;transport=tcp" --seconds 12 > "$LOGS/rxref-bad.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-bad.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
@@ -310,7 +312,7 @@ echo_call() { # name, alice's processing flags
   sleep 1
 }
 tone_db() { # name, frequency -> dBFS in what bob received
-  python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1-b/ivr_test_rx.wav" --last 4 "$2" 2>/dev/null | awk '{print $2}'
+  "$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1-b/ivr_test_rx.wav" --last 4 "$2" 2>/dev/null | awk '{print $2}'
 }
 echo_call aec-off 0
 echo_call aec-on 1
@@ -333,17 +335,17 @@ sleep 1
     | limit 30 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/rec.alice.log" 2>&1 )
 wait "$bob" 2>/dev/null
 RA="$LOGS/rec.alice.log"
-wav_info() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --info 2>/dev/null; }
-wav_db() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --last 2 "$2" 2>/dev/null | awk '{print $2}'; }
+wav_info() { "$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --info 2>/dev/null; }
+wav_db() { "$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/rec-a/$1" --last 2 "$2" 2>/dev/null | awk '{print $2}'; }
 secs() { wav_info "$1" | sed -n 's/.*seconds=\([0-9.]*\).*/\1/p'; }
 R1F="$(wav_db rec1.wav 440)"; R1N="$(wav_db rec1.wav 1000)"; R2F="$(wav_db rec2.wav 440)"; R2N="$(wav_db rec2.wav 1000)"
 echo "  rec1 $(wav_info rec1.wav) far ${R1F:-?} mic ${R1N:-?} dBFS; rec2 (muted) far ${R2F:-?} mic ${R2N:-?}; rec3 $(wav_info rec3.wav)"
 check "refused without a call, and twice"    bash -c "[ \$(grep -ac '! record failed' '$RA') = 2 ] && [ \$(grep -ac '^record=1' '$RA') = 3 ] && [ ! -e '$LOGS/rec-a/early.wav' ] && [ ! -e '$LOGS/rec-a/again.wav' ]"
-check "stopped recording: complete WAV, ~4 s" bash -c "wav_info() { python3 -I '$ROOT/mac/scripts/wav_tones.py' \"\$1\" --info; }; wav_info '$LOGS/rec-a/rec1.wav' | grep -q 'rate=48000 channels=1 complete=1'"
+check "stopped recording: complete WAV, ~4 s" bash -c "wav_info() { '$PY' -I '$ROOT/mac/scripts/wav_tones.py' \"\$1\" --info; }; wav_info '$LOGS/rec-a/rec1.wav' | grep -q 'rate=48000 channels=1 complete=1'"
 check "length follows the call (3.5-5 s)"   awk "BEGIN { s = \"$(secs rec1.wav)\" + 0; exit !(s >= 3.5 && s <= 5) }"
 check "both sides in the file"              awk "BEGIN { exit !(\"$R1F\" != \"\" && \"$R1N\" != \"\" && $R1F + 0 > -24 && $R1N + 0 > -24) }"
 check "muted: far end only"                 awk "BEGIN { exit !(\"$R2F\" != \"\" && \"$R2N\" != \"\" && $R2F + 0 > -24 && $R2N + 0 < -60) }"
-check "hang-up ends it: complete WAV"       bash -c "python3 -I '$ROOT/mac/scripts/wav_tones.py' '$LOGS/rec-a/rec3.wav' --info | grep -q 'complete=1' && grep -aq 'DISCONNECTED last=200' '$RA'"
+check "hang-up ends it: complete WAV"       bash -c "'$PY' -I '$ROOT/mac/scripts/wav_tones.py' '$LOGS/rec-a/rec3.wav' --info | grep -q 'complete=1' && grep -aq 'DISCONNECTED last=200' '$RA'"
 
 echo "[21] in-band DTMF: the digits are tones in alice's audio (decoded from what bob receives), queued while one plays,"
 echo "     sent while muted, in alice's recording; no RFC 4733 event; a full queue and a bad digit are refused"
@@ -357,8 +359,8 @@ sleep 1
     | limit 25 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/ib.alice.log" 2>&1 )
 wait "$bob" 2>/dev/null
 IA="$LOGS/ib.alice.log"
-IB_HEARD="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-b/ivr_test_rx.wav" --dtmf 2>/dev/null)"
-IB_REC="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-a/rec.wav" --dtmf 2>/dev/null)"
+IB_HEARD="$("$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-b/ivr_test_rx.wav" --dtmf 2>/dev/null)"
+IB_REC="$("$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/ib-a/rec.wav" --dtmf 2>/dev/null)"
 echo "  digits heard by bob: ${IB_HEARD:-none}; in alice's recording: ${IB_REC:-none}"
 check "bob hears 159#*0D7 (muted for *0D7)"  test "$IB_HEARD" = "159#*0D7"
 check "no RFC 4733 event at bob"            bash -c "! grep -aq '\[dtmf\]' '$LOGS/ib.bob.log'"
@@ -380,11 +382,11 @@ sleep 1
     | limit 30 "$SPIKE" alice "$IP" udp srtp 5091 > "$LOGS/cf.alice.log" 2>&1 )
 wait "$bob" "$carol" 2>/dev/null
 CA="$LOGS/cf.alice.log"
-cf_db() { python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1/ivr_test_rx.wav" "${@:3}" "$2" 2>/dev/null | awk '{print $2}'; }
+cf_db() { "$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/$1/ivr_test_rx.wav" "${@:3}" "$2" 2>/dev/null | awk '{print $2}'; }
 B_PRE="$(cf_db cf-b 600 --last 2 --skip-last 5.5)"; B_IN="$(cf_db cf-b 600 --last 2)"; B_AL="$(cf_db cf-b 1000 --last 2)"
 C_PRE="$(cf_db cf-c 440 --last 2 --skip-last 7.5)"; C_IN="$(cf_db cf-c 440 --last 2 --skip-last 2)"; C_AL="$(cf_db cf-c 1000 --last 2 --skip-last 2)"
 C_AFT="$(cf_db cf-c 440 --last 1.5)"; C_AFT_AL="$(cf_db cf-c 1000 --last 1.5)"
-C_RATE="$(python3 -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/cf-c/ivr_test_rx.wav" --info 2>/dev/null | sed -n 's/.*rate=\([0-9]*\).*/\1/p')"
+C_RATE="$("$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/cf-c/ivr_test_rx.wav" --info 2>/dev/null | sed -n 's/.*rate=\([0-9]*\).*/\1/p')"
 echo "  dBFS: carol at bob ${B_PRE:-?} -> ${B_IN:-?} (alice ${B_AL:-?}); bob at carol (${C_RATE:-?} Hz) ${C_PRE:-?} -> ${C_IN:-?} (alice ${C_AL:-?}), after bob left ${C_AFT:-?} (alice ${C_AFT_AL:-?})"
 lt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 < $2) }"; }
 gt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 > $2) }"; }
