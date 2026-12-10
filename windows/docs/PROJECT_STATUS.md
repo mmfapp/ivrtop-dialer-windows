@@ -40,7 +40,8 @@
 - windows-ci now runs the suite on the Windows engine (x64): `windows/scripts/build-engine-test.ps1` builds
   `windows/build/engine-test/win_spike.exe` (null sound device, `/WX`), then Git Bash runs `test-engine.sh` with
   `TEST_IP=127.0.0.1 PYTHON=python IVR_NO_TEST_AUDIO=1`; logs as the `engine-test-logs` artifact. The workflow also runs
-  on changes to `mac/spike/**` and `test-engine.sh`. Checked locally on 127.0.0.1: 88/88.
+  on changes to `mac/spike/**` and `test-engine.sh`. Checked locally on 127.0.0.1: 88/88. First CI run:
+  windows-ci 48493205249 (commit f98e2b3): x64 and ARM64 passed, engine tests on the runner **88/88** (about 6.5 min).
 
 ## 2026-12-10 – Windows: a received transfer (REFER) waits for the user, as on the Mac
 - Before: pjsua followed a REFER from the PBX by itself and dialed the target at once (against "no silent actions").
