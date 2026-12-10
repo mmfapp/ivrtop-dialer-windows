@@ -45,6 +45,13 @@
 /* Adaptive jitter buffer & PLC are on by default in pjmedia. */
 #define PJMEDIA_HAS_PASSTHROUGH_CODECS 0
 
+/* Fail2Ban: PJSIP takes a 401 whose nonce differs from the one it answered as "stale" and retries up to
+   PJSIP_MAX_STALE_COUNT times (default 3), so a wrong password sent 4 REGISTERs (and 4 SUBSCRIBEs). With 1, a request
+   that was challenged, answered and challenged again fails at once: 2 requests, as on the Mac. Safe because each request
+   starts unauthenticated (PJSIP_AUTH_HEADER_CACHING and PJSIP_AUTH_AUTO_SEND_NEXT are 0, and the counter is reset per
+   request), so it always answers a fresh challenge and a genuinely stale nonce cannot occur. */
+#define PJSIP_MAX_STALE_COUNT        1
+
 /* Release hardening */
 #ifndef PJ_LOG_MAX_LEVEL
 #  define PJ_LOG_MAX_LEVEL           5

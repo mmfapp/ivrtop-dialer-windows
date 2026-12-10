@@ -14,6 +14,7 @@ LOGS="$ROOT/mac/build/test-logs"
 MOCK="$ROOT/mac/spike/mock_pbx.py"
 FAIL=0
 PASS=0
+NO_AUDIO="${IVR_NO_TEST_AUDIO:-0}"   # 1: the engine under test has no IVR_TEST_AUDIO files (Windows pjsua null-audio build)
 
 [ -x "$SPIKE" ] || { echo "ivr_spike not found: $SPIKE (run mac/scripts/build-engine.sh first)"; exit 1; }
 
@@ -59,7 +60,7 @@ check "DTMF 1 5 9 # received"               bash -c "grep -aq \"'1'\" '$Bo' && g
 check "hold seen by peer"                   has "$Bo" "remote_hold=1"
 check "alice end code 200"                  has "$A"  "DISCONNECTED last=200"
 check "bob end code 200"                    has "$Bo" "DISCONNECTED last=200"
-check "received audio written"              test -s "$LOGS/bob/ivr_test_rx.wav"
+[ "$NO_AUDIO" = 1 ] || check "received audio written" test -s "$LOGS/bob/ivr_test_rx.wav"
 
 echo "[2] incoming call rejected"
 call rejected 'w 3500\nh\nw 3000\nq\n' 'w 6000\nq\n'
@@ -201,7 +202,7 @@ mock=$!; sleep 1
 wait "$mock" 2>/dev/null
 T="$LOGS/attxfer.alice.log"
 check "consultation call answered"          has "$T" "\[call\] 1 CONFIRMED"
-check "Refer-To carries Replaces"           has "$LOGS/attxfer.mock.log" "Refer-To: <sip:200@.*?Replaces="
+check "Refer-To carries Replaces"           has "$LOGS/attxfer.mock.log" "Refer-To: <sip:200@.*[?&]Replaces="
 check "Replaces names the consultation call" has "$LOGS/attxfer.mock.log" "Replaces dialog matches an answered call"
 check "transfer reported done (200, final)" has "$T" "\[transfer\] call=0 code=200 final=1"
 check "first call ended"                    has "$T" "\[call\] 0 DISCONNECTED"
@@ -250,16 +251,18 @@ mock=$!; sleep 1
 wait "$mock" 2>/dev/null
 R="$LOGS/rxref-ok.alice.log"; RM="$LOGS/rxref-ok.mock.log"
 check "REFER reported to the app"            has "$R"  "\[refer\] call=0 target=sip:300@"
-check "first call held, target dialed"       bash -c "grep -aq '200 OK to re-INVITE (hold)' '$RM' && grep -aq '200 OK to INVITE sip:300@.*;transport=udp' '$RM'"
+# baresip writes the account's ;transport=udp into the URI; pjsua sends on the account's bound transport without it
+check "first call held, target dialed"       bash -c "grep -aq '200 OK to re-INVITE (hold)' '$RM' && grep -aq '200 OK to INVITE sip:300@' '$RM'"
 check "progress to the PBX as sipfrag"       bash -c "grep -aq 'sipfrag: SIP/2.0 100 Trying' '$RM' && grep -aq 'sipfrag: SIP/2.0 200 OK' '$RM'"
 check "new call up, first call ended"        bash -c "grep -aq '\[call\] 1 CONFIRMED' '$R' && grep -aq '\[call\] 0 DISCONNECTED' '$R'"
-check "no transfer status, no CONNECTING"    bash -c "! grep -aq '\[transfer\]' '$R' && ! grep -aq '\[call\] 0 CONNECTING' '$R'"
+# pjsua reports CONNECTING once when the call is answered; none may follow the REFER
+check "no transfer status, no CONNECTING"    bash -c "! grep -aq '\[transfer\]' '$R' && awk '/\[refer\]/{r=1} r && /\[call\] 0 CONNECTING/{f=1} END{exit f}' '$R'"
 python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 14 > "$LOGS/rxref-no.mock.log" 2>&1 &
 mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nn\nw 1000\ni 5\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-no.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 RM="$LOGS/rxref-no.mock.log"
-check "declined: sipfrag 603"                has "$RM" "sipfrag: SIP/2.0 603 Declined"
+check "declined: sipfrag 603"                has "$RM" "sipfrag: SIP/2.0 603 "
 check "declined: nothing dialed"             bash -c "grep -aq 'totals:' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
 check "declined: the call goes on (DTMF)"    has "$RM" "INFO application/dtmf-relay Signal=5"
 python3 -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:486@$IP:5070" --seconds 16 > "$LOGS/rxref-busy.mock.log" 2>&1 &
@@ -274,8 +277,12 @@ mock=$!; sleep 1
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-bad.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 RM="$LOGS/rxref-bad.mock.log"
-check "other transport refused, not asked"   bash -c "! grep -aq '\[refer\]' '$LOGS/rxref-bad.alice.log' && grep -aq 'sipfrag: SIP/2.0 603' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
+# refused with a NOTIFY 603 after 202 (baresip) or with 603 to the REFER itself (pjsua)
+check "other transport refused, not asked"   bash -c "! grep -aq '\[refer\]' '$LOGS/rxref-bad.alice.log' && grep -aqE 'sipfrag: SIP/2.0 603|<- REFER -> 603' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
 
+if [ "$NO_AUDIO" = 1 ]; then
+  echo "[18]-[22] skipped: IVR_NO_TEST_AUDIO=1 (an engine build without the test audio files, e.g. pjsua with a null sound device)"
+else
 echo "[18] echo test and microphone level: the source plays back on the call speaker; refused during a call; level 0 when idle"
 mkdir -p "$LOGS/echo"
 ( cd "$LOGS/echo" && printf "x\nL\ne 1\nw 1500\nL\ne 0\nw 800\nL\ne 0\nq\n" | limit 15 "$SPIKE" alice "$IP" udp none 5091 > "$LOGS/echo.alice.log" 2>&1 )
@@ -388,6 +395,7 @@ check "conference: bob hears carol"          gt "$B_IN" -24
 check "conference: carol hears bob (48 -> 8 kHz)" gt "$C_IN" -24
 check "conference: both still hear alice"    bash -c "$(declare -f gt); gt '$B_AL' -24 && gt '$C_AL' -24"
 check "bob left: carol's call goes on, without bob" bash -c "$(declare -f lt gt); lt '$C_AFT' -40 && gt '$C_AFT_AL' -24 && grep -aq '\[call\] 1 DISCONNECTED last=200' '$CA'"
+fi   # NO_AUDIO
 
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"

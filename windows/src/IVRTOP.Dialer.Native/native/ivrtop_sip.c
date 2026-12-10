@@ -43,9 +43,27 @@ typedef struct call_extra {
     pj_pool_t          *tone_pool;
     pjmedia_port       *tone_port;
     pjsua_conf_port_id  tone_slot;
+    pj_uint64_t         dtmf_until_ms; /* when the queued RFC 4733 digits should be out (estimate) */
+    int                 hold_pending;  /* ivr_call_set_hold waits for them (under PJSUA_LOCK) */
+    int                 hold_wait;     /* polls so far */
+    unsigned            hold_seq;      /* which request the pending timer belongs to */
 } call_extra;
 
 static call_extra g_calls[PJSUA_MAX_CALLS];
+static unsigned   g_hold_seq = 0;
+
+/* Fail2Ban for subscriptions, as on the Mac: when the PBX rejects an account's credentials (a REGISTER, a BLF or an
+   MWI SUBSCRIBE), all of that account's subscriptions stop at once, without un-SUBSCRIBE, until its next successful
+   REGISTER. BLF subscriptions also wait for that REGISTER when they are added. Under PJSUA_LOCK. */
+static int g_subs_blocked[PJSUA_MAX_ACC];
+static int g_mwi_wanted[PJSUA_MAX_ACC];        /* the app's MWI setting (cfg.mwi_enabled is off while blocked) */
+static int g_registered[PJSUA_MAX_ACC];        /* last REGISTER answer was 2xx with expires > 0 */
+static int g_buddy_waiting[PJSUA_MAX_BUDDIES]; /* 1: held back until its account is registered; 2: on the gap timer */
+static unsigned g_buddy_gen[PJSUA_MAX_BUDDIES]; /* changes when the id is added or removed (stale gap timers) */
+/* New SUBSCRIBEs go out at least IVR_SUB_GAP_MS apart, so their refreshes stay apart too: when the password changes on
+   the PBX, the first rejected refresh stops the others before they are sent (one failed attempt, as on the Mac). */
+#define IVR_SUB_GAP_MS 750
+static pj_uint64_t g_sub_last_ms;
 
 /* A received REFER waiting for the user (ABI 4). Read and written under the call's dialog lock: the PJSIP callbacks
    (on_call_tsx_state, the subscription's state) run with it, the API takes it with lock_call_dialog(). */
@@ -135,12 +153,201 @@ static void reset_call_extra(int call_id)
     call_extra *x;
     if (!VALID_CALL(call_id)) return;
     x = &g_calls[call_id];
+    PJSUA_LOCK();
     if (x->recorder != PJSUA_INVALID_ID) { pjsua_recorder_destroy(x->recorder); x->recorder = PJSUA_INVALID_ID; }
     if (x->tone_slot != PJSUA_INVALID_ID) { pjsua_conf_remove_port(x->tone_slot); x->tone_slot = PJSUA_INVALID_ID; }
     if (x->tone_port) { pjmedia_port_destroy(x->tone_port); x->tone_port = NULL; }
     if (x->tone_pool) { pj_pool_release(x->tone_pool); x->tone_pool = NULL; }
     x->muted = 0;
+    x->dtmf_until_ms = 0;
+    x->hold_pending = 0;
+    PJSUA_UNLOCK();
 }
+
+static pj_uint64_t now_ms(void)
+{
+    pj_time_val t;
+    pj_gettickcount(&t);
+    return (pj_uint64_t)t.sec * 1000 + (pj_uint64_t)t.msec;
+}
+
+/* ---------------- Fail2Ban: subscriptions ---------------- */
+/* Takes the PJSUA lock, then the lock of the dialog *field points to (if any), as pjsua's lock_buddy() does: try-locks,
+   because PJSIP callbacks take them the other way round. Returns the dialog locked (or NULL); 0 on time-out. */
+static int lock_pjsua_and_dialog(pjsip_dialog *const *field, pjsip_dialog **locked)
+{
+    unsigned retry;
+    *locked = NULL;
+    for (retry = 0; retry < 50; ++retry) {
+        if (PJSUA_TRY_LOCK() != PJ_SUCCESS) { pj_thread_sleep(retry / 10); continue; }
+        if (!*field) return 1;
+        if (pjsip_dlg_try_inc_lock(*field) == PJ_SUCCESS) { *locked = *field; return 1; }
+        PJSUA_UNLOCK();
+        pj_thread_sleep(retry / 10);
+    }
+    return 0;
+}
+
+static void unlock_pjsua_and_dialog(pjsip_dialog *dlg)
+{
+    if (dlg) pjsip_dlg_dec_lock(dlg);
+    PJSUA_UNLOCK();
+}
+
+/* The account a BLF subscription goes out on (pjsua picks it from the URI each time it subscribes). */
+static pjsua_acc_id buddy_account(int buddy_id)
+{
+    pjsua_buddy_info bi;
+    if (pjsua_buddy_get_info(buddy_id, &bi) != PJ_SUCCESS) return PJSUA_INVALID_ID;
+    return pjsua_acc_find_for_outgoing(&bi.uri);
+}
+
+/* Registered (its last REGISTER answer was 2xx with expires > 0) and its subscriptions not stopped. */
+static int acc_ready(pjsua_acc_id a)
+{
+    if (a < 0 || a >= (int)PJSUA_MAX_ACC || !pjsua_acc_is_valid(a)) return 0;
+    return g_registered[a] && !g_subs_blocked[a];
+}
+
+/* Timer (no PJSIP lock held): drops account a's subscriptions locally, without sending anything. */
+static void subs_block_cb(void *user_data)
+{
+    pjsua_acc_id a = (pjsua_acc_id)(pj_ssize_t)user_data;
+    pjsip_dialog *dlg;
+    unsigned i;
+
+    if (!g_running || !pjsua_acc_is_valid(a) || !g_subs_blocked[a]) return;
+    PJ_LOG(2, (THIS_FILE, "subscriptions stopped: the PBX rejected the credentials (until the next successful REGISTER)"));
+
+    if (lock_pjsua_and_dialog(&pjsua_var.acc[a].mwi_dlg, &dlg)) {
+        pjsua_acc *acc = &pjsua_var.acc[a];
+        acc->cfg.mwi_enabled = PJ_FALSE;   /* no MWI SUBSCRIBE from pjsua (registration, presence timer) */
+        if (acc->mwi_sub && pjsip_evsub_get_state(acc->mwi_sub) != PJSIP_EVSUB_STATE_TERMINATED)
+            pjsip_evsub_terminate(acc->mwi_sub, PJ_FALSE);
+        unlock_pjsua_and_dialog(dlg);
+    }
+
+    for (i = 0; i < PJSUA_MAX_BUDDIES; ++i) {
+        pjsua_buddy *b;
+        if (!pjsua_buddy_is_valid((int)i) || buddy_account((int)i) != a) continue;
+        if (!lock_pjsua_and_dialog(&pjsua_var.buddy[i].dlg, &dlg)) continue;
+        b = &pjsua_var.buddy[i];
+        if (b->monitor || b->sub || g_buddy_waiting[i] == 2) g_buddy_waiting[i] = 1;   /* a gap timer finds it not due */
+        b->monitor = PJ_FALSE;
+        if (b->sub && pjsip_evsub_get_state(b->sub) != PJSIP_EVSUB_STATE_TERMINATED)
+            pjsip_evsub_terminate(b->sub, PJ_FALSE);   /* reports the buddy UNKNOWN (on_buddy_state) */
+        if (b->timer.id) { pjsua_cancel_timer(&b->timer); b->timer.id = PJ_FALSE; }   /* pjsua's resubscribe */
+        unlock_pjsua_and_dialog(dlg);
+    }
+}
+
+/* From a PJSIP callback (locks held): stop account a's subscriptions, later on a timer. */
+static void subs_block(pjsua_acc_id a)
+{
+    int first;
+    if (a < 0 || a >= (int)PJSUA_MAX_ACC) return;
+    PJSUA_LOCK();
+    first = !g_subs_blocked[a];
+    g_subs_blocked[a] = 1;
+    PJSUA_UNLOCK();
+    if (first) pjsua_schedule_timer2(&subs_block_cb, (void *)(pj_ssize_t)a, 0);
+}
+
+static void buddy_gap_cb(void *user_data)
+{
+    pj_size_t v = (pj_size_t)user_data;
+    int i = (int)(v & 0x3ff), due;
+    unsigned gen = (unsigned)(v >> 10);
+
+    if (!g_running || !pjsua_buddy_is_valid(i)) return;
+    PJSUA_LOCK();
+    due = g_buddy_gen[i] == gen && g_buddy_waiting[i] == 2;
+    if (due) g_buddy_waiting[i] = 0;
+    PJSUA_UNLOCK();
+    if (!due) return;
+    if (acc_ready(buddy_account(i))) pjsua_buddy_subscribe_pres(i, PJ_TRUE);
+    else g_buddy_waiting[i] = 1;
+}
+
+/* Subscribes buddy i now, or IVR_SUB_GAP_MS after the last new SUBSCRIBE. */
+static pj_status_t buddy_subscribe_spaced(int i)
+{
+    pj_uint64_t now = now_ms(), at;
+    unsigned gen;
+    PJSUA_LOCK();
+    at = g_sub_last_ms + IVR_SUB_GAP_MS > now ? g_sub_last_ms + IVR_SUB_GAP_MS : now;
+    g_sub_last_ms = at;
+    g_buddy_waiting[i] = at > now ? 2 : 0;
+    gen = g_buddy_gen[i];
+    PJSUA_UNLOCK();
+    if (at == now) return pjsua_buddy_subscribe_pres(i, PJ_TRUE);
+    return pjsua_schedule_timer2(&buddy_gap_cb, (void *)(((pj_size_t)gen << 10) | (pj_size_t)i), (unsigned)(at - now));
+}
+
+/* Timer: account a registered. Its MWI and the BLF subscriptions that wait for it start. */
+static void subs_kick_cb(void *user_data)
+{
+    pjsua_acc_id a = (pjsua_acc_id)(pj_ssize_t)user_data;
+    unsigned i;
+    int start_mwi = 0;
+
+    if (!g_running || !pjsua_acc_is_valid(a)) return;
+    PJSUA_LOCK();
+    g_subs_blocked[a] = 0;
+    if (g_mwi_wanted[a] && !pjsua_var.acc[a].cfg.mwi_enabled) {
+        pjsua_var.acc[a].cfg.mwi_enabled = PJ_TRUE;
+        start_mwi = 1;
+    }
+    PJSUA_UNLOCK();
+    if (start_mwi) pjsua_start_mwi(a, PJ_FALSE);
+
+    for (i = 0; i < PJSUA_MAX_BUDDIES; ++i) {
+        if (g_buddy_waiting[i] != 1 || !pjsua_buddy_is_valid((int)i) || !acc_ready(buddy_account((int)i))) continue;
+        buddy_subscribe_spaced((int)i);
+    }
+}
+
+/* ---------------- unsolicited MWI ----------------
+ * pjsua's mod-unsolicited-mwi answers 200 to any out-of-dialog message-summary NOTIFY and reports it for whichever
+ * account pjsua_acc_find_for_incoming() picks (the default one for an unknown user), MWI on or off. This module runs
+ * just before it and answers 481 to those it must not take, as the Mac does: taken only when the Request-URI user is
+ * a registered account's Contact user, that account wants MWI and its subscriptions are not stopped. */
+static int unsolicited_mwi_ok(pjsip_rx_data *rdata)
+{
+    pjsip_uri *uri = rdata->msg_info.msg->line.req.uri;
+    pjsip_sip_uri *su;
+    pjsua_acc_id a;
+    int ok;
+
+    if (!PJSIP_URI_SCHEME_IS_SIP(uri) && !PJSIP_URI_SCHEME_IS_SIPS(uri)) return 0;
+    su = (pjsip_sip_uri *)pjsip_uri_get_uri(uri);
+    a = pjsua_acc_find_for_incoming(rdata);
+    if (!acc_ready(a)) return 0;
+    PJSUA_LOCK();
+    ok = pjsua_var.acc[a].cfg.mwi_enabled && su->user.slen > 0 && pj_strcmp(&su->user, &pjsua_var.acc[a].user_part) == 0;
+    PJSUA_UNLOCK();
+    return ok;
+}
+
+static pj_bool_t unsolicited_mwi_filter(pjsip_rx_data *rdata)
+{
+    static const pj_str_t EVENT = { "Event", 5 }, MWI = { "message-summary", 15 };
+    pjsip_msg *msg = rdata->msg_info.msg;
+    pjsip_event_hdr *eh;
+
+    if (pjsip_method_cmp(&msg->line.req.method, pjsip_get_notify_method()) != 0) return PJ_FALSE;
+    eh = (pjsip_event_hdr *)pjsip_msg_find_hdr_by_name(msg, &EVENT, NULL);
+    if (!eh || pj_stricmp(&eh->event_type, &MWI) != 0) return PJ_FALSE;
+    if (unsolicited_mwi_ok(rdata)) return PJ_FALSE;   /* pjsua's module answers 200 and reports it */
+    PJ_LOG(4, (THIS_FILE, "MWI: unsolicited NOTIFY not for a registered account with voicemail, not taken"));
+    pjsip_endpt_respond_stateless(pjsua_get_pjsip_endpt(), rdata, PJSIP_SC_CALL_TSX_DOES_NOT_EXIST, NULL, NULL, NULL);
+    return PJ_TRUE;
+}
+
+static pjsip_module g_umwi_mod = {
+    NULL, NULL, { "mod-ivr-mwi-filter", 18 }, -1, PJSIP_MOD_PRIORITY_APPLICATION - 1,
+    NULL, NULL, NULL, NULL, &unsolicited_mwi_filter, NULL, NULL, NULL, NULL
+};
 
 static pjsua_conf_port_id call_audio_slot(int call_id)
 {
@@ -180,14 +387,24 @@ static void on_reg_state2(pjsua_acc_id acc_id, pjsua_reg_info *info)
 {
     char reason[128];
     int code = 0, expires = 0;
-    if (!g_cb.on_reg_state) return;
     reason[0] = '\0';
     if (info && info->cbparam) {
         code = info->cbparam->code;
         expires = info->cbparam->expiration;
         copy_pjstr(reason, sizeof(reason), &info->cbparam->reason);
     }
-    g_cb.on_reg_state(acc_id, code, reason, expires, (code / 100 == 2 && expires > 0) ? 1 : 0);
+    if (acc_id >= 0 && acc_id < (int)PJSUA_MAX_ACC) {
+        PJSUA_LOCK();
+        g_registered[acc_id] = code / 100 == 2 && expires > 0;
+        if (g_registered[acc_id] && pjsua_var.acc[acc_id].cfg.mwi_enabled)
+            g_sub_last_ms = now_ms();   /* pjsua (re)sends the MWI SUBSCRIBE now: the BLF ones keep the gap from it */
+        PJSUA_UNLOCK();
+    }
+    if (code / 100 == 2 && expires > 0)
+        pjsua_schedule_timer2(&subs_kick_cb, (void *)(pj_ssize_t)acc_id, 0);
+    else if (code == 401 || code == 403 || code == 407)
+        subs_block(acc_id);   /* the credentials were rejected: no SUBSCRIBE with them either */
+    if (g_cb.on_reg_state) g_cb.on_reg_state(acc_id, code, reason, expires, (code / 100 == 2 && expires > 0) ? 1 : 0);
 }
 
 static void on_incoming_call(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_rx_data *rdata)
@@ -354,6 +571,36 @@ static int map_blf(const pjsua_buddy_info *bi, char *note, size_t cap)
     }
 }
 
+/* A BLF subscription ended. Rejected credentials (pjsua puts the SUBSCRIBE's final code in term_code): no resubscribe,
+   and the account's other subscriptions stop too. Runs under the buddy's dialog lock. */
+static void on_buddy_evsub_state(pjsua_buddy_id buddy_id, pjsip_evsub *sub, pjsip_event *event)
+{
+    pjsua_buddy *b;
+    int code;
+    PJ_UNUSED_ARG(event);
+    if (buddy_id < 0 || buddy_id >= (int)PJSUA_MAX_BUDDIES || pjsip_evsub_get_state(sub) != PJSIP_EVSUB_STATE_TERMINATED)
+        return;
+    b = &pjsua_var.buddy[buddy_id];
+    code = (int)b->term_code;
+    if (code != 401 && code != 403 && code != 407) return;
+    b->monitor = PJ_FALSE;
+    if (b->timer.id) { pjsua_cancel_timer(&b->timer); b->timer.id = PJ_FALSE; }
+    g_buddy_waiting[buddy_id] = 1;
+    subs_block(pjsua_acc_find_for_outgoing(&b->uri));
+}
+
+/* The MWI subscription ended. pjsua gives no response code here: the subscription's termination reason is the final
+   response's reason phrase when the SUBSCRIBE was refused. */
+static void on_mwi_state(pjsua_acc_id acc_id, pjsip_evsub *sub)
+{
+    const pj_str_t *r;
+    if (pjsip_evsub_get_state(sub) != PJSIP_EVSUB_STATE_TERMINATED) return;
+    r = pjsip_evsub_get_termination_reason(sub);
+    if (r && (pj_stricmp2(r, "Unauthorized") == 0 || pj_stricmp2(r, "Forbidden") == 0 ||
+              pj_stricmp2(r, "Proxy Authentication Required") == 0))
+        subs_block(acc_id);
+}
+
 static void on_buddy_state(pjsua_buddy_id buddy_id)
 {
     pjsua_buddy_info bi;
@@ -503,18 +750,30 @@ static void split_into(const char *csv, pj_str_t *arr, unsigned *count, unsigned
     }
 }
 
+/* ivr_init_config.sip_port: 0 = random (the app); else UDP and TCP on that port and TLS on the next one, as baresip's
+   sip_listen on the Mac. A port in use falls back to a random one. */
+static int g_sip_port = 0;
+
 static pj_status_t create_transport(pjsip_transport_type_e type, pjsua_transport_id *out)
 {
     pjsua_transport_config tc;
+    int tls = type == PJSIP_TRANSPORT_TLS || type == PJSIP_TRANSPORT_TLS6;
+    pj_status_t st;
     pjsua_transport_config_default(&tc);
-    tc.port = 0;
-    if (type == PJSIP_TRANSPORT_TLS || type == PJSIP_TRANSPORT_TLS6) {
+    tc.port = g_sip_port > 0 && g_sip_port < 65535 ? (unsigned)(g_sip_port + (tls ? 1 : 0)) : 0;
+    if (tls) {
         tc.tls_setting.proto = PJ_SSL_SOCK_PROTO_TLS1_2 | PJ_SSL_SOCK_PROTO_TLS1_3;
         tc.tls_setting.verify_server = PJ_TRUE;  /* never "trust all" */
         tc.tls_setting.verify_client = PJ_FALSE;
         tc.tls_setting.timeout.sec = 10;
     }
-    return pjsua_transport_create(type, &tc, out);
+    st = pjsua_transport_create(type, &tc, out);
+    if (st != PJ_SUCCESS && tc.port != 0) {
+        PJ_LOG(2, (THIS_FILE, "SIP port %u not available, using a random port", tc.port));
+        tc.port = 0;
+        st = pjsua_transport_create(type, &tc, out);
+    }
+    return st;
 }
 
 IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *cb)
@@ -550,6 +809,8 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     ua.cb.on_dtmf_digit2 = &on_dtmf_digit2;
     ua.cb.on_mwi_info = &on_mwi_info;
     ua.cb.on_buddy_state = &on_buddy_state;
+    ua.cb.on_buddy_evsub_state = &on_buddy_evsub_state;
+    ua.cb.on_mwi_state = &on_mwi_state;
     ua.cb.on_call_transfer_status = &on_call_transfer_status;
     ua.cb.on_call_tsx_state = &on_call_tsx_state;   /* received REFER: wait for the user */
     split_into(cfg->nameservers, ua.nameserver, &ua.nameserver_count, PJ_ARRAY_SIZE(ua.nameserver), ns_store, sizeof(ns_store));
@@ -557,8 +818,9 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     ua.stun_ignore_failure = PJ_TRUE;
 
     pjsua_logging_config_default(&log);
-    log.console_level = 0;
     log.level = (unsigned)(cfg->log_level < 0 ? 0 : cfg->log_level);
+    log.console_level = log.level;   /* pjsua hands a line to log.cb only up to console_level (0 sent nothing to the app);
+                                        with a callback set nothing is written to the console */
     log.msg_logging = cfg->log_level >= 4 ? PJ_TRUE : PJ_FALSE;
     log.cb = &on_log;
     log.decor |= PJ_LOG_HAS_THREAD_ID;
@@ -577,8 +839,16 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
 
     st = pjsua_init(&ua, &log, &med);
     if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
+    memset(g_subs_blocked, 0, sizeof(g_subs_blocked));
+    memset(g_mwi_wanted, 0, sizeof(g_mwi_wanted));
+    memset(g_registered, 0, sizeof(g_registered));
+    g_sub_last_ms = 0;
+    memset(g_buddy_waiting, 0, sizeof(g_buddy_waiting));
+    st = pjsip_endpt_register_module(pjsua_get_pjsip_endpt(), &g_umwi_mod);
+    if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
 
     /* Transports. Failure of an optional transport is logged, not fatal. */
+    g_sip_port = cfg ? cfg->sip_port : 0;
     create_transport(PJSIP_TRANSPORT_UDP, &g_tp_udp);
     create_transport(PJSIP_TRANSPORT_TCP, &g_tp_tcp);
     if (create_transport(PJSIP_TRANSPORT_TLS, &g_tp_tls) != PJ_SUCCESS) g_tp_tls = PJSUA_INVALID_ID;
@@ -722,6 +992,13 @@ IVR_API int IVR_CALL ivr_account_add(const ivr_account_config *cfg, int *out_acc
     if (st != PJ_SUCCESS) return st;
     st = pjsua_acc_add(&acc, PJ_FALSE, &id); /* pjsua copies the config (incl. password) into its pool */
     *out_acc_id = (int)id;
+    if (st == PJ_SUCCESS && id >= 0 && id < (int)PJSUA_MAX_ACC) {
+        PJSUA_LOCK();
+        g_subs_blocked[id] = 0;
+        g_registered[id] = 0;
+        g_mwi_wanted[id] = cfg->mwi ? 1 : 0;
+        PJSUA_UNLOCK();
+    }
     return st;
 }
 
@@ -732,6 +1009,11 @@ IVR_API int IVR_CALL ivr_account_modify(int acc_id, const ivr_account_config *cf
     ENTER();
     st = fill_acc(cfg, &acc);
     if (st != PJ_SUCCESS) return st;
+    if (acc_id < 0 || acc_id >= (int)PJSUA_MAX_ACC) return PJ_EINVAL;
+    PJSUA_LOCK();
+    g_mwi_wanted[acc_id] = cfg->mwi ? 1 : 0;
+    if (g_subs_blocked[acc_id]) acc.mwi_enabled = PJ_FALSE;   /* stopped until the next successful REGISTER */
+    PJSUA_UNLOCK();
     return pjsua_acc_modify(acc_id, &acc);
 }
 
@@ -840,10 +1122,63 @@ IVR_API int IVR_CALL ivr_call_redirect(int call_id, const char *target_uri)
     return pjsua_call_hangup(call_id, 302, &reason, &md);
 }
 
+/* A hold right after digits would cut off the ones still queued (the re-INVITE updates the stream): as on the Mac, it
+   waits until the RFC 4733 events (pjmedia has no public "digits pending" call: estimated from what was queued) and
+   the in-band tones are out, polling every IVR_HOLD_POLL_MS, at most IVR_HOLD_WAIT_MAX polls. A resume cancels it. */
+#define IVR_DTMF_DURATION_MS 160   /* RFC 4733 event length */
+#define IVR_DTMF_SLOT_MS     240   /* event + 3 end packets + gap */
+#define IVR_INFO_DURATION_MS 250   /* Duration in SIP INFO, as the Mac sends */
+#define IVR_HOLD_POLL_MS     20
+#define IVR_HOLD_WAIT_MAX    150   /* 3 s */
+
+static int dtmf_busy(int call_id)
+{
+    call_extra *x = &g_calls[call_id];
+    if (x->tone_port && pjmedia_tonegen_is_busy(x->tone_port)) return 1;
+    return now_ms() < x->dtmf_until_ms;
+}
+
+static void hold_timer_cb(void *user_data)
+{
+    pj_size_t v = (pj_size_t)user_data;
+    int id = (int)(v & 0xff), go = 0, again = 0;
+    unsigned seq = (unsigned)(v >> 8);
+    call_extra *x;
+
+    if (!g_running || !VALID_CALL(id)) return;
+    x = &g_calls[id];
+    PJSUA_LOCK();
+    if (x->hold_pending && x->hold_seq == seq) {
+        if (dtmf_busy(id) && ++x->hold_wait < IVR_HOLD_WAIT_MAX) again = 1;
+        else { x->hold_pending = 0; go = 1; }
+    }
+    PJSUA_UNLOCK();
+    if (again) pjsua_schedule_timer2(&hold_timer_cb, user_data, IVR_HOLD_POLL_MS);
+    else if (go && pjsua_call_is_active(id) && pjsua_call_set_hold(id, NULL) != PJ_SUCCESS)
+        PJ_LOG(2, (THIS_FILE, "hold after the DTMF digits failed"));
+}
+
 IVR_API int IVR_CALL ivr_call_set_hold(int call_id, int hold)
 {
+    call_extra *x;
+    int was_pending, wait = 0;
+    unsigned seq = 0;
     ENTER();
-    if (!pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    if (!VALID_CALL(call_id) || !pjsua_call_is_active(call_id)) return PJ_ENOTFOUND;
+    x = &g_calls[call_id];
+    PJSUA_LOCK();
+    was_pending = x->hold_pending;
+    x->hold_pending = 0;
+    if (hold && dtmf_busy(call_id)) {
+        seq = ++g_hold_seq & 0xffffff;
+        x->hold_pending = 1;
+        x->hold_wait = 0;
+        x->hold_seq = seq;
+        wait = 1;
+    }
+    PJSUA_UNLOCK();
+    if (wait) return pjsua_schedule_timer2(&hold_timer_cb, (void *)(((pj_size_t)seq << 8) | (pj_size_t)call_id), IVR_HOLD_POLL_MS);
+    if (!hold && was_pending) return PJ_SUCCESS;   /* the hold never went out: nothing to resume */
     if (hold) return pjsua_call_set_hold(call_id, NULL);
     return pjsua_call_reinvite(call_id, PJSUA_CALL_UNHOLD, NULL);
 }
@@ -879,6 +1214,7 @@ IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int met
 {
     pjsua_call_send_dtmf_param p;
     const char *c;
+    pj_status_t st;
     ENTER();
     if (!VALID_CALL(call_id) || !pjsua_call_is_active(call_id) || !has_text(digits)) return PJ_EINVAL;
     for (c = digits; *c; ++c)
@@ -889,8 +1225,17 @@ IVR_API int IVR_CALL ivr_call_send_dtmf(int call_id, const char *digits, int met
     pjsua_call_send_dtmf_param_default(&p);
     p.method = method == IVR_DTMF_SIP_INFO ? PJSUA_DTMF_METHOD_SIP_INFO : PJSUA_DTMF_METHOD_RFC2833;
     p.digits = S(digits);
-    p.duration = PJSUA_CALL_SEND_DTMF_DURATION_DEFAULT;
-    return pjsua_call_send_dtmf(call_id, &p);
+    p.duration = method == IVR_DTMF_SIP_INFO ? IVR_INFO_DURATION_MS : IVR_DTMF_DURATION_MS;
+    st = pjsua_call_send_dtmf(call_id, &p);
+    if (st == PJ_SUCCESS && method != IVR_DTMF_SIP_INFO) {
+        call_extra *x = &g_calls[call_id];
+        pj_uint64_t now = now_ms();
+        PJSUA_LOCK();
+        if (x->dtmf_until_ms < now) x->dtmf_until_ms = now;
+        x->dtmf_until_ms += (pj_uint64_t)strlen(digits) * IVR_DTMF_SLOT_MS;
+        PJSUA_UNLOCK();
+    }
+    return st;
 }
 
 IVR_API int IVR_CALL ivr_call_transfer(int call_id, const char *dest_uri)
@@ -1174,9 +1519,15 @@ IVR_API int IVR_CALL ivr_buddy_add(const char *uri, int *out_buddy_id)
     if (pjsua_verify_url(uri) != PJ_SUCCESS) return PJSIP_EINVALIDURI;
     pjsua_buddy_config_default(&bc);
     bc.uri = S(uri);
-    bc.subscribe = PJ_TRUE;
+    bc.subscribe = PJ_FALSE;   /* subscribes below, or once its account is registered (Fail2Ban) */
     st = pjsua_buddy_add(&bc, &id);
     *out_buddy_id = (int)id;
+    if (st != PJ_SUCCESS || id < 0 || id >= (int)PJSUA_MAX_BUDDIES) return st;
+    PJSUA_LOCK();
+    g_buddy_gen[id]++;
+    g_buddy_waiting[id] = 1;
+    PJSUA_UNLOCK();
+    if (acc_ready(buddy_account(id))) st = buddy_subscribe_spaced(id);
     return st;
 }
 
@@ -1184,5 +1535,11 @@ IVR_API int IVR_CALL ivr_buddy_remove(int buddy_id)
 {
     ENTER();
     if (!pjsua_buddy_is_valid(buddy_id)) return PJ_ENOTFOUND;
+    if (buddy_id < (int)PJSUA_MAX_BUDDIES) {
+        PJSUA_LOCK();
+        g_buddy_gen[buddy_id]++;
+        g_buddy_waiting[buddy_id] = 0;
+        PJSUA_UNLOCK();
+    }
     return pjsua_buddy_del(buddy_id);
 }

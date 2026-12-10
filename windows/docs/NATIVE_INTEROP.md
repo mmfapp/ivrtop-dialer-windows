@@ -8,6 +8,13 @@
   `ivr_call_answer_transfer` (a received REFER waits for the user; on both platforms since 2026-12-10: on Windows the wrapper answers
   the REFER in pjsua's `on_call_tsx_state`, before pjsua's own handling, and follows it through `pjsua_var.calls[].xfer_sub`).
   Local test builds only: `IVR_TEST_NULL_AUDIO` makes `ivr_init` use pjsua's null sound device (never defined in the product). It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
+- Fail2Ban in the wrapper (no ABI change, 2026-12-10): `PJSIP_MAX_STALE_COUNT 1`; BLF subscriptions start only on a
+  registered account; a 401/403/407 to a REGISTER or SUBSCRIBE stops all of the account's subscriptions locally
+  (`pjsip_evsub_terminate(sub, PJ_FALSE)`, buddy `monitor` off, `cfg.mwi_enabled` off) on a pjsua timer (no PJSIP lock
+  held; PJSUA lock then dialog try-lock, as pjsua's `lock_buddy`), until the next successful REGISTER; new SUBSCRIBEs
+  750 ms apart. `mod-ivr-mwi-filter` (priority APPLICATION-1) answers 481 to unsolicited MWI pjsua must not take.
+  `ivr_call_set_hold` waits for queued DTMF on a pjsua timer. These use `pjsua_internal.h` (pjsua_var); recheck on a
+  pjproject upgrade.
 - Struct layout: `LayoutKind.Sequential`, natural alignment, identical on x64 and ARM64 (same 8-byte pointer size).
 
 ## Memory

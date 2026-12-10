@@ -10,6 +10,32 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-10 – Windows engine against the Mac engine tests: Fail2Ban, MWI, DTMF and logging fixes
+- The engine test suite (`mac/scripts/test-engine.sh`, mock PBX) was run locally against the Windows engine: the spike
+  built with `ivrtop_sip.c` and pjproject 2.15.1 (`IVR_TEST_NULL_AUDIO`, silent). First run: 79 passed, 37 failed
+  (the 5 audio tests need the Mac's test-audio files). Real Windows bugs found and fixed in `ivrtop_sip.c` / `config_site.h`:
+  - **Fail2Ban, wrong password: 4 REGISTERs (and 4 SUBSCRIBEs), not 2.** PJSIP took the second 401's new nonce as
+    "stale" and retried up to 3 times. `PJSIP_MAX_STALE_COUNT 1` (safe: no header caching, every request answers a fresh
+    challenge). Needs the pjproject rebuild (config_site change, new CI cache key).
+  - **Fail2Ban, subscriptions:** a BLF SUBSCRIBE went out on an account that had failed to register; after a password
+    change on the PBX each subscription failed on its own (9 rejected SUBSCRIBEs). Now as on the Mac: BLF subscriptions
+    wait for a successful REGISTER; a rejection (REGISTER, BLF or MWI SUBSCRIBE: 401/403/407) stops all of that account's
+    subscriptions at once, locally, without un-SUBSCRIBE, until its next successful REGISTER; new SUBSCRIBEs go out
+    750 ms apart so their refreshes stay apart (the first rejected refresh stops the others before they are sent).
+  - **Unsolicited MWI** was taken for any user (pjsua's default account) and with MWI off. A module before pjsua's answers
+    481 unless the Request-URI user is a registered account's Contact user with MWI on and subscriptions not stopped.
+  - **A hold right after DTMF digits cut them off.** As on the Mac, the hold waits (at most 3 s) until the RFC 4733
+    digits (time estimated from what was queued) and in-band tones are out; a resume before that cancels it.
+  - SIP INFO DTMF `Duration` 250 ms (was 160), as the Mac sends.
+  - **No native log line ever reached the app:** pjsua passes lines to the log callback only up to `console_level`,
+    which the wrapper set to 0. Now `console_level = level` (lines are redacted by `LogRedactor` as before).
+  - `ivr_init_config.sip_port` was ignored (random port); now used, with a random-port fallback if it is taken.
+- Test script: checks where both engines are right but differ are engine-neutral now (`603 Decline`/`Declined`,
+  `?Require=replaces&Replaces=`, the REFER refused with 603 directly, pjsua's CONNECTING on answer, no `;transport=udp`
+  in the target URI); `IVR_NO_TEST_AUDIO=1` skips [18]-[22]. The spike sets `log_level` 3 and Opus first (both ignored
+  by the baresip engine).
+- Result after the fixes (local, Windows engine, silent): **88/88 passed**, [18]-[22] skipped. Not yet against Asterisk.
+
 ## 2026-12-10 – Windows: a received transfer (REFER) waits for the user, as on the Mac
 - Before: pjsua followed a REFER from the PBX by itself and dialed the target at once (against "no silent actions").
 - Native (`ivrtop_sip.c`, ABI 4 functions, no ABI change): pjsua calls the app's `on_call_tsx_state` before its own REFER

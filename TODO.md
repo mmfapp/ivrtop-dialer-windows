@@ -141,6 +141,13 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   `baresip-refer-ask.patch`). Engine test [17] passed on the Mac (88/88), Core tests 96/96.
 - ✅ CI: windows-ci passes again, x64 and ARM64 (2026-12-09, run 48300362477: 142/142 tests; solution filter,
   `vc-toolset.ps1`, the v143 ARM64 tools installed on the runner since its v145 ARM64 compiler crashed in pjsua_lib). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
+- ✅ Windows engine run against the Mac engine test suite (mock PBX, local, 2026-12-10): 88/88 after fixing the stale-nonce
+  retries (`PJSIP_MAX_STALE_COUNT 1`), subscription Fail2Ban (stop all on a rejection, wait for REGISTER, 750 ms gap),
+  unsolicited MWI filtering, hold waiting for DTMF, INFO Duration 250, native log lines reaching the app, `sip_port`.
+- 🟠 Windows: check the native log in the app's log file (now delivered; level 4 includes SIP messages, redacted), and
+  the Fail2Ban subscription stop against Asterisk (password changed on the PBX while BLF + MWI are subscribed).
+- 🟢 Engine tests in windows-ci: build the spike with `IVR_TEST_NULL_AUDIO` and run `test-engine.sh` with
+  `IVR_NO_TEST_AUDIO=1` (needs Python and bash on the runner).
 - 🟠 Windows: a received REFER waits for the user (Transfer / Stay banner), as on the Mac. Checked locally against the
   mock PBX (test [17] cases on the Windows engine); windows-ci 48482991744 passed; to check against Asterisk `Transfer()` and in the app.
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in

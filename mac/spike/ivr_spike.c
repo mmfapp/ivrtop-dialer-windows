@@ -163,6 +163,7 @@ int main(int argc, char **argv)
     memset(&ic, 0, sizeof(ic));
     ic.user_agent = "IVRTOP Dialer spike";
     ic.sip_port = argc > 5 ? atoi(argv[5]) : 0;
+    ic.log_level = 3;   /* pjsua (Windows engine): its warnings reach on_log; the baresip engine ignores it */
     memset(&cb, 0, sizeof(cb));
     cb.on_reg_state = on_reg; cb.on_incoming_call = on_inc; cb.on_call_state = on_state;
     cb.on_call_media_state = on_media; cb.on_dtmf = on_dtmf; cb.on_transfer_status = on_xfer; cb.on_log = on_log;
@@ -171,6 +172,7 @@ int main(int argc, char **argv)
     err = ivr_init(&ic, &cb);
     if (err) { check("ivr_init", err); return 1; }
     ivr_set_transfer_request_handler(on_refer);
+    (void)ivr_codec_set_priority("opus/48000/2", 254);   /* pjsua: Opus first, as the app sets it (baresip: not supported, has its own order) */
     printf("engine started\n");
 
     read_password(pass, sizeof(pass));
