@@ -30,6 +30,8 @@
 - Echo cancellation measured on Windows (pjsua's WebRTC AEC, not AEC3): the simulated echo goes from -18 to -109 dBFS
   at the far end, alice's voice stays (-18.3 -> -18.6).
 - Result (local, Windows engine, 127.0.0.1, test sound device): **116/116**. windows-ci now runs the audio checks too.
+- CI (commit bbd5a7d): windows-ci 48501449737 x64 and ARM64 passed, engine tests on the runner **116/116** (echo -18.2 ->
+  -100.7 dBFS); Codemagic run 39 (Mac engine) **116/116**, the script changes break nothing there.
 
 ## 2026-12-10 – Windows engine against the Mac engine tests: Fail2Ban, MWI, DTMF and logging fixes
 - The engine test suite (`mac/scripts/test-engine.sh`, mock PBX) was run locally against the Windows engine: the spike
