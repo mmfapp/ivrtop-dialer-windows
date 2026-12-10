@@ -123,7 +123,13 @@ public sealed partial class AudioDeviceManager(ISipEngine engine, ISettingsStore
         else if (engine.IsRunning)
         {
             // Echo test through the engine: mic → speaker loopback via the conference bridge.
-            await engine.StartEchoTestAsync();
+            // The engine refuses it during a call (as on the Mac): nothing to play then.
+            try { await engine.StartEchoTestAsync(); }
+            catch (Exception ex)
+            {
+                log.LogInformation("Echo test not started: {Reason}", ex.Message);
+                return;
+            }
             await Task.Delay(5000);
             await engine.StopEchoTestAsync();
         }

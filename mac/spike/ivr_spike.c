@@ -172,7 +172,8 @@ int main(int argc, char **argv)
     err = ivr_init(&ic, &cb);
     if (err) { check("ivr_init", err); return 1; }
     ivr_set_transfer_request_handler(on_refer);
-    (void)ivr_codec_set_priority("opus/48000/2", 254);   /* pjsua: Opus first, as the app sets it (baresip: not supported, has its own order) */
+    if (!getenv("IVR_TEST_CODECS"))   /* engine test [22]: carol keeps only G.711 */
+        (void)ivr_codec_set_priority("opus/48000/2", 254);   /* pjsua: Opus first, as the app sets it (baresip: not supported, has its own order) */
     printf("engine started\n");
 
     read_password(pass, sizeof(pass));

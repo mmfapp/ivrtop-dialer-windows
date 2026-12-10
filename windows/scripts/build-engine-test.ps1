@@ -9,8 +9,10 @@
   #   IVR_NO_TEST_AUDIO=1 TEST_IP=127.0.0.1 PYTHON=python bash mac/scripts/test-engine.sh windows/build/engine-test/win_spike.exe
 
 .NOTES
-  Built with IVR_TEST_NULL_AUDIO: pjsua's null sound device, never the microphone or the speakers (test builds only,
-  never defined in the product). Needs build-pjsip.ps1 -Arch x64 first. x64 only (the tests run on the build machine).
+  Built with IVR_TEST_NULL_AUDIO (test builds only, never defined in the product): never the microphone or the
+  speakers. With IVR_TEST_AUDIO=1 (test-engine.sh sets it) windows/tests/engine-test/ivr_test_audio.c is the sound
+  device: a tone instead of the microphone, playback into ivr_test_rx.wav, as the Mac test build; else pjsua's null
+  sound device. Needs build-pjsip.ps1 -Arch x64 first. x64 only (the tests run on the build machine).
   Runs the compiler at below-normal priority. Keep this file ASCII-only (Windows PowerShell 5.1).
 #>
 [CmdletBinding()]
@@ -32,7 +34,7 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 
 $libs = 'pjproject.lib opus.lib ws2_32.lib iphlpapi.lib winmm.lib ole32.lib dsound.lib secur32.lib crypt32.lib ncrypt.lib bcrypt.lib avrt.lib user32.lib advapi32.lib'
 $cl = "cl /nologo /O2 /MD /W3 /WX /DIVRTOP_SIP_EXPORTS /DIVR_TEST_NULL_AUDIO /D_CRT_SECURE_NO_WARNINGS /DPJ_WIN32=1 " +
-      "/I`"$pj\include`" /I`"$native`" `"$repo\mac\spike\ivr_spike.c`" `"$native\ivrtop_sip.c`" /Fe:win_spike.exe " +
+      "/I`"$pj\include`" /I`"$native`" `"$repo\mac\spike\ivr_spike.c`" `"$native\ivrtop_sip.c`" `"$repo\windows\tests\engine-test\ivr_test_audio.c`" /Fe:win_spike.exe " +
       "/link /LIBPATH:`"$pj\lib`" $libs"
 $bat = Join-Path $out 'build.cmd'
 Set-Content -Path $bat -Encoding ascii -Value @('@echo off', "call `"$vcvars`" >nul || exit /b 1", "cd /d `"$out`"", $cl)

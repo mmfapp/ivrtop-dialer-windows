@@ -12,11 +12,18 @@
 #include <pjsua-lib/pjsua.h>
 #include <pjsua-lib/pjsua_internal.h>   /* pjsua_var.calls[].xfer_sub: progress NOTIFYs for a REFER we follow */
 #include <pjmedia/tonegen.h>
+#include <pjmedia/alaw_ulaw.h>
+#include <math.h>
 #include <pjmedia/transport_srtp.h>
 #include <stdio.h>
 #include <string.h>
 
 #define THIS_FILE "ivrtop_sip.c"
+
+#ifdef IVR_TEST_NULL_AUDIO
+/* windows/tests/engine-test/ivr_test_audio.c, linked into the engine test program only */
+pj_status_t ivr_test_audio_start(void);
+#endif
 
 #ifndef PJ_VERSION_NUM
 #  define PJ_VERSION_NUM 0
@@ -865,7 +872,9 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     st = pjsua_start();
     if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
 #ifdef IVR_TEST_NULL_AUDIO
-    pjsua_set_null_snd_dev();   /* local engine test builds only: never the microphone or the speakers */
+    /* engine test builds only: never the microphone or the speakers. IVR_TEST_AUDIO=1: the test device (tone in,
+       WAV out), else no sound device at all */
+    if (ivr_test_audio_start() != PJ_SUCCESS) pjsua_set_null_snd_dev();
 #endif
 
     g_running = 1;
@@ -1199,6 +1208,7 @@ static pj_status_t send_inband(int call_id, const char *digits)
         st = pjsua_conf_add_port(x->tone_pool, x->tone_port, &x->tone_slot);
         if (st != PJ_SUCCESS) { reset_call_extra(call_id); return st; }
         pjsua_conf_connect(x->tone_slot, cslot);
+        if (x->recorder != PJSUA_INVALID_ID) pjsua_conf_connect(x->tone_slot, pjsua_recorder_get_conf_port(x->recorder));
     }
     for (; *digits && n < PJ_ARRAY_SIZE(d); ++digits) {
         d[n].digit = *digits;
@@ -1344,6 +1354,10 @@ IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)
     ENTER();
     if (!VALID_CALL(call_id)) return PJ_EINVAL;
     g_calls[call_id].muted = mute ? 1 : 0;
+    if (g_calls[call_id].recorder != PJSUA_INVALID_ID) {   /* the recording has what is sent: no microphone while muted */
+        pjsua_conf_port_id rs = pjsua_recorder_get_conf_port(g_calls[call_id].recorder);
+        if (mute) pjsua_conf_disconnect(0, rs); else pjsua_conf_connect(0, rs);
+    }
     slot = call_audio_slot(call_id);
     if (slot == PJSUA_INVALID_ID) return PJ_SUCCESS; /* applied when media becomes active */
     return mute ? pjsua_conf_disconnect(0, slot) : pjsua_conf_connect(0, slot);
@@ -1418,7 +1432,8 @@ IVR_API int IVR_CALL ivr_call_record_start(int call_id, const char *wav_path)
     rs = pjsua_recorder_get_conf_port(x->recorder);
     cs = call_audio_slot(call_id);
     if (cs != PJSUA_INVALID_ID) pjsua_conf_connect(cs, rs); /* remote party */
-    pjsua_conf_connect(0, rs);                              /* local microphone */
+    if (!x->muted) pjsua_conf_connect(0, rs);               /* local microphone (what is sent: not while muted) */
+    if (x->tone_slot != PJSUA_INVALID_ID) pjsua_conf_connect(x->tone_slot, rs);   /* in-band DTMF we send */
     return PJ_SUCCESS;
 }
 
@@ -1486,14 +1501,27 @@ IVR_API int IVR_CALL ivr_audio_capture_level(void)
     unsigned tx = 0, rx = 0;
     if (!g_running) return 0;
     register_thread();
-    /* For the sound-device port (slot 0) rx_level is the level received FROM the microphone. */
+    /* For the sound-device port (slot 0) rx_level is the level received FROM the microphone: the frame's mean absolute
+       sample as a complemented u-law byte (0..127), so the app's meter never went past half. Same scale as the Mac:
+       dBov of the RMS, -60 dBov and below = 0, 0 dBov = 255 (RMS ~ 1.11 x mean absolute value for a tone or voice). */
     if (pjsua_conf_get_signal_level(0, &tx, &rx) != PJ_SUCCESS) return 0;
-    return (int)rx;
+    {
+        int lin = pjmedia_ulaw2linear((unsigned char)(rx ^ 0xff));
+        double db;
+        int lvl;
+        if (lin < 0) lin = -lin;
+        if (lin <= 0) return 0;
+        db = 20.0 * log10(lin * 1.1107 / 32767.0);
+        lvl = (int)((db + 60.0) * 255.0 / 60.0 + 0.5);
+        return lvl < 0 ? 0 : lvl > 255 ? 255 : lvl;
+    }
 }
 
 IVR_API int IVR_CALL ivr_audio_echo_test(int enable)
 {
     ENTER();
+    /* as on the Mac: never during a call (the microphone would also play into the call's speaker mix) */
+    if (enable && pjsua_call_get_count() > 0) return PJ_EBUSY;
     return enable ? pjsua_conf_connect(0, 0) : pjsua_conf_disconnect(0, 0);
 }
 

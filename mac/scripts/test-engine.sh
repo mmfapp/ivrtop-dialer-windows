@@ -341,7 +341,7 @@ secs() { wav_info "$1" | sed -n 's/.*seconds=\([0-9.]*\).*/\1/p'; }
 R1F="$(wav_db rec1.wav 440)"; R1N="$(wav_db rec1.wav 1000)"; R2F="$(wav_db rec2.wav 440)"; R2N="$(wav_db rec2.wav 1000)"
 echo "  rec1 $(wav_info rec1.wav) far ${R1F:-?} mic ${R1N:-?} dBFS; rec2 (muted) far ${R2F:-?} mic ${R2N:-?}; rec3 $(wav_info rec3.wav)"
 check "refused without a call, and twice"    bash -c "[ \$(grep -ac '! record failed' '$RA') = 2 ] && [ \$(grep -ac '^record=1' '$RA') = 3 ] && [ ! -e '$LOGS/rec-a/early.wav' ] && [ ! -e '$LOGS/rec-a/again.wav' ]"
-check "stopped recording: complete WAV, ~4 s" bash -c "wav_info() { '$PY' -I '$ROOT/mac/scripts/wav_tones.py' \"\$1\" --info; }; wav_info '$LOGS/rec-a/rec1.wav' | grep -q 'rate=48000 channels=1 complete=1'"
+check "stopped recording: complete WAV, ~4 s" bash -c "wav_info() { '$PY' -I '$ROOT/mac/scripts/wav_tones.py' \"\$1\" --info; }; wav_info '$LOGS/rec-a/rec1.wav' | grep -qE 'rate=(48000|16000) channels=1 complete=1'"
 check "length follows the call (3.5-5 s)"   awk "BEGIN { s = \"$(secs rec1.wav)\" + 0; exit !(s >= 3.5 && s <= 5) }"
 check "both sides in the file"              awk "BEGIN { exit !(\"$R1F\" != \"\" && \"$R1N\" != \"\" && $R1F + 0 > -24 && $R1N + 0 > -24) }"
 check "muted: far end only"                 awk "BEGIN { exit !(\"$R2F\" != \"\" && \"$R2N\" != \"\" && $R2F + 0 > -24 && $R2N + 0 < -60) }"
@@ -365,7 +365,8 @@ echo "  digits heard by bob: ${IB_HEARD:-none}; in alice's recording: ${IB_REC:-
 check "bob hears 159#*0D7 (muted for *0D7)"  test "$IB_HEARD" = "159#*0D7"
 check "no RFC 4733 event at bob"            bash -c "! grep -aq '\[dtmf\]' '$LOGS/ib.bob.log'"
 check "the digits are in alice's recording" test "$IB_REC" = "159#*0D7"
-check "full queue and bad digit refused"    bash -c "grep -aq '! dtmf inband failed: 28' '$IA' && grep -aq '! dtmf inband failed: 22' '$IA' && [ \$(grep -ac '! dtmf inband failed' '$IA') = 2 ]"
+# error codes differ: ENOSPC / EINVAL (baresip), PJ_ETOOMANY / PJ_EINVAL (pjsua)
+check "full queue and bad digit refused"    bash -c "grep -aqE '! dtmf inband failed: (28|70010)' '$IA' && grep -aqE '! dtmf inband failed: (22|70004)' '$IA' && [ \$(grep -ac '! dtmf inband failed' '$IA') = 2 ]"
 
 echo "[22] conference: alice (1000 Hz) calls bob (440 Hz, Opus 48 kHz) and carol (600 Hz, G.711 8 kHz), then merges the"
 echo "     calls: bob and carol hear each other only in the conference; when bob hangs up, carol's call goes on"
@@ -373,7 +374,7 @@ mkdir -p "$LOGS/cf-a" "$LOGS/cf-b" "$LOGS/cf-c"
 ( cd "$LOGS/cf-b" && export IVR_TEST_TONE=440 && printf "x\nw 4000\na\nw 20000\nq\n" \
     | limit 30 "$SPIKE" bob "$IP" udp srtp 5092 > "$LOGS/cf.bob.log" 2>&1 ) &
 bob=$!
-( cd "$LOGS/cf-c" && export IVR_TEST_TONE=600 IVR_TEST_CODECS=PCMU && printf "x\nw 8000\na\nw 16000\nq\n" \
+( cd "$LOGS/cf-c" && export IVR_TEST_TONE=600 IVR_TEST_CODECS=PCMU && printf "x\nI 1\nw 500\na\nw 7000\ns\nw 9000\nq\n" \
     | limit 30 "$SPIKE" carol "$IP" udp srtp 5093 > "$LOGS/cf.carol.log" 2>&1 ) &
 carol=$!
 sleep 1
@@ -390,8 +391,9 @@ C_RATE="$("$PY" -I "$ROOT/mac/scripts/wav_tones.py" "$LOGS/cf-c/ivr_test_rx.wav"
 echo "  dBFS: carol at bob ${B_PRE:-?} -> ${B_IN:-?} (alice ${B_AL:-?}); bob at carol (${C_RATE:-?} Hz) ${C_PRE:-?} -> ${C_IN:-?} (alice ${C_AL:-?}), after bob left ${C_AFT:-?} (alice ${C_AFT_AL:-?})"
 lt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 < $2) }"; }
 gt() { awk "BEGIN { exit !(\"$1\" != \"\" && $1 + 0 > $2) }"; }
-check "one call alone refused, two joined"   bash -c "grep -aq '! conference failed: 22' '$CA' && grep -aq 'conference join 2 calls' '$CA' && [ \$(grep -ac '! conference failed' '$CA') = 1 ]"
-check "carol's leg is G.711 (8 kHz)"          test "$C_RATE" = 8000
+check "one call alone refused, two joined"   bash -c "grep -aqE '! conference failed: (22|70004)' '$CA' && grep -aq 'conference join 2 calls' '$CA' && [ \$(grep -ac '! conference failed' '$CA') = 1 ]"
+# baresip plays at the codec's rate; pjsua's sound device runs at the conference rate (16 kHz): its stats name the codec
+check "carol's leg is G.711 (8 kHz)"          bash -c "[ '$C_RATE' = 8000 ] || grep -aq 'codec=PCMU/8000' '$LOGS/cf.carol.log'"
 check "before the merge: they do not hear each other" bash -c "$(declare -f lt); lt '$B_PRE' -40 && lt '$C_PRE' -40"
 check "conference: bob hears carol"          gt "$B_IN" -24
 check "conference: carol hears bob (48 -> 8 kHz)" gt "$C_IN" -24

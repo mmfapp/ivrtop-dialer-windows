@@ -146,7 +146,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   unsolicited MWI filtering, hold waiting for DTMF, INFO Duration 250, native log lines reaching the app, `sip_port`.
 - 🟠 Windows: check the native log in the app's log file (now delivered; level 4 includes SIP messages, redacted), and
   the Fail2Ban subscription stop against Asterisk (password changed on the PBX while BLF + MWI are subscribed).
-- ✅ Engine tests in windows-ci (x64): `build-engine-test.ps1` + `test-engine.sh` with `IVR_NO_TEST_AUDIO=1` (local 88/88 on 127.0.0.1).
+- ✅ Engine tests in windows-ci (x64): `build-engine-test.ps1` + `test-engine.sh`, audio checks included through the test
+  sound device (`windows/tests/engine-test/ivr_test_audio.c`; local 116/116 on 127.0.0.1).
+- 🟠 Windows app: check by hand the microphone meter (now dBov scale, as on the Mac), mute during a recording (no
+  microphone in the file) and the echo test button during a call (does nothing).
 - 🟠 Windows: a received REFER waits for the user (Transfer / Stay banner), as on the Mac. Checked locally against the
   mock PBX (test [17] cases on the Windows engine); windows-ci 48482991744 passed; to check against Asterisk `Transfer()` and in the app.
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in

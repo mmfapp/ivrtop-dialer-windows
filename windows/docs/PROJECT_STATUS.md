@@ -10,6 +10,27 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-10 – Windows engine: audio tests [18]-[22] too (test sound device); meter, mute and recording fixes
+- `windows/tests/engine-test/ivr_test_audio.c` (engine test program only, never in `ivrtop_sip.dll`): a pjmedia audio
+  device with the Mac test build's behaviour: a sine tone (`IVR_TEST_TONE`) instead of the microphone, playback into
+  `ivr_test_rx.wav` (trailing silence left out, as baresip's player closes with the call), `IVR_TEST_ECHO` a simulated
+  room (playback back into the microphone 60 ms later, both at half level), `IVR_TEST_CODECS` one codec only. Used when
+  `IVR_TEST_AUDIO=1` in `IVR_TEST_NULL_AUDIO` builds; else the null sound device as before.
+- First run: 104/116. Real Windows bugs found and fixed in `ivrtop_sip.c`:
+  - **Microphone meter never went past half:** pjsua's level is a complemented u-law byte (0..127). `ivr_audio_capture_level`
+    now gives the Mac's scale (RMS dBov, -60..0 -> 0..255): the test tone reads 190 (the Mac test expects over 150).
+  - **Mute did not keep the microphone out of a recording** (the recorder took the microphone directly). Now the
+    recording is what is sent: no microphone while muted.
+  - **In-band DTMF digits we send were missing from the recording.** The tone generator now feeds the recorder too.
+  - **The echo test started during a call** (it connected the microphone to the speaker mix). Refused with PJ_EBUSY, as
+    on the Mac; the Settings button then does nothing (logged) instead of throwing.
+- Test script, engine-neutral where both are right: recording rate 48 kHz (baresip) or 16 kHz (pjsua's conference rate),
+  pjsua's error codes (PJ_ETOOMANY / PJ_EINVAL), carol's G.711 leg from the call stats when the WAV runs at 16 kHz; carol
+  answers once the call has arrived (`I 1`, the 8 s wait was too short on Windows).
+- Echo cancellation measured on Windows (pjsua's WebRTC AEC, not AEC3): the simulated echo goes from -18 to -109 dBFS
+  at the far end, alice's voice stays (-18.3 -> -18.6).
+- Result (local, Windows engine, 127.0.0.1, test sound device): **116/116**. windows-ci now runs the audio checks too.
+
 ## 2026-12-10 – Windows engine against the Mac engine tests: Fail2Ban, MWI, DTMF and logging fixes
 - The engine test suite (`mac/scripts/test-engine.sh`, mock PBX) was run locally against the Windows engine: the spike
   built with `ivrtop_sip.c` and pjproject 2.15.1 (`IVR_TEST_NULL_AUDIO`, silent). First run: 79 passed, 37 failed

@@ -13,7 +13,9 @@
   (`pjsip_evsub_terminate(sub, PJ_FALSE)`, buddy `monitor` off, `cfg.mwi_enabled` off) on a pjsua timer (no PJSIP lock
   held; PJSUA lock then dialog try-lock, as pjsua's `lock_buddy`), until the next successful REGISTER; new SUBSCRIBEs
   750 ms apart. `mod-ivr-mwi-filter` (priority APPLICATION-1) answers 481 to unsolicited MWI pjsua must not take.
-  `ivr_call_set_hold` waits for queued DTMF on a pjsua timer. These use `pjsua_internal.h` (pjsua_var); recheck on a
+  `ivr_call_set_hold` waits for queued DTMF on a pjsua timer. `ivr_audio_capture_level`: RMS dBov, -60..0 -> 0..255
+  (as the Mac; pjsua's own value is a u-law byte). A recording holds what is sent (no microphone while muted, in-band
+  DTMF included) and what is received. `ivr_audio_echo_test(1)` during a call: PJ_EBUSY. These use `pjsua_internal.h` (pjsua_var); recheck on a
   pjproject upgrade.
 - Struct layout: `LayoutKind.Sequential`, natural alignment, identical on x64 and ARM64 (same 8-byte pointer size).
 

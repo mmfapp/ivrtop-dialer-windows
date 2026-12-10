@@ -3,9 +3,9 @@ name: windows-ci
 on:
   push:
     branches: [main]
-    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', '.github/workflows/windows-ci.yml']
+    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', 'mac/scripts/wav_tones.py', '.github/workflows/windows-ci.yml']
   pull_request:
-    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', '.github/workflows/windows-ci.yml']
+    paths: ['windows/**', 'mac/spike/**', 'mac/scripts/test-engine.sh', 'mac/scripts/wav_tones.py', '.github/workflows/windows-ci.yml']
 
 permissions:
   contents: read
@@ -64,9 +64,10 @@ jobs:
       - name: Build + test
         run: ./scripts/build.ps1 -Arch ${{ matrix.arch }} -Configuration Release -Channel Debug
 
-      # The engine test suite (two engines calling each other, BLF, MWI, transfers and the Fail2Ban stops against
-      # mac/spike/mock_pbx.py) on the Windows engine: ivr_spike.c built with ivrtop_sip.c and pjsua's null sound
-      # device (IVR_TEST_NULL_AUDIO), so the audio checks [18]-[22] are skipped. x64 only (it runs on the runner).
+      # The engine test suite (two engines calling each other, BLF, MWI, transfers, the Fail2Ban stops against
+      # mac/spike/mock_pbx.py, and the audio checks: echo test, echo cancellation, recording, in-band DTMF, conference)
+      # on the Windows engine: ivr_spike.c built with ivrtop_sip.c and the test sound device
+      # (windows/tests/engine-test/ivr_test_audio.c: a tone in, a WAV out, never real devices). x64 only.
       - name: Build the engine test program
         if: matrix.arch == 'x64'
         run: ./scripts/build-engine-test.ps1
@@ -77,7 +78,6 @@ jobs:
         working-directory: .
         env:
           IVR_TEST_AUDIO: '1'
-          IVR_NO_TEST_AUDIO: '1'
           TEST_IP: 127.0.0.1
           PYTHON: python
         run: bash mac/scripts/test-engine.sh windows/build/engine-test/win_spike.exe
