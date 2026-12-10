@@ -10,6 +10,23 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-10 – Windows: a received transfer (REFER) waits for the user, as on the Mac
+- Before: pjsua followed a REFER from the PBX by itself and dialed the target at once (against "no silent actions").
+- Native (`ivrtop_sip.c`, ABI 4 functions, no ABI change): pjsua calls the app's `on_call_tsx_state` before its own REFER
+  handling, which runs only while the transaction is still TRYING. The wrapper answers there: 202 + NOTIFY 100 and the app
+  is told (`ivr_set_transfer_request_handler`), or 603 for a target that is not a usable sip:/sips: URI (user:password, a
+  `;transport=` other than the account's: never a TLS downgrade), 491 while one request is waiting. `ivr_call_answer_transfer`:
+  accept = hold the call, call the target with Referred-By, its progress goes to the transferor as NOTIFY sipfrag through
+  pjsua's own `xfer_sub`; decline = NOTIFY 603. A request still waiting when the call ends gets NOTIFY 487; one the
+  transferor withdraws is reported with an empty target.
+- App: `TransferRequestEvent`, `ICallManager.AnswerTransferRequestAsync`, a banner on the call ("Transfer of this call to
+  X was requested", Transfer / Stay on this call). 3 Windows strings (458; the Mac's 3 now come from them, still 308).
+- Checked locally: `cl /Zs /W4` clean; Windows tests 143/143; and the spike (`mac/spike/ivr_spike.c`) built with
+  `ivrtop_sip.c` and pjproject 2.15.1 (`IVR_TEST_NULL_AUDIO`: null sound device) against the mock PBX, as engine test [17]:
+  follow (held, target dialed, sipfrag 100 then 200, the PBX ends the first call), decline (sipfrag 603, the call goes on,
+  DTMF after it), busy target (486, sipfrag 486, first call stays held and resumes), `;transport=tcp` on a UDP account
+  (603, not shown, nothing dialed). The XAML builds in windows-ci only. Not yet against Asterisk (`Transfer()`).
+
 ## 2026-12-09 – Voicemail number from the PBX's Message-Account (both platforms, C ABI 5)
 - C ABI 5: `on_mwi` gets the NOTIFY body's `Message-Account` value (trimmed, at most 255 bytes, "" if none), in the
   PJSIP wrapper (Windows) and the baresip wrapper (Mac). `IVR_ABI_VERSION` and `NativeMethods.ExpectedAbiVersion` = 5.

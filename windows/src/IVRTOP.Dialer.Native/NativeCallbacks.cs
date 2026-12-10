@@ -14,6 +14,8 @@ public interface INativeSipSink
     void Mwi(int accId, int newMsgs, int oldMsgs, string messageAccount);
     void BuddyState(int buddyId, int state, string note);
     void TransferStatus(int callId, int code, bool final);
+    /// <summary>A received REFER asks to call <paramref name="targetUri"/>; "" = the request was withdrawn.</summary>
+    void TransferRequest(int callId, string targetUri);
     void Log(int level, string message);
 }
 
@@ -43,6 +45,15 @@ public static unsafe class NativeCallbacks
     };
 
     private static string Str(byte* p) => p == null ? "" : Marshal.PtrToStringUTF8((nint)p) ?? "";
+
+    /// <summary>For <see cref="NativeMethods.SetTransferRequestHandler"/> (ABI 4).</summary>
+    public static delegate* unmanaged[Cdecl]<int, byte*, void> TransferRequestHandler => &OnTransferRequest;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnTransferRequest(int call, byte* target)
+    {
+        try { _sink?.TransferRequest(call, Str(target)); } catch { }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnRegState(int acc, int code, byte* reason, int expires, int active)

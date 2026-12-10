@@ -117,6 +117,9 @@
   <data name="Call_Silence.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>השתקת צלצול</value></data>
   <data name="Call_Transfer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>העברת שיחה</value></data>
   <data name="Call_Transfer.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>העברת שיחה</value></data>
+  <data name="Call_TransferAccept.Content" xml:space="preserve"><value>מעבר</value></data>
+  <data name="Call_TransferDecline.Content" xml:space="preserve"><value>להישאר בשיחה</value></data>
+  <data name="Call_TransferRequest" xml:space="preserve"><value>התבקשה העברה של השיחה אל {0}</value></data>
   <data name="Call_TransferTarget.Header" xml:space="preserve"><value>העברה אל</value></data>
   <data name="Call_TransferTarget.PlaceholderText" xml:space="preserve"><value>מספר או שלוחה</value></data>
   <data name="Call_Transferring" xml:space="preserve"><value>מעביר…</value></data>

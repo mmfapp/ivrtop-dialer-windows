@@ -1,4 +1,4 @@
-﻿/*
+/*
  * ivrtop_sip.c - Flat C wrapper over PJSUA for the IVRTOP Dialer.
  * See ivrtop_sip.h for the threading / lifetime contract.
  *
@@ -10,6 +10,7 @@
 #include "ivrtop_sip.h"
 
 #include <pjsua-lib/pjsua.h>
+#include <pjsua-lib/pjsua_internal.h>   /* pjsua_var.calls[].xfer_sub: progress NOTIFYs for a REFER we follow */
 #include <pjmedia/tonegen.h>
 #include <pjmedia/transport_srtp.h>
 #include <stdio.h>
@@ -45,6 +46,19 @@ typedef struct call_extra {
 } call_extra;
 
 static call_extra g_calls[PJSUA_MAX_CALLS];
+
+/* A received REFER waiting for the user (ABI 4). Read and written under the call's dialog lock: the PJSIP callbacks
+   (on_call_tsx_state, the subscription's state) run with it, the API takes it with lock_call_dialog(). */
+typedef struct xfer_request {
+    int          pending;
+    pjsip_evsub *sub;              /* the REFER's subscription (NOTIFY sipfrag to the transferor) */
+    char         target[300];      /* Refer-To URI, without < > */
+    char         referred_by[300]; /* Referred-By, copied to the new INVITE; "" if none */
+} xfer_request;
+
+static xfer_request g_xfer[PJSUA_MAX_CALLS];
+static volatile ivr_transfer_request_cb g_xfer_cb = NULL;
+static void xfer_notify(pjsip_evsub *sub, pjsip_evsub_state state, int code);
 
 /* ---------------- helpers ---------------- */
 static void register_thread(void)
@@ -225,6 +239,13 @@ static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
         }
     }
 
+    if (ci.state == PJSIP_INV_STATE_DISCONNECTED && VALID_CALL(call_id) && g_xfer[call_id].sub) {
+        pjsip_evsub *sub = g_xfer[call_id].sub;   /* a REFER still waiting for the user: the call is gone */
+        g_xfer[call_id].sub = NULL;
+        g_xfer[call_id].pending = 0;
+        xfer_notify(sub, PJSIP_EVSUB_STATE_TERMINATED, 487);
+    }
+
     if (g_cb.on_call_state)
         g_cb.on_call_state(call_id, (int)ci.state, (int)ci.last_status, reason, early_media, cid, remote);
 
@@ -342,6 +363,121 @@ static void on_buddy_state(pjsua_buddy_id buddy_id)
     g_cb.on_buddy_state(buddy_id, map_blf(&bi, note, sizeof(note)), note);
 }
 
+/* ---------------- received REFER: wait for the user (ABI 4) ----------------
+ * pjsua follows a received REFER by itself (on_call_transferred dials at once). pjsua calls the app's
+ * on_call_tsx_state first and handles the REFER only while its transaction is still TRYING; answering it here (202, or a
+ * refusal) moves it on, so pjsua leaves it alone. As on the Mac: 202 + NOTIFY 100, the app asks the user, and
+ * ivr_call_answer_transfer dials (or declines with NOTIFY 603). */
+
+/* 0 when the Refer-To value names a sip:/sips: URI this account can call: no user:password, no ;transport= other than
+   the account's (never a TLS downgrade). out = the URI without < > (URI headers such as Replaces kept). */
+static int refer_target_ok(int call_id, const pj_str_t *val, char *out, size_t cap)
+{
+    const char *p = val->ptr, *e = val->ptr + val->slen, *lt, *gt = NULL;
+    size_t len;
+    pj_pool_t *pool;
+    pjsip_uri *uri;
+    int ok = 0;
+
+    lt = memchr(p, '<', (size_t)(e - p));
+    if (lt) { gt = memchr(lt, '>', (size_t)(e - lt)); if (!gt) return -1; p = lt + 1; e = gt; }
+    while (p < e && (*p == ' ' || *p == '\t')) p++;
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t')) e--;
+    len = (size_t)(e - p);
+    if (len < 5 || len >= cap || len > 256) return -1;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char ch = (unsigned char)p[i];
+        if (ch <= 0x20 || ch == 0x7f || ch == '<' || ch == '>' || ch == '"') return -1;
+    }
+    memcpy(out, p, len);
+    out[len] = '\0';
+    if (_strnicmp(out, "sip:", 4) != 0 && _strnicmp(out, "sips:", 5) != 0) return -1;
+
+    pool = pjsua_pool_create("refer", 512, 512);
+    if (!pool) return -1;
+    {
+        char *copy = (char *)pj_pool_alloc(pool, len + 1);
+        memcpy(copy, out, len + 1);
+        uri = pjsip_parse_uri(pool, copy, len, 0);
+    }
+    if (uri && (PJSIP_URI_SCHEME_IS_SIP(uri) || PJSIP_URI_SCHEME_IS_SIPS(uri))) {
+        const pjsip_sip_uri *su = (const pjsip_sip_uri *)pjsip_uri_get_uri(uri);
+        ok = su->host.slen > 0 && su->passwd.slen == 0;
+        if (ok && su->transport_param.slen > 0) {
+            pjsua_transport_id tid = pjsua_var.acc[pjsua_var.calls[call_id].acc_id].cfg.transport_id;
+            pjsua_transport_info ti;
+            if (tid != PJSUA_INVALID_ID && pjsua_transport_get_info(tid, &ti) == PJ_SUCCESS)
+                ok = pj_stricmp(&su->transport_param, &ti.type_name) == 0;
+        }
+    }
+    pj_pool_release(pool);
+    return ok ? 0 : -1;
+}
+
+static void xfer_on_evsub_state(pjsip_evsub *sub, pjsip_event *event)
+{
+    PJ_UNUSED_ARG(event);
+    if (pjsip_evsub_get_state(sub) != PJSIP_EVSUB_STATE_TERMINATED) return;
+    {   /* as pjsua's xfer_server_on_evsub_state, for a REFER we followed */
+        pjsua_call *call = (pjsua_call *)pjsip_evsub_get_mod_data(sub, pjsua_var.mod.id);
+        if (call) {
+            pjsip_evsub_set_mod_data(sub, pjsua_var.mod.id, NULL);
+            call->xfer_sub = NULL;
+        }
+    }
+    for (int i = 0; i < (int)PJSUA_MAX_CALLS; i++) {
+        if (g_xfer[i].sub != sub) continue;
+        g_xfer[i].sub = NULL;
+        if (g_xfer[i].pending) {   /* the transferor gave up, or the subscription expired, before the user chose */
+            g_xfer[i].pending = 0;
+            if (g_xfer_cb) g_xfer_cb(i, "");
+        }
+    }
+}
+
+static void on_call_tsx_state(pjsua_call_id call_id, pjsip_transaction *tsx, pjsip_event *e)
+{
+    static const pj_str_t s_refer_to = { "Refer-To", 8 }, s_ref_by = { "Referred-By", 11 };
+    pjsip_rx_data *rdata;
+    pjsip_dialog *dlg;
+    pjsip_generic_string_hdr *refer_to, *ref_by;
+    pjsip_evsub_user cb;
+    pjsip_evsub *sub;
+    xfer_request *x;
+    char target[300];
+
+    if (tsx->role != PJSIP_ROLE_UAS || tsx->state != PJSIP_TSX_STATE_TRYING ||
+        pjsip_method_cmp(&tsx->method, pjsip_get_refer_method()) != 0) return;
+    if (!VALID_CALL(call_id) || !e || e->type != PJSIP_EVENT_TSX_STATE || !(rdata = e->body.tsx_state.src.rdata)) return;
+    if (!(dlg = pjsip_rdata_get_dlg(rdata))) return;
+    x = &g_xfer[call_id];
+
+    refer_to = (pjsip_generic_string_hdr *)pjsip_msg_find_hdr_by_name(rdata->msg_info.msg, &s_refer_to, NULL);
+    if (!refer_to) { pjsip_dlg_respond(dlg, rdata, 400, NULL, NULL, NULL); return; }
+    if (x->pending) { pjsip_dlg_respond(dlg, rdata, 491, NULL, NULL, NULL); return; }   /* one request at a time */
+    if (!g_xfer_cb || refer_target_ok(call_id, &refer_to->hvalue, target, sizeof(target)) != 0) {
+        PJ_LOG(3, (THIS_FILE, g_xfer_cb ? "received REFER refused: the target is not a usable SIP URI for this account"
+                                        : "received REFER refused: no handler"));
+        pjsip_dlg_respond(dlg, rdata, 603, NULL, NULL, NULL);
+        return;
+    }
+
+    pj_bzero(&cb, sizeof(cb));
+    cb.on_evsub_state = &xfer_on_evsub_state;
+    if (pjsip_xfer_create_uas(dlg, &cb, rdata, &sub) != PJ_SUCCESS) { pjsip_dlg_respond(dlg, rdata, 500, NULL, NULL, NULL); return; }
+    if (pjsip_xfer_accept(sub, rdata, 202, NULL) != PJ_SUCCESS) return;
+
+    snprintf(x->target, sizeof(x->target), "%s", target);
+    x->referred_by[0] = '\0';
+    ref_by = (pjsip_generic_string_hdr *)pjsip_msg_find_hdr_by_name(rdata->msg_info.msg, &s_ref_by, NULL);
+    if (ref_by) copy_pjstr(x->referred_by, sizeof(x->referred_by), &ref_by->hvalue);
+    x->sub = sub;
+    x->pending = 1;
+    xfer_notify(sub, PJSIP_EVSUB_STATE_ACTIVE, 100);
+    PJ_LOG(3, (THIS_FILE, "REFER received on call %d: waiting for the user", call_id));
+    g_xfer_cb(call_id, x->target);
+}
+
 static void on_call_transfer_status(pjsua_call_id call_id, int st_code, const pj_str_t *st_text, pj_bool_t final, pj_bool_t *p_cont)
 {
     PJ_UNUSED_ARG(st_text);
@@ -415,6 +551,7 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
     ua.cb.on_mwi_info = &on_mwi_info;
     ua.cb.on_buddy_state = &on_buddy_state;
     ua.cb.on_call_transfer_status = &on_call_transfer_status;
+    ua.cb.on_call_tsx_state = &on_call_tsx_state;   /* received REFER: wait for the user */
     split_into(cfg->nameservers, ua.nameserver, &ua.nameserver_count, PJ_ARRAY_SIZE(ua.nameserver), ns_store, sizeof(ns_store));
     split_into(cfg->stun_servers, ua.stun_srv, &ua.stun_srv_cnt, PJ_ARRAY_SIZE(ua.stun_srv), stun_store, sizeof(stun_store));
     ua.stun_ignore_failure = PJ_TRUE;
@@ -457,6 +594,9 @@ IVR_API int IVR_CALL ivr_init(const ivr_init_config *cfg, const ivr_callbacks *c
 
     st = pjsua_start();
     if (st != PJ_SUCCESS) { pjsua_destroy(); return st; }
+#ifdef IVR_TEST_NULL_AUDIO
+    pjsua_set_null_snd_dev();   /* local engine test builds only: never the microphone or the speakers */
+#endif
 
     g_running = 1;
     PJ_LOG(3, (THIS_FILE, "IVRTOP SIP core started (pjsip %s, abi %d)", pj_get_version(), IVR_ABI_VERSION));
@@ -475,6 +615,7 @@ IVR_API int IVR_CALL ivr_shutdown(void)
     }
     pjsua_destroy();
     memset(&g_cb, 0, sizeof(g_cb));
+    memset(g_xfer, 0, sizeof(g_xfer));
     g_tp_udp = g_tp_tcp = g_tp_tls = g_tp_udp6 = g_tp_tcp6 = g_tp_tls6 = PJSUA_INVALID_ID;
     return PJ_SUCCESS;
 }
@@ -769,19 +910,87 @@ IVR_API int IVR_CALL ivr_call_transfer_replaces(int call_id, int dest_call_id)
     return pjsua_call_xfer_replaces(call_id, dest_call_id, 0, NULL);
 }
 
-/* ABI 4, received transfers: on Windows pjsua still follows a received REFER by itself (its default), so there is
-   never a pending request here. TODO: ask the user first, as the Mac does (on_call_transfer_request2). */
+/* ABI 4, received transfers (REFER), as on the Mac: nothing is dialed until the user chose. */
 IVR_API int IVR_CALL ivr_set_transfer_request_handler(ivr_transfer_request_cb cb)
 {
-    (void)cb;
+    g_xfer_cb = cb;
     return PJ_SUCCESS;
+}
+
+/* The call's dialog, locked (as pjsua's acquire_call: pjsua lock, then try the dialog lock, retry). NULL if none. */
+static pjsip_dialog *lock_call_dialog(int call_id)
+{
+    for (int retry = 0; retry < 50; retry++) {
+        pjsip_dialog *dlg;
+        PJSUA_LOCK();
+        dlg = pjsua_var.calls[call_id].inv ? pjsua_var.calls[call_id].inv->dlg : NULL;
+        if (!dlg) { PJSUA_UNLOCK(); return NULL; }
+        if (pjsip_dlg_try_inc_lock(dlg) == PJ_SUCCESS) { PJSUA_UNLOCK(); return dlg; }
+        PJSUA_UNLOCK();
+        pj_thread_sleep(retry / 10);
+    }
+    return NULL;
+}
+
+static void xfer_notify(pjsip_evsub *sub, pjsip_evsub_state state, int code)
+{
+    pjsip_tx_data *tdata;
+    if (sub && pjsip_xfer_notify(sub, state, code, NULL, &tdata) == PJ_SUCCESS) (void)pjsip_xfer_send_request(sub, tdata);
 }
 
 IVR_API int IVR_CALL ivr_call_answer_transfer(int call_id, int accept, int *new_call_id)
 {
-    (void)call_id; (void)accept;
+    pjsip_dialog *dlg;
+    xfer_request *x;
+    pj_status_t st = PJ_SUCCESS;
+
     if (new_call_id) *new_call_id = -1;
-    return PJ_ENOTSUP;
+    ENTER();
+    if (!VALID_CALL(call_id) || (accept && !new_call_id)) return PJ_EINVAL;
+    dlg = lock_call_dialog(call_id);
+    if (!dlg) return PJ_EINVAL;
+    x = &g_xfer[call_id];
+    if (!x->pending || !x->sub) st = PJ_EINVAL;
+    else if (!accept) {
+        pjsip_evsub *sub = x->sub;
+        x->pending = 0;
+        x->sub = NULL;
+        xfer_notify(sub, PJSIP_EVSUB_STATE_TERMINATED, 603);   /* the transferor learns "declined"; the call goes on */
+    }
+    else {
+        pjsip_evsub *sub = x->sub;
+        pjsua_call_setting opt;
+        pjsua_msg_data md;
+        pjsip_generic_string_hdr ref_by;
+        pj_str_t uri = S(x->target), hn = pj_str("Referred-By"), hv = S(x->referred_by);
+        pjsua_call_id nc = PJSUA_INVALID_ID;
+        pjsua_call_info ci;
+
+        x->pending = 0;
+        x->sub = NULL;
+        if (pjsua_call_get_info(call_id, &ci) == PJ_SUCCESS && ci.media_status == PJSUA_CALL_MEDIA_ACTIVE)
+            (void)pjsua_call_set_hold(call_id, NULL);   /* the first call waits on hold, as on the Mac */
+        pjsua_call_setting_default(&opt);
+        opt.aud_cnt = 1;
+        opt.vid_cnt = 0;
+        pjsua_msg_data_init(&md);
+        if (has_text(x->referred_by)) {
+            pjsip_generic_string_hdr_init2(&ref_by, &hn, &hv);
+            pj_list_push_back(&md.hdr_list, &ref_by);
+        }
+        st = pjsua_call_make_call(pjsua_var.calls[call_id].acc_id, &uri, &opt, NULL, &md, &nc);
+        if (st != PJ_SUCCESS) xfer_notify(sub, PJSIP_EVSUB_STATE_TERMINATED, 500);
+        else {
+            /* as pjsua's own REFER handling: the new call's progress goes to the transferor as NOTIFY sipfrag, and
+               the transferor ends the first call when the target answers */
+            reset_call_extra(nc);
+            pjsua_var.calls[nc].xfer_sub = sub;
+            pjsip_evsub_set_mod_data(sub, pjsua_var.mod.id, &pjsua_var.calls[nc]);
+            *new_call_id = (int)nc;
+        }
+    }
+    pjsip_dlg_dec_lock(dlg);
+    return st;
 }
 
 IVR_API int IVR_CALL ivr_call_set_mute(int call_id, int mute)

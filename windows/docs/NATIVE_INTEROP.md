@@ -5,8 +5,9 @@
 - Pure C, `__cdecl`, UTF-8 strings, `int` return codes (0 = PJ_SUCCESS). `ivr_strerror` gives the text.
 - **ABI version:** `IVR_ABI_VERSION` = 5 = `NativeMethods.ExpectedAbiVersion`. ABI 5 (2026-12-09) added the `msg_account`
   argument to `on_mwi` (the NOTIFY body's Message-Account, "" when absent; both platforms). ABI 4 (2026-12-08) added `ivr_set_transfer_request_handler` and
-  `ivr_call_answer_transfer` (a received REFER waits for the user; Mac only for now, Windows returns `PJ_ENOTSUP` and pjsua still
-  follows a received REFER by itself). It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
+  `ivr_call_answer_transfer` (a received REFER waits for the user; on both platforms since 2026-12-10: on Windows the wrapper answers
+  the REFER in pjsua's `on_call_tsx_state`, before pjsua's own handling, and follows it through `pjsua_var.calls[].xfer_sub`).
+  Local test builds only: `IVR_TEST_NULL_AUDIO` makes `ivr_init` use pjsua's null sound device (never defined in the product). It is checked at startup (`IsAvailable`). Any change to a struct or signature must bump both.
 - Struct layout: `LayoutKind.Sequential`, natural alignment, identical on x64 and ARM64 (same 8-byte pointer size).
 
 ## Memory

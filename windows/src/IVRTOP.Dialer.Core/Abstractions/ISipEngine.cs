@@ -33,6 +33,9 @@ public interface ISipEngine : IAsyncDisposable
     Task SendDtmfAsync(int callHandle, string digits, DtmfMode mode);
     Task BlindTransferAsync(int callHandle, string targetUri);
     Task AttendedTransferAsync(int callHandle, int consultCallHandle);
+    /// <summary>Answers a received REFER (<see cref="TransferRequestEvent"/>): accept = hold this call and call the target
+    /// (returns the new call's handle), else decline (returns -1).</summary>
+    Task<int> AnswerTransferRequestAsync(int callHandle, bool accept);
     Task SetMuteAsync(int callHandle, bool mute);
     Task ConferenceAsync(IReadOnlyList<int> callHandles, bool join);
     CallQuality GetCallQuality(int callHandle);
@@ -124,5 +127,8 @@ public sealed record MwiEvent(int AccountHandle, int NewMessages, int OldMessage
 public sealed record PresenceEvent(int BuddyHandle, BlfState State, string? Note) : SipEngineEvent;
 
 public sealed record TransferStatusEvent(int CallHandle, int StatusCode, bool IsFinal) : SipEngineEvent;
+
+/// <summary>A received REFER asks to call <paramref name="TargetUri"/> instead; null = the request was withdrawn.</summary>
+public sealed record TransferRequestEvent(int CallHandle, string? TargetUri) : SipEngineEvent;
 
 public sealed record EngineErrorEvent(string Area, int Status, string Message) : SipEngineEvent;

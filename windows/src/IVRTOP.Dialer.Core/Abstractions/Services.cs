@@ -69,6 +69,9 @@ public interface ICallManager
     Task BlindTransferAsync(Guid sessionId, string destination);
     Task<CallSession> StartConsultationAsync(Guid sessionId, string destination);
     Task CompleteAttendedTransferAsync(Guid originalSessionId, Guid consultSessionId);
+    /// <summary>The user's answer to a received transfer request (<see cref="CallSession.TransferRequestTarget"/>):
+    /// accept = this call waits on hold and the target is called (a new outgoing call), else the call goes on.</summary>
+    Task AnswerTransferRequestAsync(Guid sessionId, bool accept);
     Task MergeAsync(IReadOnlyList<Guid> sessionIds);
     Task SwapToAsync(Guid sessionId);
     Task StartLocalRecordingAsync(Guid sessionId, string folder);

@@ -141,7 +141,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   `baresip-refer-ask.patch`). Engine test [17] passed on the Mac (88/88), Core tests 96/96.
 - ✅ CI: windows-ci passes again, x64 and ARM64 (2026-12-09, run 48300362477: 142/142 tests; solution filter,
   `vc-toolset.ps1`, the v143 ARM64 tools installed on the runner since its v145 ARM64 compiler crashed in pjsua_lib). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
-- 🟢 Windows: ask the user before following a received REFER too (pjsua `on_call_transfer_request2`, ABI 4 functions are stubs).
+- 🟠 Windows: a received REFER waits for the user (Transfer / Stay banner), as on the Mac. Checked locally against the
+  mock PBX (test [17] cases on the Windows engine); windows-ci pending; to check against Asterisk `Transfer()` and in the app.
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in
   Codemagic run 26 (commit 75c4693); still to check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
 - 🟠 Mac app: macOS Focus / Time Sensitive incoming-call notifications are blocked until the App Store provisioning profile

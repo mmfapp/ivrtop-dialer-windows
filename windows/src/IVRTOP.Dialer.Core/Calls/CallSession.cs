@@ -29,6 +29,9 @@ public sealed class CallSession
     public CallOutcome Outcome { get; internal set; }
     public bool IsMuted { get; internal set; }
     public bool IsRecording { get; internal set; }
+    /// <summary>A received REFER (the PBX or the other side) asks to call this URI instead; null = none. Nothing is
+    /// dialed until the user chooses (<c>ICallManager.AnswerTransferRequestAsync</c>).</summary>
+    public string? TransferRequestTarget { get; internal set; }
     public bool RingerSilenced { get; internal set; }
     public bool HangupRequestedLocally { get; internal set; }
     public bool IsSilentByPolicy { get; internal set; }

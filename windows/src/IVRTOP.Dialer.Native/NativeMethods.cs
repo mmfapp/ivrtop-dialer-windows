@@ -81,6 +81,15 @@ public static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial int CallTransfer(int callId, string destUri);
 
+    /// <summary>ABI 4: a received REFER waits for the user; the handler only enqueues (see NativeCallbacks).</summary>
+    [LibraryImport(Dll, EntryPoint = "ivr_set_transfer_request_handler")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int SetTransferRequestHandler(delegate* unmanaged[Cdecl]<int, byte*, void> handler);
+
+    [LibraryImport(Dll, EntryPoint = "ivr_call_answer_transfer")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int CallAnswerTransfer(int callId, int accept, out int newCallId);
+
     [LibraryImport(Dll, EntryPoint = "ivr_call_transfer_replaces")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial int CallTransferReplaces(int callId, int destCallId);

@@ -200,6 +200,38 @@ public sealed class CallManager : ICallManager, IDisposable
         await _engine.AttendedTransferAsync(a.EngineCallHandle, b.EngineCallHandle);
     }
 
+    public async Task AnswerTransferRequestAsync(Guid sessionId, bool accept)
+    {
+        var original = Require(sessionId);
+        if (original.TransferRequestTarget is not { } target) return;
+        original.TransferRequestTarget = null;
+        CallUpdated?.Invoke(this, original);
+        if (!accept)
+        {
+            await _engine.AnswerTransferRequestAsync(original.EngineCallHandle, false);
+            return;
+        }
+
+        // the user chose: the engine holds this call and calls the target; the transferor ends this call when it answers
+        var session = _fsm.Create(CallDirection.Outgoing, original.AccountId, target, SipUriUtil.UserPart(target), null);
+        _fsm.TryFire(session.Id, CallTrigger.Dial);
+        _focused = session.Id;
+        CallAdded?.Invoke(this, session);
+        session.HistoryRecordId = await _history.AddAsync(ToRecord(session));
+        try
+        {
+            var handle = await _engine.AnswerTransferRequestAsync(original.EngineCallHandle, true);
+            _fsm.BindEngineHandle(session, handle);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning("Following the transfer failed: {Error}", ex.Message);
+            session.EndReason = ex.Message;
+            _fsm.TryFire(session.Id, CallTrigger.Disconnected, 500, ex.Message);
+            throw;
+        }
+    }
+
     public async Task MergeAsync(IReadOnlyList<Guid> sessionIds)
     {
         var sessions = sessionIds.Select(Require).Where(s => s.IsLive).ToArray();
@@ -257,6 +289,7 @@ public sealed class CallManager : ICallManager, IDisposable
                 case CallStateEvent cs: HandleCallState(cs); break;
                 case CallMediaEvent m: HandleMedia(m); break;
                 case TransferStatusEvent t: await HandleTransferAsync(t); break;
+                case TransferRequestEvent tr: HandleTransferRequest(tr); break;
             }
         }
         catch (Exception ex)
@@ -385,6 +418,16 @@ public sealed class CallManager : ICallManager, IDisposable
             _fsm.TryFire(s.Id, CallTrigger.TransferFailed, e.StatusCode);
             CallUpdated?.Invoke(this, s);
         }
+    }
+
+    /// <summary>A received REFER: shown on the call with Transfer / Stay; nothing is dialed before the user chooses.</summary>
+    private void HandleTransferRequest(TransferRequestEvent e)
+    {
+        var s = _fsm.FindByEngineHandle(e.CallHandle);
+        if (s is null) return;
+        s.TransferRequestTarget = e.TargetUri;
+        _log.LogInformation(e.TargetUri is null ? "Transfer request withdrawn" : "Transfer requested; waiting for the user");
+        CallUpdated?.Invoke(this, s);
     }
 
     // ======================= state changes =======================

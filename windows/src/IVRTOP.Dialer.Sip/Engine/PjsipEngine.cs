@@ -62,7 +62,12 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
                 MaxCalls = 8,
             };
             var cb = NativeCallbacks.Create();
-            unsafe { Check("ivr_init", NativeMethods.Init(&cfg, &cb)); }
+            unsafe
+            {
+                Check("ivr_init", NativeMethods.Init(&cfg, &cb));
+                // a received REFER waits for the user (nothing is dialed before; CLAUDE.md rule 4)
+                Check("ivr_set_transfer_request_handler", NativeMethods.SetTransferRequestHandler(NativeCallbacks.TransferRequestHandler));
+            }
         });
 
         EngineVersion = NativeMethods.EngineVersion();
@@ -129,6 +134,13 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
         DtmfMode.InBand => 2,
         _ => 0,
     })));
+    public Task<int> AnswerTransferRequestAsync(int call, bool accept) => Run("xfer_answer", () =>
+    {
+        Check("ivr_call_answer_transfer", NativeMethods.CallAnswerTransfer(call, accept ? 1 : 0, out var newCall));
+        if (newCall >= 0) lock (_byteCounters) _byteCounters.Remove(newCall);
+        return newCall;
+    });
+
     public Task BlindTransferAsync(int call, string targetUri) => Run("xfer", () => Check("ivr_call_transfer", NativeMethods.CallTransfer(call, targetUri)));
     public Task AttendedTransferAsync(int call, int consult) => Run("xfer_replaces", () => Check("ivr_call_transfer_replaces", NativeMethods.CallTransferReplaces(call, consult)));
     public Task SetMuteAsync(int call, bool mute) => Run("mute", () => Check("ivr_call_set_mute", NativeMethods.CallSetMute(call, mute ? 1 : 0)));
@@ -236,6 +248,7 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
         Post(new MwiEvent(accId, newMsgs, oldMsgs, NullIfEmpty(messageAccount)));
     void INativeSipSink.BuddyState(int buddyId, int state, string note) => Post(new PresenceEvent(buddyId, (BlfState)state, note));
     void INativeSipSink.TransferStatus(int callId, int code, bool final) => Post(new TransferStatusEvent(callId, code, final));
+    void INativeSipSink.TransferRequest(int callId, string targetUri) => Post(new TransferRequestEvent(callId, NullIfEmpty(targetUri)));
 
     void INativeSipSink.Log(int level, string message)
     {

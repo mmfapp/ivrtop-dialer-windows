@@ -6,6 +6,7 @@ using IVRTOP.Dialer.Core.Calls;
 using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
 using IVRTOP.Dialer.Security;
+using IVRTOP.Dialer.Sip;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 
@@ -139,6 +140,8 @@ public sealed partial class CallViewModel : ObservableObject
     [ObservableProperty] public partial int QualityBars { get; set; }
     [ObservableProperty] public partial bool IsSecure { get; set; }
     [ObservableProperty] public partial string TransferTarget { get; set; } = "";
+    [ObservableProperty] public partial bool HasTransferRequest { get; set; }
+    [ObservableProperty] public partial string TransferRequestText { get; set; } = "";
 
     public void Refresh()
     {
@@ -150,6 +153,13 @@ public sealed partial class CallViewModel : ObservableObject
         IsMuted = _s.IsMuted;
         IsOnHold = _s.State == CallState.LocalHold;
         IsRecording = _s.IsRecording;
+        HasTransferRequest = _s.TransferRequestTarget is not null;
+        if (_s.TransferRequestTarget is { } t)
+        {
+            var user = SipUriUtil.UserPart(t);
+            var label = string.IsNullOrEmpty(user) ? t : PhoneNumberNormalizer.FormatForDisplay(user);
+            TransferRequestText = loc.Format("Call_TransferRequest", "\u2066" + label + "\u2069");   // LTR isolate in Hebrew text
+        }
         StateText = _s.State switch
         {
             CallState.Calling => loc["Call_Calling"],
@@ -185,6 +195,8 @@ public sealed partial class CallViewModel : ObservableObject
     [RelayCommand] private Task ToggleMuteAsync() => _owner.RunAsync(() => M.SetMuteAsync(Id, !IsMuted));
     [RelayCommand] private Task ToggleHoldAsync() => _owner.RunAsync(() => M.SetHoldAsync(Id, !IsOnHold));
     [RelayCommand] private Task SwapToAsync() => _owner.RunAsync(() => M.SwapToAsync(Id));
+    [RelayCommand] private Task AcceptTransferRequestAsync() => _owner.RunAsync(() => M.AnswerTransferRequestAsync(Id, true));
+    [RelayCommand] private Task DeclineTransferRequestAsync() => _owner.RunAsync(() => M.AnswerTransferRequestAsync(Id, false));
     [RelayCommand] private void ToggleKeypad() => ShowKeypad = !ShowKeypad;
 
     [RelayCommand]

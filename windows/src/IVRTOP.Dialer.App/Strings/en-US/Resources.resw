@@ -117,6 +117,9 @@
   <data name="Call_Silence.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Silence ringer</value></data>
   <data name="Call_Transfer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Transfer</value></data>
   <data name="Call_Transfer.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Transfer</value></data>
+  <data name="Call_TransferAccept.Content" xml:space="preserve"><value>Transfer</value></data>
+  <data name="Call_TransferDecline.Content" xml:space="preserve"><value>Stay on this call</value></data>
+  <data name="Call_TransferRequest" xml:space="preserve"><value>Transfer of this call to {0} was requested</value></data>
   <data name="Call_TransferTarget.Header" xml:space="preserve"><value>Transfer to</value></data>
   <data name="Call_TransferTarget.PlaceholderText" xml:space="preserve"><value>Number or extension</value></data>
   <data name="Call_Transferring" xml:space="preserve"><value>Transferring…</value></data>
