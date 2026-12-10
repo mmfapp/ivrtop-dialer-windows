@@ -128,8 +128,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   switching between two calls, at most two calls. Engine tests 58/58 on the Mac, [12] (three engines) included.
 - ✅ Mac app, Codemagic run 21 of `macos` (commit d91025c): attended transfer ("Consult first", "Complete transfer",
   cancel); engine test [13] passed on the Mac (64/64). To check against Asterisk.
-- 🟠 Both: the voicemail number is filled from the NOTIFY's `Message-Account` when empty (C ABI 5; shared vectors;
-  checked locally, CI pending). To check against Asterisk: `voicemail_extension` on the endpoint.
+- ✅ Both: the voicemail number is filled from the NOTIFY's `Message-Account` when empty (C ABI 5; shared vectors;
+  windows-ci 48313951246, Codemagic run 37: engine 116/116, Core 106/106). To check against Asterisk: `voicemail_extension`.
 - ✅ Mac engine, Codemagic run 23 (commit 0cbfb82): a manual REGISTER on a registered account no longer sends an
   un-REGISTER first (libre patch `re-sipreg-keep-binding.patch`): 1 rejected attempt after a password change, not 2.
   Engine tests [10] (new check) and [15] passed on the Mac (72/72).
@@ -142,7 +142,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ CI: windows-ci passes again, x64 and ARM64 (2026-12-09, run 48300362477: 142/142 tests; solution filter,
   `vc-toolset.ps1`, the v143 ARM64 tools installed on the runner since its v145 ARM64 compiler crashed in pjsua_lib). To check against Asterisk: `Transfer()` and ARI redirect to a Mac endpoint.
 - 🟠 Windows: a received REFER waits for the user (Transfer / Stay banner), as on the Mac. Checked locally against the
-  mock PBX (test [17] cases on the Windows engine); windows-ci pending; to check against Asterisk `Transfer()` and in the app.
+  mock PBX (test [17] cases on the Windows engine); windows-ci 48482991744 passed; to check against Asterisk `Transfer()` and in the app.
 - 🟠 Mac app: caller names from macOS Contacts (Settings, off by default; read-only, in memory). Built and Core-tested in
   Codemagic run 26 (commit 75c4693); still to check on a Mac: the access prompt, a denied access (Settings shows how to allow it), names in calls and Recent.
 - 🟠 Mac app: macOS Focus / Time Sensitive incoming-call notifications are blocked until the App Store provisioning profile

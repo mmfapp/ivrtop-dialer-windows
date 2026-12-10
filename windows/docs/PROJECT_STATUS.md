@@ -25,7 +25,8 @@
   `ivrtop_sip.c` and pjproject 2.15.1 (`IVR_TEST_NULL_AUDIO`: null sound device) against the mock PBX, as engine test [17]:
   follow (held, target dialed, sipfrag 100 then 200, the PBX ends the first call), decline (sipfrag 603, the call goes on,
   DTMF after it), busy target (486, sipfrag 486, first call stays held and resumes), `;transport=tcp` on a UDP account
-  (603, not shown, nothing dialed). The XAML builds in windows-ci only. Not yet against Asterisk (`Transfer()`).
+  (603, not shown, nothing dialed). Not yet against Asterisk (`Transfer()`) or in the app by hand.
+- GitHub windows-ci run 48482991744 (commit f8087cf): x64 and ARM64 built (the XAML included), 143/143 tests.
 
 ## 2026-12-09 – Voicemail number from the PBX's Message-Account (both platforms, C ABI 5)
 - C ABI 5: `on_mwi` gets the NOTIFY body's `Message-Account` value (trimmed, at most 255 bytes, "" if none), in the
@@ -39,6 +40,11 @@
   (part of the registration fingerprint), so it never causes a new REGISTER; on the Mac the account store is saved.
 - Checked locally: the spike reports `account=sip:*97@…` from the mock PBX's NOTIFYs (engine test [8] has the new check),
   `ivrtop_sip.c` passes `cl /Zs /W4`, Windows tests 143/143. Not yet against Asterisk (`voicemail_extension`).
+- CI: GitHub windows-ci run 48313951246 (x64 + ARM64, 143/143). Codemagic run 36 stopped on engine test [12] (call
+  waiting): on a slow machine bob's INVITE came after alice's fixed 3.5 s wait, so the answer failed (EINVAL), not an
+  engine fault. The spike got `I <n>` (wait for the n-th incoming call) and test [12] answers each call once it has
+  arrived (commit 2e9ff15). Codemagic run 37: engine tests 116/116 ([8] reports `account=sip:*97@…`, [12] passes),
+  Core 106/106 (shared vectors `message-account.json`), app build with no `warning:` lines.
 
 ## 2026-12-09 – macOS: a hold waits for queued DTMF; no Swift warnings (Codemagic run 35)
 - Engine: a hold right after keypad digits used to cut the RFC 4733 / in-band digits still queued. The hold now waits
