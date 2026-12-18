@@ -23,6 +23,8 @@
   lost and [4] unsubscribed before the PBX's states came. Fix: `test-engine.sh` waits for the mock's first line
   (`mock_ready`, up to 10 s) instead of `sleep 1`; `mock_pbx.py` goes on after Windows' ConnectionResetError (an ICMP
   port unreachable from an engine that had quit; it ended the mock in that run). Local 116/116.
+- After the fix (commit 3640aa3): windows-ci 50235801196 x64 and ARM64 passed, 143/143, engine tests **116/116**;
+  Codemagic run 40 (Mac) **116/116**.
 
 ## 2026-12-10 – Windows engine: audio tests [18]-[22] too (test sound device); meter, mute and recording fixes
 - `windows/tests/engine-test/ivr_test_audio.c` (engine test program only, never in `ivrtop_sip.dll`): a pjmedia audio
