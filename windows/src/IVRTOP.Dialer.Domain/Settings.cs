@@ -25,6 +25,17 @@ public sealed class HotkeyBinding
     /// <summary>Win32 virtual key.</summary>
     public uint VirtualKey { get; set; }
     public bool Enabled { get; set; }
+
+    /// <summary>Default bindings, one per action (HotkeyRules.Actions order). Win32 MOD_CONTROL | MOD_SHIFT.</summary>
+    public static List<HotkeyBinding> Defaults() =>
+    [
+        new() { Action = "open-dialer", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x44, Enabled = true },    // Ctrl+Shift+D
+        new() { Action = "dial-clipboard", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x43, Enabled = true }, // Ctrl+Shift+C
+        new() { Action = "answer", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x41, Enabled = false },        // Ctrl+Shift+A
+        new() { Action = "hangup", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x48, Enabled = false },        // Ctrl+Shift+H
+        new() { Action = "toggle-mute", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x4D, Enabled = false },   // Ctrl+Shift+M
+        new() { Action = "toggle-dnd", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x4E, Enabled = false },    // Ctrl+Shift+N
+    ];
 }
 
 public sealed class AudioSettings
@@ -69,15 +80,7 @@ public sealed class AppSettings
     public BlockListMode BlockMode { get; set; } = BlockListMode.BlockList;
     public bool BlockAnonymous { get; set; }
 
-    public List<HotkeyBinding> Hotkeys { get; set; } =
-    [
-        new() { Action = "open-dialer", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x44, Enabled = true }, // Ctrl+Shift+D
-        new() { Action = "dial-clipboard", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x43, Enabled = true }, // Ctrl+Shift+C
-        new() { Action = "answer", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x41, Enabled = false },
-        new() { Action = "hangup", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x48, Enabled = false },
-        new() { Action = "toggle-mute", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x4D, Enabled = false },
-        new() { Action = "toggle-dnd", Modifiers = 0x0002 | 0x0004, VirtualKey = 0x4E, Enabled = false },
-    ];
+    public List<HotkeyBinding> Hotkeys { get; set; } = HotkeyBinding.Defaults();
 
     public bool LocalApiEnabled { get; set; }
     public bool HeadsetIntegrationEnabled { get; set; } = true;

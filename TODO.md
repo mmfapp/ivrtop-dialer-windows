@@ -50,7 +50,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 IVRTOP PBX provider (`IPbxIntegrationProvider`) only if a server is added in the future: voicemail list and playback, CDR sync, BLF extension list, DND/blocking on the server.
 - ✅ Weekly DND schedule editor on Windows (Settings > Do not disturb: day, from, to, remove; add up to 50; overnight hint), as on the
   Mac (2026-12-18). Built and unit tests 143/143 locally; to check by hand in the app (layout in Hebrew/RTL, the TimePickers).
-- 🟠 Hotkey editor UI (the bindings are configurable in settings.json).
+- ✅ Hotkey editor UI (Settings > Keyboard shortcuts: record, on/off, restore defaults; settings.json is cleaned on load).
+  🟠 To check by hand: recording a combination, Alt combinations, a combination another app holds (e.g. one taken by
+  a screen recorder), and the layout in Hebrew.
 - 🟠 Contact photos (select and crop) and display in history.
 - 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).
 - 🟠 Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header.

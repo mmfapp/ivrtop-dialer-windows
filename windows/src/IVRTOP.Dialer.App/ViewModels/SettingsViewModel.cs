@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IVRTOP.Dialer.App.Services;
 using IVRTOP.Dialer.Core.Abstractions;
+using IVRTOP.Dialer.Core.Input;
 using IVRTOP.Dialer.Core.Integrations;
 using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
@@ -26,7 +27,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ILocalizer _loc;
     private readonly ThemeService _theme;
     private readonly WindowManager _windows;
+    private readonly ISystemTrayService _tray;
     private bool _loading;
+    private HotkeyItem? _recording;
+
+    /// <summary>The global keyboard shortcuts (Settings > Keyboard shortcuts), saved and re-registered on every change.</summary>
+    public ObservableCollection<HotkeyItem> Hotkeys { get; } = [];
 
     public AppSettings S => _store.Current;
     public ObservableCollection<string> CaptureDevices { get; } = [];
@@ -83,10 +89,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(ISettingsStore store, IAudioDeviceManager audio, IBlockListRepository blocks, LocalApiClientRepository apiClients,
         ILocalIntegrationService localApi, IUpdateService updates, ISecureCredentialStore credentials, ICallHistoryRepository history,
-        ILocalizer loc, ThemeService theme, WindowManager windows)
+        ILocalizer loc, ThemeService theme, WindowManager windows, ISystemTrayService tray)
     {
         _store = store; _audio = audio; _blocks = blocks; _apiClients = apiClients; _localApi = localApi; _updates = updates;
-        _credentials = credentials; _history = history; _loc = loc; _theme = theme; _windows = windows;
+        _credentials = credentials; _history = history; _loc = loc; _theme = theme; _windows = windows; _tray = tray;
     }
 
     public async Task LoadAsync()
@@ -110,6 +116,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         foreach (var w in s.Dnd.Schedule.Windows.Take(MaxDndWindows))
             DndWindows.Add(new DndWindowItem(SaveDndWindows) { DayIndex = (int)w.Day, From = w.From.ToTimeSpan(), To = w.To.ToTimeSpan() });
         CanAddDndWindow = DndWindows.Count < MaxDndWindows;
+        LoadHotkeys(s.Hotkeys);
         BlockAnonymous = s.BlockAnonymous; AllowListOnly = s.BlockMode == BlockListMode.AllowListOnly;
         CrmTriggerIndex = (int)s.Crm.OpenUrlOn; CrmUrlTemplate = s.Crm.UrlTemplate ?? ""; CrmAllowedHosts = string.Join(", ", s.Crm.AllowedHosts);
         WebhookUrl = s.Crm.WebhookUrl ?? ""; WebhookOnStart = s.Crm.WebhookOnStart; WebhookOnEnd = s.Crm.WebhookOnEnd;
@@ -165,6 +172,100 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void RemoveDndWindow(DndWindowItem w)
     {
         if (DndWindows.Remove(w)) SaveDndWindows();
+    }
+
+    // ---- Keyboard shortcuts ----------------------------------------------------------------------
+    private static string HotkeyLabelKey(string action) =>
+        "Hotkey_" + string.Concat(action.Split('-').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+
+    private void LoadHotkeys(IEnumerable<HotkeyBinding> bindings)
+    {
+        CancelHotkeyRecording();
+        Hotkeys.Clear();
+        foreach (var b in HotkeyRules.Sanitize(bindings))
+        {
+            var item = new HotkeyItem(b.Action, _loc[HotkeyLabelKey(b.Action)], OnHotkeyEnabledChanged);
+            item.Set(b.Modifiers, b.VirtualKey);
+            item.SetEnabledQuietly(b.Enabled);
+            Hotkeys.Add(item);
+        }
+        ApplyHotkeys(save: false);
+    }
+
+    /// <summary>Saves the list (unless loading) and registers it again; marks the rows another application holds.</summary>
+    private void ApplyHotkeys(bool save = true)
+    {
+        var list = Hotkeys.Select(h => h.ToBinding()).ToList();
+        if (save) _ = _store.SaveAsync(s => s.Hotkeys = list);
+        var failed = _tray.RegisterHotkeys(list);
+        foreach (var h in Hotkeys) h.Status = failed.Contains(h.Action) ? _loc["Hotkey_InUse"] : "";
+    }
+
+    private void OnHotkeyEnabledChanged(HotkeyItem item)
+    {
+        if (item.Enabled && HotkeyRules.ConflictWith(Hotkeys.Select(h => h.ToBinding()), item.Action, item.Modifiers, item.VirtualKey) is { } other)
+        {
+            item.SetEnabledQuietly(false);
+            item.Status = string.Format(System.Globalization.CultureInfo.CurrentCulture, _loc["Hotkey_Conflict"], _loc[HotkeyLabelKey(other)]);
+            return;
+        }
+        ApplyHotkeys();
+    }
+
+    /// <summary>Starts recording a new combination for <paramref name="item"/>. Our own hotkeys are released until it ends,
+    /// otherwise Windows would deliver a combination the app already holds as WM_HOTKEY instead of a key press.</summary>
+    public void BeginHotkeyRecording(HotkeyItem item)
+    {
+        if (_recording == item) return;
+        CancelHotkeyRecording();
+        _tray.SuspendHotkeys();
+        _recording = item;
+        item.IsRecording = true;
+        item.Status = "";
+        item.Display = _loc["Hotkey_PressKeys"];
+    }
+
+    /// <summary>A key went down while <paramref name="item"/> records. Returns false for a lone modifier (keep waiting).</summary>
+    public bool RecordHotkey(HotkeyItem item, uint modifiers, uint vk)
+    {
+        if (_recording != item) return false;
+        if (vk is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5)) return false;   // Shift, Ctrl, Alt, Win
+        if (vk == 0x1B && modifiers == 0) { CancelHotkeyRecording(); return true; }             // Escape
+        EndRecording(item);
+        string? error = null;
+        if (!HotkeyRules.IsValid(modifiers, vk)) error = _loc["Hotkey_Invalid"];
+        else if (HotkeyRules.ConflictWith(Hotkeys.Select(h => h.ToBinding()), item.Action, modifiers, vk) is { } other)
+            error = string.Format(System.Globalization.CultureInfo.CurrentCulture, _loc["Hotkey_Conflict"], _loc[HotkeyLabelKey(other)]);
+        else
+        {
+            item.Set(modifiers, vk);
+            item.SetEnabledQuietly(true);
+        }
+        ApplyHotkeys(save: error is null);
+        if (error is not null) item.Status = error;
+        return true;
+    }
+
+    /// <summary>Ends a recording without a change (Escape, focus lost, page left).</summary>
+    public void CancelHotkeyRecording()
+    {
+        if (_recording is not { } item) return;
+        EndRecording(item);
+        ApplyHotkeys(save: false);
+    }
+
+    private void EndRecording(HotkeyItem item)
+    {
+        _recording = null;
+        item.IsRecording = false;
+        item.Set(item.Modifiers, item.VirtualKey);
+    }
+
+    [RelayCommand]
+    private void RestoreDefaultHotkeys()
+    {
+        LoadHotkeys(HotkeyRules.Defaults());
+        ApplyHotkeys();
     }
     partial void OnBlockAnonymousChanged(bool value) => _ = Save(s => s.BlockAnonymous = value);
     partial void OnAllowListOnlyChanged(bool value) => _ = Save(s => s.BlockMode = value ? BlockListMode.AllowListOnly : BlockListMode.BlockList);

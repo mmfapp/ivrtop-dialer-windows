@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IVRTOP.Dialer.Core.Abstractions;
+using IVRTOP.Dialer.Core.Input;
 using IVRTOP.Dialer.Domain;
 using IVRTOP.Dialer.Security;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,7 @@ public sealed class SettingsStore(ILogger<SettingsStore> log) : ISettingsStore
         {
             await using var fs = File.OpenRead(path);
             Current = await JsonSerializer.DeserializeAsync<AppSettings>(fs, Json) ?? new AppSettings();
+            Current.Hotkeys = HotkeyRules.Sanitize(Current.Hotkeys);
         }
         catch (Exception ex)
         {

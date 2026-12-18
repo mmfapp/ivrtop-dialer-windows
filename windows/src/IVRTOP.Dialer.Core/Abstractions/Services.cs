@@ -171,6 +171,12 @@ public interface ISystemTrayService : IDisposable
     void Show();
     void SetState(TrayState state, string tooltip);
     void ShowBalloon(string title, string text);
+    /// <summary>(Re)registers the enabled global hotkeys and returns the actions whose combination another
+    /// application already holds (those are skipped).</summary>
+    IReadOnlyList<string> RegisterHotkeys(IEnumerable<HotkeyBinding> bindings);
+    /// <summary>Releases every global hotkey, so the settings editor can record a combination the app itself holds.
+    /// <see cref="RegisterHotkeys"/> brings them back.</summary>
+    void SuspendHotkeys();
 }
 
 public enum TrayState { Connected, Connecting, Disconnected, Incoming, Active, Dnd, Missed }

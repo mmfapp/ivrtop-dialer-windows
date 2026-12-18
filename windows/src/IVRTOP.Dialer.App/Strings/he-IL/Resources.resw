@@ -271,6 +271,20 @@
   <data name="History_Redial.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>חיוג חוזר</value></data>
   <data name="History_Search.PlaceholderText" xml:space="preserve"><value>חיפוש לפי שם או מספר</value></data>
   <data name="History_Title.Text" xml:space="preserve"><value>שיחות אחרונות</value></data>
+  <data name="Hotkey_Answer" xml:space="preserve"><value>מענה לשיחה נכנסת</value></data>
+  <data name="Hotkey_Change.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>לחצו כדי לשנות, ואז הקישו את צירוף המקשים החדש</value></data>
+  <data name="Hotkey_Conflict" xml:space="preserve"><value>הצירוף כבר משמש עבור "{0}".</value></data>
+  <data name="Hotkey_DialClipboard" xml:space="preserve"><value>חיוג למספר שהועתק</value></data>
+  <data name="Hotkey_Enabled.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>הקיצור פעיל</value></data>
+  <data name="Hotkey_Hangup" xml:space="preserve"><value>ניתוק השיחה</value></data>
+  <data name="Hotkey_Hint.Text" xml:space="preserve"><value>Esc מבטל את ההקלטה.</value></data>
+  <data name="Hotkey_InUse" xml:space="preserve"><value>צירוף המקשים תפוס על ידי תוכנה אחרת. בחרו צירוף אחר.</value></data>
+  <data name="Hotkey_Invalid" xml:space="preserve"><value>צירוף לא תקין: יש לכלול Ctrl או Alt ואות, ספרה או מקש F.</value></data>
+  <data name="Hotkey_OpenDialer" xml:space="preserve"><value>פתיחת החייגן</value></data>
+  <data name="Hotkey_PressKeys" xml:space="preserve"><value>הקישו צירוף מקשים…</value></data>
+  <data name="Hotkey_RestoreDefaults.Content" xml:space="preserve"><value>שחזור ברירת המחדל</value></data>
+  <data name="Hotkey_ToggleDnd" xml:space="preserve"><value>נא לא להפריע: הפעלה / כיבוי</value></data>
+  <data name="Hotkey_ToggleMute" xml:space="preserve"><value>השתקה / ביטול השתקה</value></data>
   <data name="Incoming_Announcement" xml:space="preserve"><value>שיחה נכנסת מ{0} לחשבון {1}</value></data>
   <data name="Incoming_Answer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>מענה</value></data>
   <data name="Incoming_Answer.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>מענה</value></data>
@@ -376,6 +390,7 @@
   <data name="Settings_EchoCancel.Header" xml:space="preserve"><value>ביטול הד</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>כללי</value></data>
   <data name="Settings_Headsets.Header" xml:space="preserve"><value>שליטה מהאוזניות (מענה, ניתוק, השתקה)</value></data>
+  <data name="Settings_Hotkeys.Description" xml:space="preserve"><value>פועלים בכל מקום ב-Windows, גם כשהחייגן ממוזער</value></data>
   <data name="Settings_Hotkeys.Header" xml:space="preserve"><value>קיצורי מקלדת</value></data>
   <data name="Settings_IncomingToast.Header" xml:space="preserve"><value>התראת Windows לשיחה נכנסת</value></data>
   <data name="Settings_InstallUpdate.Content" xml:space="preserve"><value>התקנה</value></data>

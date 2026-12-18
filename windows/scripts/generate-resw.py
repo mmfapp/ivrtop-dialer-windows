@@ -293,7 +293,20 @@ card('Settings_BlockAnonymous', 'חסימת מספרים חסויים', 'Block a
 card('Settings_AllowListOnly', 'לקבל שיחות רק מרשימת המורשים', 'Only accept calls from the allow list')
 header('Settings_BlockNumber', 'מספר או קידומת', 'Number or prefix')
 content('Settings_BlockPrefix', 'קידומת', 'Prefix'); content('Settings_BlockAdd', 'הוספה', 'Add')
-card('Settings_Hotkeys', 'קיצורי מקלדת', 'Keyboard shortcuts')
+card('Settings_Hotkeys', 'קיצורי מקלדת', 'Keyboard shortcuts', 'פועלים בכל מקום ב-Windows, גם כשהחייגן ממוזער',
+     'Work anywhere in Windows, even when the dialer is minimized')
+for k, he, en in [('OpenDialer', 'פתיחת החייגן', 'Open the dialer'), ('DialClipboard', 'חיוג למספר שהועתק', 'Dial the copied number'),
+                  ('Answer', 'מענה לשיחה נכנסת', 'Answer an incoming call'), ('Hangup', 'ניתוק השיחה', 'Hang up the call'),
+                  ('ToggleMute', 'השתקה / ביטול השתקה', 'Mute / unmute'), ('ToggleDnd', 'נא לא להפריע: הפעלה / כיבוי', 'Do not disturb on / off')]:
+    S('Hotkey_' + k, he, en)
+S('Hotkey_Change' + TT, 'לחצו כדי לשנות, ואז הקישו את צירוף המקשים החדש', 'Click to change, then press the new key combination')
+S('Hotkey_Enabled' + AN, 'הקיצור פעיל', 'Shortcut on')
+S('Hotkey_PressKeys', 'הקישו צירוף מקשים…', 'Press a key combination…')
+S('Hotkey_InUse', 'צירוף המקשים תפוס על ידי תוכנה אחרת. בחרו צירוף אחר.', 'Another application already uses this combination. Choose another one.')
+S('Hotkey_Conflict', 'הצירוף כבר משמש עבור "{0}".', 'This combination is already used for "{0}".')
+S('Hotkey_Invalid', 'צירוף לא תקין: יש לכלול Ctrl או Alt ואות, ספרה או מקש F.', 'Not a valid combination: include Ctrl or Alt and a letter, digit or F key.')
+content('Hotkey_RestoreDefaults', 'שחזור ברירת המחדל', 'Restore defaults')
+text('Hotkey_Hint', 'Esc מבטל את ההקלטה.', 'Esc cancels the recording.')
 card('Settings_Microphone', 'מיקרופון', 'Microphone'); S('Settings_MicLevel' + AN, 'עוצמת המיקרופון', 'Microphone level')
 card('Settings_Speaker', 'רמקול / אוזניות לשיחה', 'Call speaker / headset')
 card('Settings_Ringer', 'התקן צלצול', 'Ringing device', 'לדוגמה: צלצול ברמקולים, שיחה באוזניות', 'e.g. ring on speakers, talk on the headset')

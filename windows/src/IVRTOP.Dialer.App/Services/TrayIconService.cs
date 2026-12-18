@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using IVRTOP.Dialer.Core.Abstractions;
+using IVRTOP.Dialer.Core.Input;
 using IVRTOP.Dialer.Domain;
 using Microsoft.Extensions.Logging;
 
@@ -74,17 +75,25 @@ public sealed unsafe partial class TrayIconService : ISystemTrayService
         Shell_NotifyIconW(NIM_MODIFY, &d);
     }
 
-    /// <summary>(Re)registers global hotkeys. Conflicts with other apps are logged and skipped.</summary>
-    public void RegisterHotkeys(IEnumerable<HotkeyBinding> bindings)
+    /// <summary>(Re)registers global hotkeys. Conflicts with other apps are logged, skipped and returned.</summary>
+    public IReadOnlyList<string> RegisterHotkeys(IEnumerable<HotkeyBinding> bindings)
+    {
+        SuspendHotkeys();
+        var failed = new List<string>();
+        if (_hwnd == 0) return failed;
+        var next = 1;
+        foreach (var b in bindings.Where(b => b.Enabled && HotkeyRules.IsValid(b.Modifiers, b.VirtualKey)))
+        {
+            if (RegisterHotKey(_hwnd, next, b.Modifiers | MOD_NOREPEAT, b.VirtualKey)) _hotkeys[next++] = b.Action;
+            else { failed.Add(b.Action); _log.LogWarning("Hotkey for {Action} is already used by another application", b.Action); }
+        }
+        return failed;
+    }
+
+    public void SuspendHotkeys()
     {
         foreach (var id in _hotkeys.Keys) UnregisterHotKey(_hwnd, id);
         _hotkeys.Clear();
-        var next = 1;
-        foreach (var b in bindings.Where(b => b.Enabled && b.VirtualKey != 0))
-        {
-            if (RegisterHotKey(_hwnd, next, b.Modifiers | MOD_NOREPEAT, b.VirtualKey)) _hotkeys[next++] = b.Action;
-            else _log.LogWarning("Hotkey for {Action} is already used by another application", b.Action);
-        }
     }
 
     public void Dispose()

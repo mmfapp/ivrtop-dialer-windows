@@ -119,7 +119,34 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <tk:SettingsCard x:Uid="Settings_Hotkeys" HeaderIcon="{ui:FontIcon Glyph=&#xE765;}" Description="Ctrl+Shift+D · Ctrl+Shift+C" />
+            <tk:SettingsExpander x:Uid="Settings_Hotkeys" HeaderIcon="{ui:FontIcon Glyph=&#xE765;}">
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <StackPanel Spacing="8">
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Hotkeys}">
+                                <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HotkeyItem">
+                                        <StackPanel Spacing="2">
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="200" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <Button Grid.Column="1" x:Uid="Hotkey_Change" Tag="{x:Bind}" Content="{x:Bind Display, Mode=OneWay}" HorizontalAlignment="Stretch"
+                                                        FlowDirection="LeftToRight" Click="OnHotkeyClick" PreviewKeyDown="OnHotkeyPreviewKeyDown" LostFocus="OnHotkeyLostFocus" />
+                                                <ToggleSwitch Grid.Column="2" x:Uid="Hotkey_Enabled" IsOn="{x:Bind Enabled, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" />
+                                            </Grid>
+                                            <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind HasStatus, Mode=OneWay}" TextWrapping="Wrap"
+                                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <Button x:Uid="Hotkey_RestoreDefaults" Command="{x:Bind ViewModel.RestoreDefaultHotkeysCommand}" />
+                            <TextBlock x:Uid="Hotkey_Hint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
 
             <!-- ============ Audio ============ -->
             <TextBlock x:Uid="Settings_Audio" Style="{StaticResource SectionHeaderTextStyle}" />

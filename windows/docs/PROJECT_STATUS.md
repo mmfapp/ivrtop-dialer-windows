@@ -10,6 +10,22 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Windows: keyboard shortcut editor
+- Before: the six global hotkeys could only be changed in settings.json; Settings showed a fixed text.
+- Settings > Keyboard shortcuts now lists each action (open the dialer, dial the copied number, answer, hang up,
+  mute, Do not disturb) with its combination and an on/off switch. Clicking the combination records a new one
+  (Esc cancels); "Restore defaults" brings back the original set. Every change is saved and registered at once.
+- While recording, the app releases its own hotkeys (`ISystemTrayService.SuspendHotkeys`), otherwise Windows would
+  deliver a combination the app already holds as WM_HOTKEY instead of a key press; they come back when the
+  recording ends, including when the page is left.
+- `RegisterHotkeys` now returns the actions another application already holds; the row shows "used by another
+  application". A combination used by another action of the app is refused with its name.
+- `Core/Input/HotkeyRules`: a hotkey needs Ctrl or Alt and a letter, digit, F1-F24, keypad digit or navigation key;
+  formatting ("Ctrl+Shift+D"); `Sanitize` cleans the list read from settings.json (unknown actions, repeats,
+  invalid or clashing combinations, missing actions). Defaults now live in one place (`HotkeyBinding.Defaults`).
+- 15 new strings (he + en, Windows 488). Unit tests: 163/163 locally (20 new in `HotkeyRulesTests`).
+  App build: 0 errors. Not yet tried by hand in the running app.
+
 ## 2026-12-18 – Windows: weekly Do not disturb schedule editor (as on the Mac)
 - Before: the weekly schedule could only be switched on; its time ranges existed only in settings.json.
 - Settings > Do not disturb: under "Weekly schedule" a list of ranges (day, from, to as 24-hour TimePickers shown LTR, a
