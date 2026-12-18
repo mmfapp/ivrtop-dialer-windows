@@ -37,6 +37,9 @@ check() { # description, command...
   if "${@:2}"; then echo "  PASS  $1"; PASS=$((PASS + 1)); else echo "  FAIL  $1"; FAIL=$((FAIL + 1)); fi
 }
 has() { grep -aq -- "$2" "$1"; }
+# The mock PBX is ready once it prints its first line (after bind). Python can take seconds to start on a busy CI
+# runner (windows-ci run 50232844164: about 4 s, the first REGISTER was lost and test [4] ran out of time).
+mock_ready() { local i; for i in $(seq 1 100); do grep -aq '^mock_pbx on' "$1" 2>/dev/null && return 0; sleep 0.1; done; echo "  (mock PBX not ready after 10 s: $1)"; }
 
 # call <name> <bob script> <alice script>: bob answers on 5092, alice calls from 5091
 call() {
@@ -76,7 +79,7 @@ check "bob 487"                             has "$LOGS/cancelled.bob.log"   "DIS
 
 echo "[4] BLF against the mock PBX"
 "$PY" -I "$MOCK" "$IP" 5070 --seconds 16 > "$LOGS/blf.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/blf.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 7000\nB 0\nw 1500\nq\n" | limit 30 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/blf.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 L="$LOGS/blf.alice.log"
@@ -90,7 +93,7 @@ check "un-SUBSCRIBE on remove"              has "$LOGS/blf.mock.log" "SUBSCRIBE 
 
 echo "[5] Fail2Ban: wrong password -> one REGISTER pair, then silence for 75 s"
 "$PY" -I "$MOCK" "$IP" 5070 --auth-fail --seconds 80 > "$LOGS/fail2ban.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/fail2ban.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 75000\nq\n" | limit 90 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/fail2ban.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 M="$LOGS/fail2ban.mock.log"
@@ -100,7 +103,7 @@ check "no SUBSCRIBE with a failed account"  bash -c "! grep -aq SUBSCRIBE '$M'"
 
 echo "[6] INVITE from the PBX: P-Asserted-Identity, Alert-Info and the PBX call id reach the app"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 14 > "$LOGS/pai.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/pai.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 5000\nh\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pai.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 P="$LOGS/pai.alice.log"
@@ -112,7 +115,7 @@ check "declined with 603"                   has "$LOGS/pai.mock.log" "INVITE -> 
 
 echo "[7] blind transfer (REFER): accepted -> the call ends; refused -> the call stays until hangup"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 14 > "$LOGS/xfer-ok.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/xfer-ok.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 3000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-ok.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 X="$LOGS/xfer-ok.alice.log"
@@ -122,7 +125,7 @@ check "transfer reported done (200, final)" has "$X" "\[transfer\] call=0 code=2
 check "call ended after the transfer"       has "$X" "DISCONNECTED last=200"
 check "BYE sent to the PBX"                 has "$LOGS/xfer-ok.mock.log" "<- BYE"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --refer 486 --seconds 14 > "$LOGS/xfer-fail.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/xfer-fail.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\nt 200\nw 2500\ns\nh\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/xfer-fail.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 Y="$LOGS/xfer-fail.alice.log"
@@ -132,7 +135,7 @@ check "BYE after the user hangs up"         has "$LOGS/xfer-fail.mock.log" "<- B
 
 echo "[8] MWI (voicemail): message-summary SUBSCRIBE after REGISTER, counts reach the app"
 "$PY" -I "$MOCK" "$IP" 5070 --seconds 10 > "$LOGS/mwi.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/mwi.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/mwi.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 W="$LOGS/mwi.alice.log"
@@ -143,7 +146,7 @@ check "Message-Account reported"            has "$W" "new=2 old=5 account=sip:\*
 
 echo "[9] Fail2Ban: the password changes on the PBX while subscribed (MWI + 2 BLF) -> one failed SUBSCRIBE, no more"
 "$PY" -I "$MOCK" "$IP" 5070 --sub-expires 6 --auth-fail-after 6 --seconds 16 > "$LOGS/pwchange.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/pwchange.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nb 102\nw 18000\nq\n" | limit 30 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/pwchange.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 Z="$LOGS/pwchange.alice.log"
@@ -155,7 +158,7 @@ check "after the change: 1 challenged SUBSCRIBE, no other request" \
 
 echo "[10] Fail2Ban: a re-REGISTER is rejected while subscribed -> subscriptions stop without another request"
 "$PY" -I "$MOCK" "$IP" 5070 --auth-fail-after 5 --seconds 14 > "$LOGS/regrej.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/regrej.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 4000\nr\nw 9000\nq\n" | limit 25 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/regrej.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 R="$LOGS/regrej.alice.log"
@@ -167,7 +170,7 @@ check "one rejected attempt (no un-REGISTER)" bash -c "grep -a 'late:' '$LOGS/re
 
 echo "[11] redirect (302) an unanswered call to voicemail; a URI that could inject a header is refused"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/redirect.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\nf sip:a>b@x\nf *97\nw 2000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/redirect.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 D="$LOGS/redirect.alice.log"
@@ -199,7 +202,7 @@ check "bob's call ended by alice (200)"     has "$LOGS/cw.bob.log" "DISCONNECTED
 
 echo "[13] attended transfer: the PBX call is held, a consultation call is made, then REFER with Replaces"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --refer 200 --seconds 16 > "$LOGS/attxfer.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/attxfer.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\no 1\nw 1000\nc 200\nw 2000\nk 0\nT 1\nw 3500\nq\n" | limit 25 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/attxfer.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 T="$LOGS/attxfer.alice.log"
@@ -212,11 +215,11 @@ check "consultation call ended by the PBX"  has "$T" "\[call\] 1 DISCONNECTED"
 
 echo "[14] unsolicited MWI (no SUBSCRIBE, as Asterisk with mailboxes on the endpoint): taken only for the account's Contact"
 "$PY" -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 9 > "$LOGS/umwi.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/umwi.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 6000\nq\n" | limit 20 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 "$PY" -I "$MOCK" "$IP" 5070 --unsolicited-mwi --seconds 7 > "$LOGS/umwi-off.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/umwi-off.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 4000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/umwi-off.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 U="$LOGS/umwi.alice.log"
@@ -227,7 +230,7 @@ check "not taken without MWI on the account" bash -c "! grep -aq 'unsolicited MW
 
 echo "[15] manual re-REGISTER with the right password, then disconnect"
 "$PY" -I "$MOCK" "$IP" 5070 --seconds 9 > "$LOGS/rereg.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/rereg.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 1500\nr\nw 1500\nu\nw 1500\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rereg.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 check "registered twice"                     test "$(grep -ac 'code=200 OK expires=300 active=1' "$LOGS/rereg.alice.log")" = 2
@@ -236,7 +239,7 @@ check "disconnect unregistered (expires 0)"  has "$LOGS/rereg.alice.log" "code=2
 
 echo "[16] DTMF as SIP INFO (PBX with dtmf_mode=info): INFO bodies to the PBX, a bad digit refused, RFC 4733 still works after"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 12 > "$LOGS/info.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/info.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 1500\ni 15#\nw 1000\ni 1x\nw 500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/info.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 call info2 'w 4000\na\nw 9000\nq\n' 'w 6000\ni 7\nw 1500\nd 8\nw 2500\nh\nw 1000\nq\n'
@@ -248,7 +251,7 @@ check "RFC 4733 digit right after INFO"      has "$LOGS/info2.bob.log" "\[dtmf\]
 
 echo "[17] received REFER (the PBX transfers us): nothing dialed until the user chooses; follow, decline, busy target, unsafe target"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 16 > "$LOGS/rxref-ok.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/rxref-ok.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 3000\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-ok.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 R="$LOGS/rxref-ok.alice.log"; RM="$LOGS/rxref-ok.mock.log"
@@ -260,7 +263,7 @@ check "new call up, first call ended"        bash -c "grep -aq '\[call\] 1 CONFI
 # pjsua reports CONNECTING once when the call is answered; none may follow the REFER
 check "no transfer status, no CONNECTING"    bash -c "! grep -aq '\[transfer\]' '$R' && awk '/\[refer\]/{r=1} r && /\[call\] 0 CONNECTING/{f=1} END{exit f}' '$R'"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070" --seconds 14 > "$LOGS/rxref-no.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/rxref-no.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nn\nw 1000\ni 5\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-no.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 RM="$LOGS/rxref-no.mock.log"
@@ -268,14 +271,14 @@ check "declined: sipfrag 603"                has "$RM" "sipfrag: SIP/2.0 603 "
 check "declined: nothing dialed"             bash -c "grep -aq 'totals:' '$RM' && ! grep -a 'totals:' '$RM' | grep -q INVITE"
 check "declined: the call goes on (DTMF)"    has "$RM" "INFO application/dtmf-relay Signal=5"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:486@$IP:5070" --seconds 16 > "$LOGS/rxref-busy.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/rxref-busy.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\ny\nw 2500\nk 0\no 0\nw 1500\nh\nw 1000\nq\n" | limit 22 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-busy.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 R="$LOGS/rxref-busy.alice.log"; RM="$LOGS/rxref-busy.mock.log"
 check "busy target: new call 486, sipfrag 486" bash -c "grep -aq '\[call\] 1 DISCONNECTED last=486' '$R' && grep -aq 'sipfrag: SIP/2.0 486' '$RM'"
 check "busy target: first call resumed"      bash -c "grep -aq '200 OK to re-INVITE (resume)' '$RM' && grep -aq '<- BYE #1' '$RM'"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --send-refer "sip:300@$IP:5070;transport=tcp" --seconds 12 > "$LOGS/rxref-bad.mock.log" 2>&1 &
-mock=$!; sleep 1
+mock=$!; mock_ready "$LOGS/rxref-bad.mock.log"
 ( cd "$LOGS/alice" && printf "x\nr\nw 3000\na\nw 4500\nh\nw 1000\nq\n" | limit 20 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/rxref-bad.alice.log" 2>&1 )
 wait "$mock" 2>/dev/null
 RM="$LOGS/rxref-bad.mock.log"

@@ -18,6 +18,11 @@
   Every change is saved at once (`DndWindowItem`, `SettingsViewModel.SaveDndWindows`).
 - Strings: 15 Windows strings (473); the Mac's schedule strings now come from them (same text, still 308).
 - Checked locally: the app builds (Debug x64, no new warnings), unit tests 143/143. Not yet looked at in the running app.
+- windows-ci 50232844164 (commit 8eab237): build and 143/143 passed, the engine tests failed 112/116 ([4] BLF). Not the
+  change: Python took about 4 s to start the mock PBX on the runner, the script waited a fixed 1 s, the first REGISTER was
+  lost and [4] unsubscribed before the PBX's states came. Fix: `test-engine.sh` waits for the mock's first line
+  (`mock_ready`, up to 10 s) instead of `sleep 1`; `mock_pbx.py` goes on after Windows' ConnectionResetError (an ICMP
+  port unreachable from an engine that had quit; it ended the mock in that run). Local 116/116.
 
 ## 2026-12-10 – Windows engine: audio tests [18]-[22] too (test sound device); meter, mute and recording fixes
 - `windows/tests/engine-test/ivr_test_audio.c` (engine test program only, never in `ivrtop_sip.dll`): a pjmedia audio

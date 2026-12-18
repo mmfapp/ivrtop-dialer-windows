@@ -199,6 +199,9 @@ def main():
             data, addr = sock.recvfrom(65535)
         except socket.timeout:
             continue
+        except ConnectionResetError:
+            # Windows: an ICMP port unreachable for an earlier send (the engine under test has quit) surfaces here
+            continue
         start, hdrs, body = parse(data.decode(errors="replace"))
         if start.startswith("SIP/2.0"):
             # responses to our NOTIFYs, or to the test INVITE
