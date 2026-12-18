@@ -24,7 +24,8 @@
   formatting ("Ctrl+Shift+D"); `Sanitize` cleans the list read from settings.json (unknown actions, repeats,
   invalid or clashing combinations, missing actions). Defaults now live in one place (`HotkeyBinding.Defaults`).
 - 15 new strings (he + en, Windows 488). Unit tests: 163/163 locally (20 new in `HotkeyRulesTests`).
-  App build: 0 errors. Not yet tried by hand in the running app.
+  App build: 0 errors. windows-ci 50242767434 (commit cb6c578): x64 and ARM64 passed, 163/163, engine tests 116/116.
+  Not yet tried by hand in the running app.
 
 ## 2026-12-18 – Windows: weekly Do not disturb schedule editor (as on the Mac)
 - Before: the weekly schedule could only be switched on; its time ranges existed only in settings.json.
