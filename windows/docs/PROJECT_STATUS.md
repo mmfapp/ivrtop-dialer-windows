@@ -22,7 +22,7 @@
 - Clean-up: a replaced photo is deleted when the contact is saved; a photo picked in an editor that is cancelled is
   deleted; deleting the contact deletes its photo.
 - 4 new strings (Windows 498). Unit tests 199/199 locally (15 new in `ContactPhotoRulesTests`); app build 0 errors.
-  Not yet tried by hand.
+  windows-ci 50252882902 (commit 812ab30): x64 + ARM64, 199/199, engine 121/121. Not yet tried by hand.
 
 ## 2026-12-18 – Mac app: outgoing caller ID choice, shared test cases
 - The Mac app gets the same choice as Windows: Edit account > "Caller IDs to choose from"; the dialer shows
@@ -32,6 +32,8 @@
   below). `CallerIdRules` in IVRTOPCore mirrors the Windows one; both run the new shared cases
   `contracts/test-vectors/caller-id.json` (normalize, list parsing, header value).
 - 6 new Mac strings (314). Windows unit tests 184/184 locally (shared vectors included).
+- Commit 29cc51b: windows-ci 50251200913 x64 + ARM64, 184/184, engine 121/121; Codemagic run 42: Swift tests
+  111/111 (shared caller-id vectors and 4 new editor tests included), engine tests and app build passed.
 
 ## 2026-12-18 – Outgoing caller ID choice (P-Preferred-Identity), both engines
 - Accounts > edit: "Caller IDs to choose from" (comma separated, up to 20 numbers, validated). When the account has
