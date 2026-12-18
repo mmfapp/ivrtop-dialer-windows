@@ -53,7 +53,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Hotkey editor UI (Settings > Keyboard shortcuts: record, on/off, restore defaults; settings.json is cleaned on load).
   🟠 To check by hand: recording a combination, Alt combinations, a combination another app holds (e.g. one taken by
   a screen recorder), and the layout in Hebrew.
-- 🟠 Contact photos (select and crop) and display in history.
+- ✅ Contact photos (Windows): pick in the contact editor, automatic centred square crop (256 px PNG), shown in
+  contacts, favorites, the call panel and Recent calls. 🟠 To check by hand (a portrait phone photo with EXIF
+  rotation, a large file, the history layout). 🟢 A manual crop frame; the Mac app.
 - 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).
 - ✅ Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header (Windows app;
   both engines send it, engine test [23]).

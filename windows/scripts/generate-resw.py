@@ -220,6 +220,10 @@ text('ContactEditor_Phones', 'מספרי טלפון', 'Phone numbers'); content(
 header('ContactEditor_Email', 'דואר אלקטרוני', 'Email'); header('ContactEditor_Sip', 'כתובת SIP', 'SIP address', 'sip:100@pbx.example.com', 'sip:100@pbx.example.com')
 header('ContactEditor_Groups', 'קבוצות (מופרדות בפסיק)', 'Groups (comma separated)'); header('ContactEditor_Tags', 'תגיות (מופרדות בפסיק)', 'Tags (comma separated)')
 header('ContactEditor_Notes', 'הערות', 'Notes'); content('ContactEditor_Favorite', 'מועדף', 'Favorite')
+content('ContactEditor_ChoosePhoto', 'בחירת תמונה…', 'Choose photo…')
+content('ContactEditor_RemovePhoto', 'הסרת התמונה', 'Remove photo')
+S('ContactEditor_PhotoTooLarge', 'התמונה גדולה מדי (עד 20MB).', 'The picture is too large (up to 20 MB).')
+S('ContactEditor_PhotoUnreadable', 'לא ניתן לקרוא את התמונה. בחרו קובץ JPG או PNG.', 'The picture could not be read. Choose a JPG or PNG file.')
 for k, he, en in [('Mobile', 'נייד', 'Mobile'), ('Work', 'עבודה', 'Work'), ('Home', 'בית', 'Home'), ('Extension', 'שלוחה', 'Extension'), ('Fax', 'פקס', 'Fax'), ('Other', 'אחר', 'Other')]:
     S('PhoneLabel_' + k, he, en)
 text('Favorites_Title', 'מועדפים', 'Favorites'); text('Favorites_Empty', 'סמנו אנשי קשר כמועדפים כדי לחייג אליהם בלחיצה', 'Mark contacts as favorites to call them with one click')

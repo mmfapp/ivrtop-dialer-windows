@@ -4,6 +4,8 @@ using IVRTOP.Dialer.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 
 namespace IVRTOP.Dialer.App.Views;
 
@@ -22,7 +24,21 @@ public sealed partial class ContactEditorDialog : ContentDialog
     {
         var d = new ContactEditorDialog { XamlRoot = root };
         d.Vm.Load(contact, presetNumber);
-        return await d.ShowAsync() == ContentDialogResult.Primary;
+        var saved = await d.ShowAsync() == ContentDialogResult.Primary;
+        if (!saved) d.Vm.Discard();
+        return saved;
+    }
+
+    private async void OnChoosePhoto(object sender, RoutedEventArgs e)
+    {
+        var loc = App.Services.GetRequiredService<ILocalizer>();
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary, ViewMode = PickerViewMode.Thumbnail };
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.Services.GetRequiredService<Services.WindowManager>().Main!));
+        foreach (var t in new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".heic", ".webp" }) picker.FileTypeFilter.Add(t);
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+        try { Vm.SetPhoto(await Services.ContactPhotoService.ImportAsync(file)); }
+        catch (Services.ContactPhotoService.PhotoException ex) { Vm.Error = loc[ex.Message == "too-large" ? "ContactEditor_PhotoTooLarge" : "ContactEditor_PhotoUnreadable"]; }
     }
 
     public bool HasError(string? e) => !string.IsNullOrEmpty(e);

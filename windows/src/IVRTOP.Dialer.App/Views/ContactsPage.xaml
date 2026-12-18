@@ -23,7 +23,7 @@
                     <DataTemplate x:DataType="domain:Contact">
                         <Grid ColumnSpacing="12" Padding="0,8">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <PersonPicture Width="40" Height="40" Initials="{x:Bind Initials}" DisplayName="{x:Bind DisplayName}" />
+                            <PersonPicture Width="40" Height="40" Initials="{x:Bind Initials}" DisplayName="{x:Bind DisplayName}" ProfilePicture="{x:Bind PhotoPath, Converter={StaticResource PhotoImage}}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock Text="{x:Bind Company}" Style="{StaticResource SecondaryTextStyle}" />

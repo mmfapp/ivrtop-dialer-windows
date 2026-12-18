@@ -146,6 +146,7 @@
   <data name="ContactEditor.PrimaryButtonText" xml:space="preserve"><value>Save</value></data>
   <data name="ContactEditor.Title" xml:space="preserve"><value>Contact</value></data>
   <data name="ContactEditor_AddPhone.Content" xml:space="preserve"><value>Add number</value></data>
+  <data name="ContactEditor_ChoosePhoto.Content" xml:space="preserve"><value>Choose photo…</value></data>
   <data name="ContactEditor_Company.Header" xml:space="preserve"><value>Company</value></data>
   <data name="ContactEditor_Email.Header" xml:space="preserve"><value>Email</value></data>
   <data name="ContactEditor_Favorite.Content" xml:space="preserve"><value>Favorite</value></data>
@@ -155,6 +156,9 @@
   <data name="ContactEditor_LastName.Header" xml:space="preserve"><value>Last name</value></data>
   <data name="ContactEditor_Notes.Header" xml:space="preserve"><value>Notes</value></data>
   <data name="ContactEditor_Phones.Text" xml:space="preserve"><value>Phone numbers</value></data>
+  <data name="ContactEditor_PhotoTooLarge" xml:space="preserve"><value>The picture is too large (up to 20 MB).</value></data>
+  <data name="ContactEditor_PhotoUnreadable" xml:space="preserve"><value>The picture could not be read. Choose a JPG or PNG file.</value></data>
+  <data name="ContactEditor_RemovePhoto.Content" xml:space="preserve"><value>Remove photo</value></data>
   <data name="ContactEditor_Sip.Header" xml:space="preserve"><value>SIP address</value></data>
   <data name="ContactEditor_Sip.PlaceholderText" xml:space="preserve"><value>sip:100@pbx.example.com</value></data>
   <data name="ContactEditor_Tags.Header" xml:space="preserve"><value>Tags (comma separated)</value></data>

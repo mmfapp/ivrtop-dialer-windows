@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IVRTOP.Dialer.App.Services;
 using IVRTOP.Dialer.Core.Abstractions;
 using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
@@ -60,6 +61,7 @@ public sealed partial class ContactsViewModel(IContactsRepository repo, ICallMan
     private async Task DeleteAsync(Contact c)
     {
         await repo.DeleteAsync(c.Id);
+        ContactPhotoService.Delete(c.PhotoPath);
         await LoadAsync();
     }
 
@@ -106,11 +108,37 @@ public sealed partial class ContactEditorViewModel(IContactsRepository repo) : O
     [ObservableProperty] public partial string Groups { get; set; } = "";
     [ObservableProperty] public partial string Tags { get; set; } = "";
     [ObservableProperty] public partial bool IsFavorite { get; set; }
-    [ObservableProperty] public partial string? PhotoPath { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPhoto))] public partial string? PhotoPath { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
+    public bool HasPhoto => PhotoPath is not null;
+    /// <summary>The photo the contact had when the editor opened: deleted only once a new one is saved.</summary>
+    private string? _savedPhoto;
+
+    /// <summary>A new photo was picked (ContactPhotoService.ImportAsync). A previous unsaved pick is deleted.</summary>
+    public void SetPhoto(string path)
+    {
+        if (PhotoPath != _savedPhoto) ContactPhotoService.Delete(PhotoPath);
+        PhotoPath = path;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void RemovePhoto()
+    {
+        if (PhotoPath != _savedPhoto) ContactPhotoService.Delete(PhotoPath);
+        PhotoPath = null;
+    }
+
+    /// <summary>The editor closed without saving: a photo picked in it is deleted, the saved one stays.</summary>
+    public void Discard()
+    {
+        if (PhotoPath != _savedPhoto) ContactPhotoService.Delete(PhotoPath);
+        PhotoPath = _savedPhoto;
+    }
 
     public void Load(Contact? c, string? presetNumber = null)
     {
+        _savedPhoto = c?.PhotoPath;
         Id = c?.Id ?? 0;
         FirstName = c?.FirstName ?? ""; LastName = c?.LastName ?? ""; Company = c?.Company; JobTitle = c?.JobTitle;
         Email = c?.Email; SipUri = c?.SipUri; Notes = c?.Notes; IsFavorite = c?.IsFavorite ?? false; PhotoPath = c?.PhotoPath;
@@ -136,6 +164,8 @@ public sealed partial class ContactEditorViewModel(IContactsRepository repo) : O
             Phones = Phones.Where(p => !string.IsNullOrWhiteSpace(p.Number)).ToList(),
         };
         Id = await repo.SaveAsync(c);
+        if (_savedPhoto != PhotoPath) ContactPhotoService.Delete(_savedPhoto);
+        _savedPhoto = PhotoPath;
         return true;
     }
 

@@ -33,7 +33,13 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="{x:Bind Outcome, Converter={StaticResource OutcomeGlyph}}" Foreground="{x:Bind Outcome, Converter={StaticResource OutcomeBrush}}" FontSize="16" />
+                            <Grid>
+                                <PersonPicture Width="36" Height="36" DisplayName="{x:Bind PictureName}" ProfilePicture="{x:Bind PhotoPath, Converter={StaticResource PhotoImage}}" />
+                                <Border Width="18" Height="18" CornerRadius="9" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                                    <FontIcon Glyph="{x:Bind Outcome, Converter={StaticResource OutcomeGlyph}}" Foreground="{x:Bind Outcome, Converter={StaticResource OutcomeBrush}}" FontSize="11" />
+                                </Border>
+                            </Grid>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{x:Bind Outcome, Converter={StaticResource OutcomeBrush}}" TextTrimming="CharacterEllipsis" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">

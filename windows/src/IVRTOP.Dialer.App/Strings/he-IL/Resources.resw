@@ -146,6 +146,7 @@
   <data name="ContactEditor.PrimaryButtonText" xml:space="preserve"><value>שמירה</value></data>
   <data name="ContactEditor.Title" xml:space="preserve"><value>איש קשר</value></data>
   <data name="ContactEditor_AddPhone.Content" xml:space="preserve"><value>הוספת מספר</value></data>
+  <data name="ContactEditor_ChoosePhoto.Content" xml:space="preserve"><value>בחירת תמונה…</value></data>
   <data name="ContactEditor_Company.Header" xml:space="preserve"><value>חברה</value></data>
   <data name="ContactEditor_Email.Header" xml:space="preserve"><value>דואר אלקטרוני</value></data>
   <data name="ContactEditor_Favorite.Content" xml:space="preserve"><value>מועדף</value></data>
@@ -155,6 +156,9 @@
   <data name="ContactEditor_LastName.Header" xml:space="preserve"><value>שם משפחה</value></data>
   <data name="ContactEditor_Notes.Header" xml:space="preserve"><value>הערות</value></data>
   <data name="ContactEditor_Phones.Text" xml:space="preserve"><value>מספרי טלפון</value></data>
+  <data name="ContactEditor_PhotoTooLarge" xml:space="preserve"><value>התמונה גדולה מדי (עד 20MB).</value></data>
+  <data name="ContactEditor_PhotoUnreadable" xml:space="preserve"><value>לא ניתן לקרוא את התמונה. בחרו קובץ JPG או PNG.</value></data>
+  <data name="ContactEditor_RemovePhoto.Content" xml:space="preserve"><value>הסרת התמונה</value></data>
   <data name="ContactEditor_Sip.Header" xml:space="preserve"><value>כתובת SIP</value></data>
   <data name="ContactEditor_Sip.PlaceholderText" xml:space="preserve"><value>sip:100@pbx.example.com</value></data>
   <data name="ContactEditor_Tags.Header" xml:space="preserve"><value>תגיות (מופרדות בפסיק)</value></data>

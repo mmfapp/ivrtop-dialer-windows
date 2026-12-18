@@ -10,6 +10,14 @@
 
     <ScrollViewer MaxHeight="560" MinWidth="440">
         <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <PersonPicture Width="72" Height="72" DisplayName="{x:Bind Vm.FirstName, Mode=OneWay}"
+                               ProfilePicture="{x:Bind Vm.PhotoPath, Mode=OneWay, Converter={StaticResource PhotoImage}}" />
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <Button x:Uid="ContactEditor_ChoosePhoto" Click="OnChoosePhoto" />
+                    <HyperlinkButton x:Uid="ContactEditor_RemovePhoto" Command="{x:Bind Vm.RemovePhotoCommand}" Visibility="{x:Bind Vm.HasPhoto, Mode=OneWay}" />
+                </StackPanel>
+            </StackPanel>
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                 <TextBox x:Uid="ContactEditor_FirstName" Text="{x:Bind Vm.FirstName, Mode=TwoWay}" />

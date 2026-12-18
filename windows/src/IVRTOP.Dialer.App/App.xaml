@@ -17,6 +17,7 @@
             <conv:EmptyStringToVisibilityConverter x:Key="EmptyToCollapsed" />
             <conv:RegistrationStateToBrushConverter x:Key="RegistrationBrush" />
             <conv:HexToBrushConverter x:Key="HexToBrush" />
+            <conv:PhotoPathToImageConverter x:Key="PhotoImage" />
             <conv:DurationConverter x:Key="Duration" />
             <conv:PhoneDisplayConverter x:Key="PhoneDisplay" />
             <conv:CallOutcomeToGlyphConverter x:Key="OutcomeGlyph" />

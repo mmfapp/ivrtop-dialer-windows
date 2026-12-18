@@ -9,9 +9,12 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace IVRTOP.Dialer.App.ViewModels;
 
-public sealed partial class HistoryItem(CallRecord record, string accountName, string accountColor) : ObservableObject
+public sealed partial class HistoryItem(CallRecord record, string accountName, string accountColor, string? photoPath = null) : ObservableObject
 {
     public CallRecord Record { get; } = record;
+    /// <summary>The contact's photo (by the call's ContactId), or null: the picture then shows the name's initials.</summary>
+    public string? PhotoPath { get; } = photoPath;
+    public string PictureName => Record.RemoteDisplayName ?? "";
     public string Title => Record.RemoteDisplayName ?? PhoneNumberNormalizer.FormatForDisplay(Record.RemoteNumber);
     public string Number => PhoneNumberNormalizer.FormatForDisplay(Record.RemoteNumber);
     public string AccountName { get; } = accountName;
@@ -26,7 +29,8 @@ public sealed partial class HistoryItem(CallRecord record, string accountName, s
 
 public enum HistoryFilterKind { All, Missed, Incoming, Outgoing, Blocked }
 
-public sealed partial class HistoryViewModel(ICallHistoryRepository repo, ISipAccountManager accounts, ICallManager calls, IBlockListRepository blocks, ILocalizer loc) : ObservableObject
+public sealed partial class HistoryViewModel(ICallHistoryRepository repo, ISipAccountManager accounts, ICallManager calls, IBlockListRepository blocks, ILocalizer loc,
+    IContactsRepository contacts) : ObservableObject
 {
     private CancellationTokenSource? _cts;
     public ObservableCollection<HistoryItem> Items { get; } = [];
@@ -51,11 +55,15 @@ public sealed partial class HistoryViewModel(ICallHistoryRepository repo, ISipAc
                 Outcome: Filter switch { HistoryFilterKind.Missed => CallOutcome.Missed, HistoryFilterKind.Blocked => CallOutcome.Blocked, _ => null },
                 Search: Query, Limit: 500);
             var rows = await repo.QueryAsync(f, cts.Token);
+            var photos = rows.Any(r => r.ContactId is not null)
+                ? (await contacts.GetAllAsync(cts.Token)).Where(c => c.PhotoPath is not null).ToDictionary(c => c.Id, c => c.PhotoPath)
+                : [];
             Items.Clear();
             foreach (var r in rows)
             {
                 var a = accounts.Find(r.AccountId);
-                Items.Add(new HistoryItem(r, a?.DisplayName ?? "", a?.ColorHex ?? "#8C8C8C"));
+                var photo = r.ContactId is { } cid ? photos.GetValueOrDefault(cid) : null;
+                Items.Add(new HistoryItem(r, a?.DisplayName ?? "", a?.ColorHex ?? "#8C8C8C", photo));
             }
             IsEmpty = Items.Count == 0;
             await repo.MarkMissedSeenAsync(cts.Token);

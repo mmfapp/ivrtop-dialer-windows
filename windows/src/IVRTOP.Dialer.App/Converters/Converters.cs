@@ -1,4 +1,5 @@
 using System.Globalization;
+using IVRTOP.Dialer.Core.Infrastructure;
 using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
 using Microsoft.UI;
@@ -55,6 +56,20 @@ public sealed class RegistrationStateToBrushConverter : IValueConverter
         };
         return (Brush)Application.Current.Resources[key];
     }
+    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
+}
+
+/// <summary>A stored contact photo path → image for PersonPicture.ProfilePicture; anything else (no photo, a path outside
+/// AppPaths.Photos, a missing file) → null, so the initials show.</summary>
+public sealed class PhotoPathToImageConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, string language) => Image(value as string);
+
+    public static Microsoft.UI.Xaml.Media.Imaging.BitmapImage? Image(string? path) =>
+        ContactPhotoRules.IsStoredPhoto(path, Security.AppPaths.Photos) && File.Exists(path)
+            ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path!)) { DecodePixelWidth = ContactPhotoRules.Size }
+            : null;
+
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
 }
 

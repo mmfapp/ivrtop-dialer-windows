@@ -11,7 +11,7 @@
                 <DataTemplate x:DataType="domain:Contact">
                     <Border Style="{StaticResource CardBorderStyle}" Width="168" Height="148">
                         <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PersonPicture Width="64" Height="64" Initials="{x:Bind Initials}" DisplayName="{x:Bind DisplayName}" />
+                            <PersonPicture Width="64" Height="64" Initials="{x:Bind Initials}" DisplayName="{x:Bind DisplayName}" ProfilePicture="{x:Bind PhotoPath, Converter={StaticResource PhotoImage}}" />
                             <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" MaxWidth="140" />
                         </StackPanel>
                     </Border>

@@ -32,7 +32,8 @@
                 <!-- Focused call -->
                 <StackPanel Spacing="6" HorizontalAlignment="Center">
                     <PersonPicture Width="96" Height="96" Initials="{x:Bind Vm.Focused.Initials, Mode=OneWay}"
-                                   DisplayName="{x:Bind Vm.Focused.Title, Mode=OneWay}" />
+                                   DisplayName="{x:Bind Vm.Focused.Title, Mode=OneWay}"
+                                   ProfilePicture="{x:Bind Vm.Focused.PhotoPath, Mode=OneWay, Converter={StaticResource PhotoImage}}" />
                     <TextBlock Text="{x:Bind Vm.Focused.Title, Mode=OneWay}" Style="{StaticResource CallTitleTextStyle}" />
                     <TextBlock Text="{x:Bind Vm.Focused.Number, Mode=OneWay}" Style="{StaticResource LtrTextStyle}" HorizontalAlignment="Center" Opacity="0.8" />
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">

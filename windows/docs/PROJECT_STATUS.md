@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Windows: contact photos
+- Contact editor: "Choose photo…" (JPG, PNG, BMP, GIF, HEIC, WebP) and "Remove photo". The picture is decoded with
+  the EXIF rotation applied, scaled so its shorter side is 256 px, cut to the centred square and saved as a new PNG
+  under `%LOCALAPPDATA%\IVRTOP\Dialer\photos` with a random name (no metadata kept, the original is not copied).
+- Shown in Contacts, Favorites, the active call panel and Recent calls (36 px picture with the call outcome badge;
+  the photo comes from the call's contact).
+- Safety (`ContactPhotoRules`): files over 20 MB, over 100 megapixels or thinner than 8:1 are refused before the
+  pixels are decoded; only files directly in the photos folder with the generated name are shown or deleted, so a
+  path in the database cannot make the app read or delete any other file.
+- Clean-up: a replaced photo is deleted when the contact is saved; a photo picked in an editor that is cancelled is
+  deleted; deleting the contact deletes its photo.
+- 4 new strings (Windows 498). Unit tests 199/199 locally (15 new in `ContactPhotoRulesTests`); app build 0 errors.
+  Not yet tried by hand.
+
 ## 2026-12-18 – Mac app: outgoing caller ID choice, shared test cases
 - The Mac app gets the same choice as Windows: Edit account > "Caller IDs to choose from"; the dialer shows
   "Caller ID shown" (PBX default or a number) for the account the Call button uses (the first connected one).
