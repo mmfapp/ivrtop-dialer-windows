@@ -3,7 +3,7 @@
 mock_pbx.py - a tiny UDP SIP registrar + presence notifier for testing the baresip engine without a real PBX.
 Spike/test tool only. Never point it at, or use it instead of, a production system.
 
-  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--auth-fail-after S] [--sub-expires N] [--invite] [--refer CODE]
+  python mock_pbx.py <listen_ip> [port] [--auth-fail] [--auth-fail-after S] [--auth-ok-after S2] [--sub-expires N] [--invite] [--refer CODE]
                      [--seconds N]
 
 Default mode: REGISTER -> 200 OK. SUBSCRIBE (Event: presence) -> 200 OK, then NOTIFYs with Asterisk-style PIDF:
@@ -12,6 +12,8 @@ Ready, On the phone, Ringing, On hold, Unavailable (one per second).
 so you can check the engine's Fail2Ban behaviour: one challenged pair, then silence.
 --auth-fail-after S: as --auth-fail, but only S seconds after the start (a password changed on the PBX while the engine
 is registered and subscribed). The totals then also list what arrived after that point ("late").
+--auth-ok-after S2: with --auth-fail-after, accept credentials again from S2 seconds (the user put in the new password).
+"late" then counts only requests between S and S2, and "recovered" lists what arrived after S2.
 --sub-expires N: answer SUBSCRIBEs with Expires: N, so the engine refreshes them after 0.9 * N seconds.
 SUBSCRIBE (Event: message-summary) -> 200 OK, then two MWI NOTIFYs: "Voice-Message: 2/5 (1/0)", then "0/7 (0/0)".
 --invite: 1 s after the first successful REGISTER, send one INVITE to the registered Contact, the way Asterisk does,
@@ -104,7 +106,9 @@ def main():
     fail_after = float(sys.argv[sys.argv.index("--auth-fail-after") + 1]) if "--auth-fail-after" in sys.argv else None
     sub_expires = sys.argv[sys.argv.index("--sub-expires") + 1] if "--sub-expires" in sys.argv else None
     dialogs = set()    # Call-IDs of subscriptions seen (NOTIFYs only for a new one, not for refreshes)
-    late = {}          # requests after --auth-fail-after
+    late = {}          # requests after --auth-fail-after (and before --auth-ok-after)
+    ok_after = float(sys.argv[sys.argv.index("--auth-ok-after") + 1]) if "--auth-ok-after" in sys.argv else None
+    recovered = {}     # requests after --auth-ok-after
     send_invite = "--invite" in sys.argv
     unsolicited = "--unsolicited-mwi" in sys.argv
     unsol_at = None    # (due_time, addr, Contact URI, To) of the unsolicited MWI NOTIFYs
@@ -260,10 +264,17 @@ def main():
         if method == "INFO":   # DTMF as SIP INFO: Content-Type and body on one line ("Signal=5 Duration=250")
             print("%6.1fs    INFO %s %s" % (time.time() - t0, get(hdrs, "Content-Type", "-"), " ".join(body.split())), flush=True)
 
-        failing = auth_fail or (fail_after is not None and time.time() - t0 >= fail_after)
-        if fail_after is not None and time.time() - t0 >= fail_after:
+        now_s = time.time() - t0
+        healed = ok_after is not None and now_s >= ok_after
+        failing = auth_fail or (fail_after is not None and now_s >= fail_after and not healed)
+        if fail_after is not None and now_s >= fail_after:
             key = method + (" with auth" if authed else "") + (" expires=0" if get(hdrs, "Expires") == "0" else "")
-            late[key] = late.get(key, 0) + 1
+            if healed:
+                key = method + (" event=" + get(hdrs, "Event", "-").split(";")[0].strip() if method == "SUBSCRIBE" else "") \
+                      + (" expires=0" if get(hdrs, "Expires") == "0" else "")
+                recovered[key] = recovered.get(key, 0) + 1
+            else:
+                late[key] = late.get(key, 0) + 1
         if failing and method in ("REGISTER", "SUBSCRIBE"):
             reply(sock, addr, hdrs, 401, "Unauthorized",
                   'WWW-Authenticate: Digest realm="mock", nonce="%s", algorithm=MD5, qop="auth"\r\n' % uuid.uuid4().hex)
@@ -377,6 +388,8 @@ def main():
     print("totals: %s" % counts, flush=True)
     if fail_after is not None:
         print("late: %s" % dict(sorted(late.items())), flush=True)
+        if ok_after is not None:
+            print("recovered: %s" % dict(sorted(recovered.items())), flush=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Engine: BLF and voicemail subscribe again after a rejected password is fixed
+- Bug (Windows engine): after the PBX rejected the credentials (401/403/407 to a REGISTER or SUBSCRIBE) the
+  subscriptions were stopped as designed, but they never came back after the user fixed the password and registered
+  again: the extensions stayed on their last state and the voicemail count was not updated until the app restarted.
+  Cause: the stop used `pjsip_evsub_terminate(sub, PJ_FALSE)`, which skips pjsua's state callback, so pjsua kept its
+  pointers to the destroyed subscriptions and thought they were still running.
+- Fix: terminate with `PJ_TRUE` (pjsua clears its pointers; its resubscribe timer is still cancelled, nothing is sent)
+  and report the extensions UNKNOWN while stopped. No ABI change.
+- New engine test [24] (mock PBX `--auth-ok-after`): no request while rejected, then exactly one MWI and one BLF
+  SUBSCRIBE after the successful REGISTER, states and counts arrive again. Windows engine locally 129/129 (a first run
+  had 128: [22] "carol hears bob" at -24.9 dBFS against a -24 limit, a level margin unrelated to this change;
+  the rerun measured -19.6);
+  the Mac engine already handled this (it drops and re-creates its subscriptions), Codemagic to confirm.
+
 ## 2026-12-18 – Windows: analyzer warnings 232 → 0
 - Fixed in code: culture-invariant formatting and ordinal string comparisons (CA1305/CA1310, including the phone
   number normalizer, setup link parser, CSV/vCard and the database layer), the `Guid.TryParse` and `StrError`

@@ -168,6 +168,21 @@ check "no SUBSCRIBE after the rejection"    bash -c "grep -a 'late:' '$LOGS/regr
 # the manual REGISTER on a registered account sends no un-REGISTER first: one challenged attempt, not two
 check "one rejected attempt (no un-REGISTER)" bash -c "grep -a 'late:' '$LOGS/regrej.mock.log' | grep -qE \"'REGISTER with auth': 1[,}]\""
 
+echo "[24] after the rejection the user REGISTERs with the right password -> MWI and BLF subscribe again"
+"$PY" -I "$MOCK" "$IP" 5070 --auth-fail-after 5 --auth-ok-after 9 --seconds 19 > "$LOGS/recover.mock.log" 2>&1 &
+mock=$!; mock_ready "$LOGS/recover.mock.log"
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\nb 101\nw 4000\nr\nw 5500\nr\nw 5000\nq\n" | limit 30 env IVR_MWI=1 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/recover.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+V="$LOGS/recover.alice.log"
+check "subscriptions stopped after the 401"  has "$V" "subscriptions stopped"
+check "extension UNKNOWN while stopped"      bash -c "sed -n '/subscriptions stopped/,/code=200 OK expires=300/p' '$V' | grep -aq '\[blf\] buddy=[0-9]* UNKNOWN'"
+check "nothing sent while rejected"          bash -c "grep -a 'late:' '$LOGS/recover.mock.log' | grep -qv SUBSCRIBE"
+check "registered again"                     test "$(grep -ac 'code=200 OK expires=300 active=1' "$V")" = 2
+check "MWI subscribed again (once)"          bash -c "grep -a 'recovered:' '$LOGS/recover.mock.log' | grep -qE \"'SUBSCRIBE event=message-summary': 1[,}]\""
+check "BLF subscribed again (once)"          bash -c "grep -a 'recovered:' '$LOGS/recover.mock.log' | grep -qE \"'SUBSCRIBE event=presence': 1[,}]\""
+check "extension state after the recovery"   bash -c "sed -n '/subscriptions stopped/,\$p' '$V' | grep -aq '\[blf\] buddy=[0-9]* AVAILABLE'"
+check "voicemail counts after the recovery"  bash -c "sed -n '/subscriptions stopped/,\$p' '$V' | grep -aq 'new=2 old=5'"
+
 echo "[11] redirect (302) an unanswered call to voicemail; a URI that could inject a header is refused"
 "$PY" -I "$MOCK" "$IP" 5070 --invite --seconds 10 > "$LOGS/redirect.mock.log" 2>&1 &
 mock=$!; mock_ready "$LOGS/redirect.mock.log"

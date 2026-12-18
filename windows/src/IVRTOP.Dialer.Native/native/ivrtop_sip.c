@@ -251,22 +251,32 @@ static void subs_block_cb(void *user_data)
     if (lock_pjsua_and_dialog(&pjsua_var.acc[a].mwi_dlg, &dlg)) {
         pjsua_acc *acc = &pjsua_var.acc[a];
         acc->cfg.mwi_enabled = PJ_FALSE;   /* no MWI SUBSCRIBE from pjsua (registration, presence timer) */
+        /* notify=PJ_TRUE: pjsua's state callback clears acc->mwi_sub, else it keeps pointing at the destroyed
+           subscription and pjsua_start_mwi() after the next successful REGISTER sends nothing (engine test [24]).
+           A local terminate sends no request; on_mwi_state sees no rejection reason. */
         if (acc->mwi_sub && pjsip_evsub_get_state(acc->mwi_sub) != PJSIP_EVSUB_STATE_TERMINATED)
-            pjsip_evsub_terminate(acc->mwi_sub, PJ_FALSE);
+            pjsip_evsub_terminate(acc->mwi_sub, PJ_TRUE);
         unlock_pjsua_and_dialog(dlg);
     }
 
     for (i = 0; i < PJSUA_MAX_BUDDIES; ++i) {
         pjsua_buddy *b;
+        int ended = 0;
         if (!pjsua_buddy_is_valid((int)i) || buddy_account((int)i) != a) continue;
         if (!lock_pjsua_and_dialog(&pjsua_var.buddy[i].dlg, &dlg)) continue;
         b = &pjsua_var.buddy[i];
         if (b->monitor || b->sub || g_buddy_waiting[i] == 2) g_buddy_waiting[i] = 1;   /* a gap timer finds it not due */
         b->monitor = PJ_FALSE;
-        if (b->sub && pjsip_evsub_get_state(b->sub) != PJSIP_EVSUB_STATE_TERMINATED)
-            pjsip_evsub_terminate(b->sub, PJ_FALSE);   /* reports the buddy UNKNOWN (on_buddy_state) */
+        /* notify=PJ_TRUE: pjsua clears b->sub, so the buddy can subscribe again (engine test [24]); the timer it
+           schedules is cancelled below, and on_buddy_evsub_state sees term_code 200 (no new block). */
+        if (b->sub && pjsip_evsub_get_state(b->sub) != PJSIP_EVSUB_STATE_TERMINATED) {
+            pjsip_evsub_terminate(b->sub, PJ_TRUE);
+            ended = 1;
+        }
         if (b->timer.id) { pjsua_cancel_timer(&b->timer); b->timer.id = PJ_FALSE; }   /* pjsua's resubscribe */
         unlock_pjsua_and_dialog(dlg);
+        /* pjsua reported the state it had before clearing it: the extension's state is unknown now */
+        if (ended && g_cb.on_buddy_state) g_cb.on_buddy_state((int)i, IVR_BLF_UNKNOWN, "");
     }
 }
 

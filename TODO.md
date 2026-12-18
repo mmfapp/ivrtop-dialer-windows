@@ -147,7 +147,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   Engine tests [10] (new check) and [15] passed on the Mac (72/72).
 - ✅ Mac, Codemagic run 24 of `macos` (commit 23f6594): DTMF by SIP INFO (per-account choice in the account editor,
   RFC 4733 by default); engine test [16] passed on the Mac (77/77), Core tests 95/95. To check against Asterisk: `dtmf_mode=info` on the endpoint.
-- 🟢 Windows: check BLF / MWI after the password changes on the PBX (does pjsua re-subscribe failed buddies on a timer?).
+- ✅ Windows: BLF / MWI after the password changes on the PBX: no SUBSCRIBE while rejected, and both subscribe again once
+  after the next successful REGISTER (bug fixed 2026-12-18: they never came back; engine test [24], both engines).
 - ✅ Mac, Codemagic run 25 of `macos` (commit d1ff3c4): a received REFER (the PBX transfers us, e.g. Asterisk `Transfer()`)
   is shown as "Transfer to X was requested" with Transfer / Stay; nothing is dialed before the user chooses (ABI 4,
   `baresip-refer-ask.patch`). Engine test [17] passed on the Mac (88/88), Core tests 96/96.
