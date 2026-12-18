@@ -33,6 +33,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<string> PlaybackDevices { get; } = [];
     public ObservableCollection<RingerDevice> RingerDevices { get; } = [];
     public ObservableCollection<BlockRule> BlockRules { get; } = [];
+    /// <summary>The weekly DND schedule (Settings > Do not disturb), saved on every change.</summary>
+    public ObservableCollection<DndWindowItem> DndWindows { get; } = [];
+    public const int MaxDndWindows = 50;   // as on the Mac
     public ObservableCollection<LocalApiClient> ApiClients { get; } = [];
     public IReadOnlyList<KeyValuePair<string, string>> Ringtones { get; } = IVRTOP.Dialer.Audio.ToneSynth.Ringtones.Where(r => r.Key != "call-waiting").ToArray();
     public string Version => _updates.CurrentVersion;
@@ -103,6 +106,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         RingOnBoth = s.Audio.RingOnBothDevices; RingerVolume = s.Audio.RingerVolume * 100;
         EchoCancellation = s.Audio.EchoCancellation; NoiseSuppression = s.Audio.NoiseSuppression; AutoGain = s.Audio.AutoGainControl; KeypadTones = s.Audio.KeypadTones;
         DndActionIndex = (int)s.Dnd.Action; DndAllowFavorites = s.Dnd.AllowFavorites; DndScheduleEnabled = s.Dnd.Schedule.Enabled;
+        DndWindows.Clear();
+        foreach (var w in s.Dnd.Schedule.Windows.Take(MaxDndWindows))
+            DndWindows.Add(new DndWindowItem(SaveDndWindows) { DayIndex = (int)w.Day, From = w.From.ToTimeSpan(), To = w.To.ToTimeSpan() });
+        CanAddDndWindow = DndWindows.Count < MaxDndWindows;
         BlockAnonymous = s.BlockAnonymous; AllowListOnly = s.BlockMode == BlockListMode.AllowListOnly;
         CrmTriggerIndex = (int)s.Crm.OpenUrlOn; CrmUrlTemplate = s.Crm.UrlTemplate ?? ""; CrmAllowedHosts = string.Join(", ", s.Crm.AllowedHosts);
         WebhookUrl = s.Crm.WebhookUrl ?? ""; WebhookOnStart = s.Crm.WebhookOnStart; WebhookOnEnd = s.Crm.WebhookOnEnd;
@@ -135,6 +142,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnDndActionIndexChanged(int value) => _ = Save(s => s.Dnd.Action = (DndAction)value);
     partial void OnDndAllowFavoritesChanged(bool value) => _ = Save(s => s.Dnd.AllowFavorites = value);
     partial void OnDndScheduleEnabledChanged(bool value) => _ = Save(s => s.Dnd.Schedule.Enabled = value);
+
+    [ObservableProperty] public partial bool CanAddDndWindow { get; set; } = true;
+
+    private void SaveDndWindows()
+    {
+        var list = DndWindows.Select(w => w.ToWindow()).ToList();
+        CanAddDndWindow = list.Count < MaxDndWindows;
+        _ = Save(s => s.Dnd.Schedule.Windows = list);
+    }
+
+    [RelayCommand]
+    private void AddDndWindow()
+    {
+        if (DndWindows.Count >= MaxDndWindows) return;
+        // Evenings are the common case (as on the Mac); the user picks the day.
+        DndWindows.Add(new DndWindowItem(SaveDndWindows) { DayIndex = (int)DayOfWeek.Sunday, From = new TimeSpan(22, 0, 0), To = new TimeSpan(7, 0, 0) });
+        SaveDndWindows();
+    }
+
+    [RelayCommand]
+    private void RemoveDndWindow(DndWindowItem w)
+    {
+        if (DndWindows.Remove(w)) SaveDndWindows();
+    }
     partial void OnBlockAnonymousChanged(bool value) => _ = Save(s => s.BlockAnonymous = value);
     partial void OnAllowListOnlyChanged(bool value) => _ = Save(s => s.BlockMode = value ? BlockListMode.AllowListOnly : BlockListMode.BlockList);
     partial void OnHeadsetIntegrationChanged(bool value) => _ = Save(s => s.HeadsetIntegrationEnabled = value);

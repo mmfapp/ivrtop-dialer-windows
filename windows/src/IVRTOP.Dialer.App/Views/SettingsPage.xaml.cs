@@ -36,6 +36,7 @@ public sealed partial class SettingsPage : Page
     }
 
     private async void OnRemoveBlockRule(object sender, RoutedEventArgs e) => await ViewModel.RemoveBlockRuleCommand.ExecuteAsync((BlockRule)((FrameworkElement)sender).Tag);
+    private void OnRemoveDndWindow(object sender, RoutedEventArgs e) => ViewModel.RemoveDndWindowCommand.Execute((DndWindowItem)((FrameworkElement)sender).Tag);
     private async void OnRevokeClient(object sender, RoutedEventArgs e) => await ViewModel.RevokeApiClientCommand.ExecuteAsync((LocalApiClient)((FrameworkElement)sender).Tag);
 
     private async void OnDeleteAllClick(object sender, RoutedEventArgs e)

@@ -277,7 +277,17 @@ card('Settings_DndAction', 'מה לעשות עם שיחות נכנסות', 'What
 content('Dnd_Silence', 'השתקת הצלצול', 'Silence the ringer'); content('Dnd_Reject', 'דחיית השיחה', 'Reject the call')
 content('Dnd_Voicemail', 'הפניה לתא קולי', 'Send to voicemail'); content('Dnd_Forward', 'הפניה ליעד אחר', 'Forward elsewhere')
 card('Settings_DndFavorites', 'לאפשר שיחות ממועדפים', 'Allow calls from favorites')
-card('Settings_DndSchedule', 'תזמון שבועי', 'Weekly schedule')
+card('Settings_DndSchedule', 'תזמון שבועי', 'Weekly schedule', 'הפעלה אוטומטית בשעות שלמטה', 'Turn on automatically at the times below')
+S('Dnd_Day' + AN, 'יום', 'Day')
+header('Dnd_From', 'משעה', 'From'); header('Dnd_To', 'עד שעה', 'To')
+icon('Dnd_RemoveWindow', 'הסרת טווח השעות', 'Remove this time range')
+content('Dnd_AddWindow', 'הוספת טווח שעות', 'Add a time range')
+text('Dnd_OvernightHint', 'שעת סיום מוקדמת משעת ההתחלה נמשכת עד למחרת (לדוגמה 22:00 עד 07:00).',
+     'An end time earlier than the start time runs into the next day (for example 22:00 to 07:00).')
+for day, he, en in [('Sunday', 'ראשון', 'Sunday'), ('Monday', 'שני', 'Monday'), ('Tuesday', 'שלישי', 'Tuesday'),
+                    ('Wednesday', 'רביעי', 'Wednesday'), ('Thursday', 'חמישי', 'Thursday'), ('Friday', 'שישי', 'Friday'),
+                    ('Saturday', 'שבת', 'Saturday')]:
+    content('Day_' + day, he, en)
 card('Settings_Blocking', 'חסימת מספרים', 'Number blocking')
 card('Settings_BlockAnonymous', 'חסימת מספרים חסויים', 'Block anonymous callers')
 card('Settings_AllowListOnly', 'לקבל שיחות רק מרשימת המורשים', 'Only accept calls from the allow list')
@@ -443,16 +453,13 @@ mac('Dnd_SilenceHint_Mac', 'השיחה מופיעה בחלון החייגן וב
 mac('Dnd_RepeatCaller', 'שיחה חוזרת מאותו מספר תוך', 'Let a number through if it calls again within')
 mac('Dnd_RepeatOff', 'לא', 'Never')
 mac('Dnd_Minutes', '{0} דקות', '{0} minutes')
-mac('Dnd_ScheduleOn', 'הפעלה אוטומטית בשעות שלמטה', 'Turn on automatically at the times below')
-mac('Dnd_From', 'משעה', 'From')
-mac('Dnd_To', 'עד שעה', 'To')
-mac('Dnd_AddWindow', 'הוספת טווח שעות', 'Add a time range')
-mac('Dnd_OvernightHint', 'שעת סיום מוקדמת משעת ההתחלה נמשכת עד למחרת (לדוגמה 22:00 עד 07:00).',
-    'An end time earlier than the start time runs into the next day (for example 22:00 to 07:00).')
-for day, he, en in [('Sunday', 'ראשון', 'Sunday'), ('Monday', 'שני', 'Monday'), ('Tuesday', 'שלישי', 'Tuesday'),
-                    ('Wednesday', 'רביעי', 'Wednesday'), ('Thursday', 'חמישי', 'Thursday'), ('Friday', 'שישי', 'Friday'),
-                    ('Saturday', 'שבת', 'Saturday')]:
-    mac('Day_' + day, he, en)   # Weekday raw values
+mac('Dnd_ScheduleOn', win='Settings_DndSchedule.Description')
+mac('Dnd_From', win='Dnd_From.Header')
+mac('Dnd_To', win='Dnd_To.Header')
+mac('Dnd_AddWindow', win='Dnd_AddWindow.Content')
+mac('Dnd_OvernightHint', win='Dnd_OvernightHint.Text')
+for day in ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']:
+    mac('Day_' + day, win='Day_' + day + '.Content')   # Weekday raw values
 mac('Block_Exact', 'מספר מדויק', 'Exact number')
 mac('Block_Anonymous', 'מספר חסוי', 'Anonymous caller')
 mac('Block_IsAllow', 'מורשה (רשימת המורשים)', 'Allowed (allow list)')

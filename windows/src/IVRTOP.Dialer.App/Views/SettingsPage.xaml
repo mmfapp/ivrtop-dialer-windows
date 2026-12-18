@@ -5,6 +5,7 @@
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:domain="using:IVRTOP.Dialer.Domain"
+    xmlns:vm="using:IVRTOP.Dialer.App.ViewModels"
     xmlns:abs="using:IVRTOP.Dialer.Core.Abstractions">
 
     <ScrollViewer>
@@ -67,6 +68,29 @@
                     </tk:SettingsCard>
                     <tk:SettingsCard x:Uid="Settings_DndFavorites"><ToggleSwitch IsOn="{x:Bind ViewModel.DndAllowFavorites, Mode=TwoWay}" /></tk:SettingsCard>
                     <tk:SettingsCard x:Uid="Settings_DndSchedule"><ToggleSwitch IsOn="{x:Bind ViewModel.DndScheduleEnabled, Mode=TwoWay}" /></tk:SettingsCard>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <StackPanel Spacing="8">
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.DndWindows}">
+                                <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DndWindowItem">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <ComboBox x:Uid="Dnd_Day" SelectedIndex="{x:Bind DayIndex, Mode=TwoWay}" MinWidth="120" VerticalAlignment="Bottom">
+                                                <ComboBoxItem x:Uid="Day_Sunday" /><ComboBoxItem x:Uid="Day_Monday" /><ComboBoxItem x:Uid="Day_Tuesday" />
+                                                <ComboBoxItem x:Uid="Day_Wednesday" /><ComboBoxItem x:Uid="Day_Thursday" /><ComboBoxItem x:Uid="Day_Friday" />
+                                                <ComboBoxItem x:Uid="Day_Saturday" />
+                                            </ComboBox>
+                                            <TimePicker x:Uid="Dnd_From" Time="{x:Bind From, Mode=TwoWay}" ClockIdentifier="24HourClock" FlowDirection="LeftToRight" />
+                                            <TimePicker x:Uid="Dnd_To" Time="{x:Bind To, Mode=TwoWay}" ClockIdentifier="24HourClock" FlowDirection="LeftToRight" />
+                                            <Button x:Uid="Dnd_RemoveWindow" Tag="{x:Bind}" Click="OnRemoveDndWindow" VerticalAlignment="Bottom"><FontIcon Glyph="&#xE74D;" FontSize="12" /></Button>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <Button x:Uid="Dnd_AddWindow" Command="{x:Bind ViewModel.AddDndWindowCommand}" IsEnabled="{x:Bind ViewModel.CanAddDndWindow, Mode=OneWay}" />
+                            <TextBlock x:Uid="Dnd_OvernightHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
             <tk:SettingsExpander x:Uid="Settings_Blocking" HeaderIcon="{ui:FontIcon Glyph=&#xF140;}">

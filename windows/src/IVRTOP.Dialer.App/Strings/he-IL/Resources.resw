@@ -180,6 +180,13 @@
   <data name="Crm_malformed" xml:space="preserve"><value>הכתובת אינה תקינה</value></data>
   <data name="Crm_unknown-variable" xml:space="preserve"><value>משתנה לא מוכר בתבנית</value></data>
   <data name="Crm_userinfo-not-allowed" xml:space="preserve"><value>אין לכלול שם משתמש/סיסמה בכתובת</value></data>
+  <data name="Day_Friday.Content" xml:space="preserve"><value>שישי</value></data>
+  <data name="Day_Monday.Content" xml:space="preserve"><value>שני</value></data>
+  <data name="Day_Saturday.Content" xml:space="preserve"><value>שבת</value></data>
+  <data name="Day_Sunday.Content" xml:space="preserve"><value>ראשון</value></data>
+  <data name="Day_Thursday.Content" xml:space="preserve"><value>חמישי</value></data>
+  <data name="Day_Tuesday.Content" xml:space="preserve"><value>שלישי</value></data>
+  <data name="Day_Wednesday.Content" xml:space="preserve"><value>רביעי</value></data>
   <data name="Detect_BadCredentials" xml:space="preserve"><value>פרטי ההתחברות אינם תקינים</value></data>
   <data name="Detect_CheckingConnection" xml:space="preserve"><value>בודק את הגדרות החיבור…</value></data>
   <data name="Detect_Connected" xml:space="preserve"><value>החשבון מחובר ומוכן לשיחות</value></data>
@@ -208,9 +215,16 @@
   <data name="DndLabel.Text" xml:space="preserve"><value>נא לא להפריע</value></data>
   <data name="DndToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>נא לא להפריע</value></data>
   <data name="DndToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>נא לא להפריע</value></data>
+  <data name="Dnd_AddWindow.Content" xml:space="preserve"><value>הוספת טווח שעות</value></data>
+  <data name="Dnd_Day.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>יום</value></data>
   <data name="Dnd_Forward.Content" xml:space="preserve"><value>הפניה ליעד אחר</value></data>
+  <data name="Dnd_From.Header" xml:space="preserve"><value>משעה</value></data>
+  <data name="Dnd_OvernightHint.Text" xml:space="preserve"><value>שעת סיום מוקדמת משעת ההתחלה נמשכת עד למחרת (לדוגמה 22:00 עד 07:00).</value></data>
   <data name="Dnd_Reject.Content" xml:space="preserve"><value>דחיית השיחה</value></data>
+  <data name="Dnd_RemoveWindow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>הסרת טווח השעות</value></data>
+  <data name="Dnd_RemoveWindow.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>הסרת טווח השעות</value></data>
   <data name="Dnd_Silence.Content" xml:space="preserve"><value>השתקת הצלצול</value></data>
+  <data name="Dnd_To.Header" xml:space="preserve"><value>עד שעה</value></data>
   <data name="Dnd_Until" xml:space="preserve"><value>עד {0}</value></data>
   <data name="Dnd_Voicemail.Content" xml:space="preserve"><value>הפניה לתא קולי</value></data>
   <data name="EngineProblemBar.Title" xml:space="preserve"><value>מנוע השיחות לא הופעל</value></data>
@@ -357,6 +371,7 @@
   <data name="Settings_Dnd.Header" xml:space="preserve"><value>נא לא להפריע</value></data>
   <data name="Settings_DndAction.Header" xml:space="preserve"><value>מה לעשות עם שיחות נכנסות</value></data>
   <data name="Settings_DndFavorites.Header" xml:space="preserve"><value>לאפשר שיחות ממועדפים</value></data>
+  <data name="Settings_DndSchedule.Description" xml:space="preserve"><value>הפעלה אוטומטית בשעות שלמטה</value></data>
   <data name="Settings_DndSchedule.Header" xml:space="preserve"><value>תזמון שבועי</value></data>
   <data name="Settings_EchoCancel.Header" xml:space="preserve"><value>ביטול הד</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>כללי</value></data>

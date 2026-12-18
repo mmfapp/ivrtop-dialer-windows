@@ -180,6 +180,13 @@
   <data name="Crm_malformed" xml:space="preserve"><value>Malformed URL</value></data>
   <data name="Crm_unknown-variable" xml:space="preserve"><value>Unknown variable in template</value></data>
   <data name="Crm_userinfo-not-allowed" xml:space="preserve"><value>Credentials in the URL are not allowed</value></data>
+  <data name="Day_Friday.Content" xml:space="preserve"><value>Friday</value></data>
+  <data name="Day_Monday.Content" xml:space="preserve"><value>Monday</value></data>
+  <data name="Day_Saturday.Content" xml:space="preserve"><value>Saturday</value></data>
+  <data name="Day_Sunday.Content" xml:space="preserve"><value>Sunday</value></data>
+  <data name="Day_Thursday.Content" xml:space="preserve"><value>Thursday</value></data>
+  <data name="Day_Tuesday.Content" xml:space="preserve"><value>Tuesday</value></data>
+  <data name="Day_Wednesday.Content" xml:space="preserve"><value>Wednesday</value></data>
   <data name="Detect_BadCredentials" xml:space="preserve"><value>Invalid sign-in details</value></data>
   <data name="Detect_CheckingConnection" xml:space="preserve"><value>Checking connection settings…</value></data>
   <data name="Detect_Connected" xml:space="preserve"><value>Account connected and ready</value></data>
@@ -208,9 +215,16 @@
   <data name="DndLabel.Text" xml:space="preserve"><value>Do not disturb</value></data>
   <data name="DndToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Do not disturb</value></data>
   <data name="DndToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Do not disturb</value></data>
+  <data name="Dnd_AddWindow.Content" xml:space="preserve"><value>Add a time range</value></data>
+  <data name="Dnd_Day.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Day</value></data>
   <data name="Dnd_Forward.Content" xml:space="preserve"><value>Forward elsewhere</value></data>
+  <data name="Dnd_From.Header" xml:space="preserve"><value>From</value></data>
+  <data name="Dnd_OvernightHint.Text" xml:space="preserve"><value>An end time earlier than the start time runs into the next day (for example 22:00 to 07:00).</value></data>
   <data name="Dnd_Reject.Content" xml:space="preserve"><value>Reject the call</value></data>
+  <data name="Dnd_RemoveWindow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove this time range</value></data>
+  <data name="Dnd_RemoveWindow.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Remove this time range</value></data>
   <data name="Dnd_Silence.Content" xml:space="preserve"><value>Silence the ringer</value></data>
+  <data name="Dnd_To.Header" xml:space="preserve"><value>To</value></data>
   <data name="Dnd_Until" xml:space="preserve"><value>until {0}</value></data>
   <data name="Dnd_Voicemail.Content" xml:space="preserve"><value>Send to voicemail</value></data>
   <data name="EngineProblemBar.Title" xml:space="preserve"><value>Calling engine not started</value></data>
@@ -357,6 +371,7 @@
   <data name="Settings_Dnd.Header" xml:space="preserve"><value>Do not disturb</value></data>
   <data name="Settings_DndAction.Header" xml:space="preserve"><value>What to do with incoming calls</value></data>
   <data name="Settings_DndFavorites.Header" xml:space="preserve"><value>Allow calls from favorites</value></data>
+  <data name="Settings_DndSchedule.Description" xml:space="preserve"><value>Turn on automatically at the times below</value></data>
   <data name="Settings_DndSchedule.Header" xml:space="preserve"><value>Weekly schedule</value></data>
   <data name="Settings_EchoCancel.Header" xml:space="preserve"><value>Echo cancellation</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>General</value></data>
