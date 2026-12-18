@@ -55,7 +55,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   a screen recorder), and the layout in Hebrew.
 - ✅ Contact photos (Windows): pick in the contact editor, automatic centred square crop (256 px PNG), shown in
   contacts, favorites, the call panel and Recent calls. 🟠 To check by hand (a portrait phone photo with EXIF
-  rotation, a large file, the history layout). 🟢 A manual crop frame; the Mac app.
+  rotation, a large file, the history layout). 🟢 A manual crop frame.
+  ✅ Mac app: the same (contact editor, contacts list, Recent calls, call screen; ImageIO; shared rules in
+  `contracts/test-vectors/contact-photo.json`). 🟠 To try on a real Mac.
 - 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).
 - ✅ Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header (Windows app;
   both engines send it, engine test [23]).

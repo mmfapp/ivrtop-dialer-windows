@@ -66,10 +66,18 @@ struct HistoryRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: record.direction == .incoming ? "phone.arrow.down.left" : "phone.arrow.up.right")
-                .foregroundStyle(record.isMissed ? Brand.hangupRed : Color.secondary)
-                .frame(width: 18)
-                .accessibilityLabel(Text(LocalizedStringKey("Direction_" + record.direction.rawValue)))
+            // The contact's photo (or initials) with the call direction as a badge, as the Windows history rows.
+            ZStack(alignment: .bottomTrailing) {
+                ContactAvatar(photo: model.contact(for: record.remoteNumber)?.photo,
+                              initials: model.contact(for: record.remoteNumber)?.initials, size: 30)
+                Image(systemName: record.direction == .incoming ? "arrow.down.left" : "arrow.up.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(record.isMissed ? Brand.hangupRed : Color.secondary)
+                    .frame(width: 14, height: 14)
+                    .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
+                    .offset(x: 3, y: 3)
+                    .accessibilityLabel(Text(LocalizedStringKey("Direction_" + record.direction.rawValue)))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 if let name {
                     Text(verbatim: name).lineLimit(1)

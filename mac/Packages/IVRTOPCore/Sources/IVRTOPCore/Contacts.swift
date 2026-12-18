@@ -38,9 +38,12 @@ public struct Contact: Codable, Equatable, Identifiable, Sendable {
     public var isFavorite: Bool
     public var phones: [ContactPhone]
     public var updatedAt: Date
+    /// File name of the stored photo (ContactPhotoRules.isStoredFileName), not a path. Nil: initials.
+    public var photo: String?
 
     public init(id: UUID = UUID(), firstName: String = "", lastName: String = "", company: String? = nil, email: String? = nil,
-                notes: String? = nil, isFavorite: Bool = false, phones: [ContactPhone] = [], updatedAt: Date = Date()) {
+                notes: String? = nil, isFavorite: Bool = false, phones: [ContactPhone] = [], updatedAt: Date = Date(),
+                photo: String? = nil) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
@@ -50,10 +53,11 @@ public struct Contact: Codable, Equatable, Identifiable, Sendable {
         self.isFavorite = isFavorite
         self.phones = phones
         self.updatedAt = updatedAt
+        self.photo = photo
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, firstName, lastName, company, email, notes, isFavorite, phones, updatedAt
+        case id, firstName, lastName, company, email, notes, isFavorite, phones, updatedAt, photo
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,7 +70,8 @@ public struct Contact: Codable, Equatable, Identifiable, Sendable {
                   email: value(String.self, .email), notes: value(String.self, .notes),
                   isFavorite: value(Bool.self, .isFavorite) ?? false,
                   phones: (value([LossyItem<ContactPhone>].self, .phones) ?? []).compactMap(\.value),
-                  updatedAt: value(Date.self, .updatedAt) ?? Date())
+                  updatedAt: value(Date.self, .updatedAt) ?? Date(),
+                  photo: value(String.self, .photo).flatMap { ContactPhotoRules.isStoredFileName($0) ? $0 : nil })
     }
 
     /// "First Last" (the parts that are there).
@@ -197,6 +202,7 @@ public enum ContactBook {
             guard !key.isEmpty, seen.insert(key).inserted else { return nil }
             return ContactPhone(number: n, label: p.label)
         }.prefix(maxPhones))
+        if !ContactPhotoRules.isStoredFileName(c.photo) { c.photo = nil }
         if c.fullName.isEmpty && (c.company ?? "").isEmpty && c.phones.isEmpty { return nil }
         return c
     }
@@ -226,6 +232,7 @@ public enum ContactBook {
             }
             c.id = UUID()
             c.updatedAt = now
+            c.photo = nil   // an imported contact never points at a stored photo
             out.append(c)
         }
         return out

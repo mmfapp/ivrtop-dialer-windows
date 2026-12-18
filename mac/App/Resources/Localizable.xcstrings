@@ -1480,6 +1480,23 @@
         }
       }
     },
+    "ContactEditor_ChoosePhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose photo…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת תמונה…"
+          }
+        }
+      }
+    },
     "ContactEditor_Company": {
       "extractionState": "manual",
       "localizations": {
@@ -1595,6 +1612,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "מספרי טלפון"
+          }
+        }
+      }
+    },
+    "ContactEditor_PhotoTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture is too large (up to 20 MB)."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התמונה גדולה מדי (עד 20MB)."
+          }
+        }
+      }
+    },
+    "ContactEditor_PhotoUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture could not be read. Choose a JPG or PNG file."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לקרוא את התמונה. בחרו קובץ JPG או PNG."
+          }
+        }
+      }
+    },
+    "ContactEditor_RemovePhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove photo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרת התמונה"
           }
         }
       }

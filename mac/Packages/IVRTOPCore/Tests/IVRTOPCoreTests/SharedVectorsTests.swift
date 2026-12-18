@@ -287,4 +287,36 @@ final class SharedVectorsTests: XCTestCase {
         }
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
+
+    func testContactPhoto() throws {
+        var failures: [String] = []
+        let v = try load("contact-photo.json")
+        check(&failures, "size", v["size"] as? Int, ContactPhotoRules.size)
+        check(&failures, "maxFileBytes", (v["maxFileBytes"] as? NSNumber)?.int64Value, ContactPhotoRules.maxFileBytes)
+        check(&failures, "maxPixels", (v["maxPixels"] as? NSNumber)?.int64Value, ContactPhotoRules.maxPixels)
+        check(&failures, "maxAspect", v["maxAspect"] as? Int, ContactPhotoRules.maxAspect)
+        for c in try cases(v, "scaledSize") {
+            let w = c["width"] as? Int ?? 0, h = c["height"] as? Int ?? 0
+            let s = ContactPhotoRules.scaledSize(width: w, height: h)
+            check(&failures, "scaledSize \(w)x\(h)", "\(c["expectedWidth"] as? Int ?? -1)x\(c["expectedHeight"] as? Int ?? -1)",
+                  s.map { "\($0.width)x\($0.height)" })
+        }
+        for c in try cases(v, "acceptable") {
+            let w = c["width"] as? Int ?? 0, h = c["height"] as? Int ?? 0
+            check(&failures, "acceptable \(w)x\(h)", c["expected"] as? Bool, ContactPhotoRules.isAcceptable(width: w, height: h))
+        }
+        for c in try cases(v, "centerSquare") {
+            let w = c["width"] as? Int ?? 0, h = c["height"] as? Int ?? 0
+            let s = ContactPhotoRules.centerSquare(width: w, height: h)
+            check(&failures, "centerSquare \(w)x\(h)", "\(c["x"] as? Int ?? -1),\(c["y"] as? Int ?? -1),\(c["side"] as? Int ?? -1)",
+                  s.map { "\($0.x),\($0.y),\($0.side)" })
+        }
+        for c in try cases(v, "storedName") {
+            let name = c["name"] as? String
+            check(&failures, "storedName [\(name ?? "nil")]", c["expected"] as? Bool, ContactPhotoRules.isStoredFileName(name))
+        }
+        XCTAssertNil(ContactPhotoRules.scaledSize(width: 0, height: 10))
+        XCTAssertNil(ContactPhotoRules.centerSquare(width: 10, height: 0))
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
 }

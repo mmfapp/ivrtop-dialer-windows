@@ -10,6 +10,21 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Mac app: contact photos (as Windows)
+- Contact editor: "Choose photo…" / "Remove photo". ImageIO reads only the header first (20 MB, 100 megapixels and the
+  8:1 strip limit are checked before decoding), then decodes straight to the scaled size with the EXIF rotation applied,
+  cuts the centred square and writes a 256 x 256 PNG without metadata, with a random name, under
+  Application Support/IVRTOP Dialer/photos (inside the sandbox container). The original is not copied.
+- A contact keeps only the file name (`photo` in contacts.json). A name that is not 32 lowercase hex digits + `.png` is
+  dropped when the file is read or a contact is saved, so the file cannot make the app read or delete anything else;
+  imported contacts never carry one.
+- Shown in Contacts, Recent calls (photo or initials with the call direction as a badge) and on the call screen.
+  Clean-up as Windows: a replaced photo is deleted on save, photos picked in a cancelled editor are deleted, and
+  deleting a contact deletes its photo.
+- Shared cases `contracts/test-vectors/contact-photo.json` (limits, scaling, the square, stored names), run by both
+  test suites; Windows got `ContactPhotoRules.IsStoredFileName` for them. 4 Mac strings (Mac 318, reused from Windows).
+  Windows unit tests 205/205 locally. Swift: Codemagic.
+
 ## 2026-12-18 – Engine: BLF and voicemail subscribe again after a rejected password is fixed
 - Bug (Windows engine): after the PBX rejected the credentials (401/403/407 to a REGISTER or SUBSCRIBE) the
   subscriptions were stopped as designed, but they never came back after the user fixed the password and registered

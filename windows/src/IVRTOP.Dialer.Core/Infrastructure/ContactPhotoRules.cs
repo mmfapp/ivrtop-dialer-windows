@@ -25,6 +25,9 @@ public static partial class ContactPhotoRules
 
     public static string NewFileName() => Guid.NewGuid().ToString("N") + ".png";
 
+    /// <summary>A bare file name as <see cref="NewFileName"/> makes it (no folder part). Shared vectors: contact-photo.json.</summary>
+    public static bool IsStoredFileName(string? name) => name is not null && FileNameRx().IsMatch(name);
+
     /// <summary>The decode size that makes the shorter side exactly <see cref="Size"/> (aspect kept, at least 1 px).</summary>
     public static (uint Width, uint Height) ScaledSize(uint width, uint height)
     {
@@ -52,7 +55,7 @@ public static partial class ContactPhotoRules
             var full = Path.GetFullPath(path);
             var dir = Path.GetFullPath(photosDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return string.Equals(Path.GetDirectoryName(full), dir, StringComparison.OrdinalIgnoreCase)
-                && FileNameRx().IsMatch(Path.GetFileName(full));
+                && IsStoredFileName(Path.GetFileName(full));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {

@@ -460,6 +460,9 @@ struct CallView: View {
             if let request = model.transferRequest, request.callId == call.id {
                 TransferRequestBar(request: request)
             }
+            if let photo = model.contact(for: call.number)?.photo, ContactPhotos.image(photo) != nil {
+                ContactAvatar(photo: photo, size: 72)
+            }
             Text(verbatim: call.title).font(.title.bold()).ltr()
             if call.title != call.number && !call.number.isEmpty {
                 Text(verbatim: PhoneNumberNormalizer.formatForDisplay(call.number)).foregroundStyle(.secondary).ltr()

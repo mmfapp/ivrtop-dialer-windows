@@ -10,6 +10,28 @@ final class ContactsTests: XCTestCase {
                 phones: numbers.map { ContactPhone(number: $0) }, updatedAt: t)
     }
 
+    func testPhotoNameIsKeptOnlyWhenItIsAStoredName() throws {
+        let good = ContactPhotoRules.newFileName()
+        XCTAssertTrue(ContactPhotoRules.isStoredFileName(good))
+        var c = contact("Dana", phones: ["101"])
+        c.photo = good
+        XCTAssertEqual(ContactBook.validated(c)?.photo, good)
+        for bad in ["../" + good, "/etc/passwd", "photo.png", good.uppercased(), ""] {
+            c.photo = bad
+            XCTAssertNil(ContactBook.validated(c)?.photo, bad)
+        }
+        // contacts.json: kept when valid, dropped when not; an old file without the field reads as no photo
+        c.photo = good
+        let back = try ContactBook.decode(ContactBook.encode([c]))
+        XCTAssertEqual(back.first?.photo, good)
+        let json = #"[{"id":"\#(UUID().uuidString)","firstName":"A","phones":[],"photo":"../x.png"}]"#
+        XCTAssertNil(try ContactBook.decode(Data(json.utf8)).first?.photo)
+        let old = #"[{"id":"\#(UUID().uuidString)","firstName":"A","phones":[]}]"#
+        XCTAssertNil(try ContactBook.decode(Data(old.utf8)).first?.photo)
+        // imported contacts never carry a photo
+        XCTAssertNil(ContactBook.importable([c], existing: []).first?.photo)
+    }
+
     func testNames() {
         XCTAssertEqual(contact("Dana", last: "Levi").displayName, "Dana Levi")
         XCTAssertEqual(contact("Dana", last: "Levi").initials, "DL")

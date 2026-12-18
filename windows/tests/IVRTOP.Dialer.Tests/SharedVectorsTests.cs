@@ -299,4 +299,31 @@ public class SharedVectorsTests
         }
         Assert.Empty(failures);
     }
+
+    [Fact]
+    public void Contact_photo()
+    {
+        var failures = new List<string>();
+        var v = Load("contact-photo.json");
+        Check(failures, "size", Int(v, "size"), ContactPhotoRules.Size);
+        Check(failures, "maxFileBytes", v.GetProperty("maxFileBytes").GetInt64(), ContactPhotoRules.MaxFileBytes);
+        Check(failures, "maxPixels", v.GetProperty("maxPixels").GetInt64(), ContactPhotoRules.MaxPixels);
+        Check(failures, "maxAspect", Int(v, "maxAspect"), ContactPhotoRules.MaxAspect);
+        foreach (var c in v.GetProperty("scaledSize").EnumerateArray())
+        {
+            var (w, h) = ContactPhotoRules.ScaledSize((uint)Int(c, "width")!.Value, (uint)Int(c, "height")!.Value);
+            Check(failures, $"scaledSize {Int(c, "width")}x{Int(c, "height")}", $"{Int(c, "expectedWidth")}x{Int(c, "expectedHeight")}", $"{w}x{h}");
+        }
+        foreach (var c in v.GetProperty("acceptable").EnumerateArray())
+            Check(failures, $"acceptable {Int(c, "width")}x{Int(c, "height")}", c.GetProperty("expected").GetBoolean(),
+                  ContactPhotoRules.IsAcceptable((uint)Int(c, "width")!.Value, (uint)Int(c, "height")!.Value));
+        foreach (var c in v.GetProperty("centerSquare").EnumerateArray())
+        {
+            var (x, y, side) = ContactPhotoRules.CenterSquare(Int(c, "width")!.Value, Int(c, "height")!.Value);
+            Check(failures, $"centerSquare {Int(c, "width")}x{Int(c, "height")}", $"{Int(c, "x")},{Int(c, "y")},{Int(c, "side")}", $"{x},{y},{side}");
+        }
+        foreach (var c in v.GetProperty("storedName").EnumerateArray())
+            Check(failures, $"storedName [{Str(c, "name")}]", c.GetProperty("expected").GetBoolean(), ContactPhotoRules.IsStoredFileName(Str(c, "name")));
+        Assert.Empty(failures);
+    }
 }

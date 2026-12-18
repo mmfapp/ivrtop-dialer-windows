@@ -1,0 +1,41 @@
+{
+  "comment": "Contact photos: limits, scaling (shorter side to size), the centred square and which stored file names are trusted. Windows ContactPhotoRules.cs, Mac ContactPhoto.swift.",
+  "size": 256,
+  "maxFileBytes": 20971520,
+  "maxPixels": 100000000,
+  "maxAspect": 8,
+  "scaledSize": [
+    { "width": 4000, "height": 3000, "expectedWidth": 341, "expectedHeight": 256 },
+    { "width": 3000, "height": 4000, "expectedWidth": 256, "expectedHeight": 341 },
+    { "width": 1000, "height": 1000, "expectedWidth": 256, "expectedHeight": 256 },
+    { "width": 100, "height": 50, "expectedWidth": 512, "expectedHeight": 256 },
+    { "width": 257, "height": 256, "expectedWidth": 257, "expectedHeight": 256 }
+  ],
+  "acceptable": [
+    { "width": 4000, "height": 3000, "expected": true },
+    { "width": 800, "height": 100, "expected": true },
+    { "width": 801, "height": 100, "expected": false },
+    { "width": 10000, "height": 1, "expected": false },
+    { "width": 10000, "height": 10000, "expected": true },
+    { "width": 10001, "height": 10000, "expected": false },
+    { "width": 0, "height": 10, "expected": false }
+  ],
+  "centerSquare": [
+    { "width": 341, "height": 256, "x": 42, "y": 0, "side": 256 },
+    { "width": 256, "height": 341, "x": 0, "y": 42, "side": 256 },
+    { "width": 256, "height": 256, "x": 0, "y": 0, "side": 256 },
+    { "width": 300, "height": 257, "x": 21, "y": 0, "side": 257 }
+  ],
+  "storedName": [
+    { "name": "0123456789abcdef0123456789abcdef.png", "expected": true },
+    { "name": "0123456789ABCDEF0123456789ABCDEF.png", "expected": false },
+    { "name": "0123456789abcdef0123456789abcdef.PNG", "expected": false },
+    { "name": "0123456789abcdef0123456789abcde.png", "expected": false },
+    { "name": "0123456789abcdef0123456789abcdef.png.exe", "expected": false },
+    { "name": "../0123456789abcdef0123456789abcdef.png", "expected": false },
+    { "name": "sub/0123456789abcdef0123456789abcdef.png", "expected": false },
+    { "name": "photo.png", "expected": false },
+    { "name": "", "expected": false },
+    { "name": null, "expected": false }
+  ]
+}

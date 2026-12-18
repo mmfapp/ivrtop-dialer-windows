@@ -520,6 +520,9 @@ for k, win in [('Nav_Contacts', 'Nav_Contacts.Content'), ('Contacts_Search', 'Co
 for k in ['Mobile', 'Work', 'Home', 'Extension', 'Fax', 'Other']:
     mac('PhoneLabel_' + k, win='PhoneLabel_' + k)   # PhoneLabel raw values
 mac('Contacts_Invalid', 'צריך שם, חברה או מספר טלפון.', 'Add a name, a company or a phone number.')
+for k, win in [('ContactEditor_ChoosePhoto', 'ContactEditor_ChoosePhoto.Content'), ('ContactEditor_RemovePhoto', 'ContactEditor_RemovePhoto.Content'),
+               ('ContactEditor_PhotoTooLarge', 'ContactEditor_PhotoTooLarge'), ('ContactEditor_PhotoUnreadable', 'ContactEditor_PhotoUnreadable')]:
+    mac(k, win=win)   # contact photos (ContactPhotos.swift)
 # Contact import / export (vCard, CSV) and the history CSV
 for k, win in [('Contacts_Import', 'Contacts_Import.Label'), ('Contacts_Export', 'Contacts_Export.Label'),
                ('Contacts_Imported', 'Contacts_Imported'), ('Contacts_Exported', 'Contacts_Exported'),

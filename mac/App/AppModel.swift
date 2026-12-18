@@ -1430,19 +1430,24 @@ final class AppModel: ObservableObject {
     func saveContact(_ contact: Contact) -> Bool {
         guard var c = ContactBook.validated(contact) else { return false }
         c.updatedAt = Date()
+        var replacedPhoto: String?
         if let i = contacts.firstIndex(where: { $0.id == c.id }) {
+            if contacts[i].photo != c.photo { replacedPhoto = contacts[i].photo }
             contacts[i] = c
         } else {
             guard contacts.count < ContactBook.maxContacts else { return false }
             contacts.append(c)
         }
         ContactStore.save(contacts)
+        ContactPhotos.delete(replacedPhoto)   // after the list no longer names it
         return true
     }
 
     func deleteContact(_ id: UUID) {
+        let photo = contacts.first(where: { $0.id == id })?.photo
         contacts.removeAll { $0.id == id }
         ContactStore.save(contacts)
+        ContactPhotos.delete(photo)
     }
 
     func toggleFavorite(_ id: UUID) {

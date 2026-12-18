@@ -71,12 +71,7 @@ struct ContactRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(Brand.ocean.opacity(0.15))
-                Text(verbatim: contact.initials).font(.callout.weight(.semibold)).foregroundStyle(Brand.ocean)
-            }
-            .frame(width: 32, height: 32)
-            .accessibilityHidden(true)
+            ContactAvatar(photo: contact.photo, initials: contact.initials, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(verbatim: contact.displayName).lineLimit(1)
@@ -120,15 +115,61 @@ struct ContactRow: View {
     }
 }
 
+/// A contact's photo in a circle, else its initials (or a person symbol). Decorative: the name is next to it.
+struct ContactAvatar: View {
+    let photo: String?
+    var initials: String?
+    var size: CGFloat = 32
+
+    var body: some View {
+        Group {
+            if let img = ContactPhotos.image(photo) {
+                Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
+            } else {
+                ZStack {
+                    Circle().fill(Brand.ocean.opacity(0.15))
+                    if let initials, !initials.isEmpty {
+                        Text(verbatim: initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Brand.ocean)
+                    } else {
+                        Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(Brand.ocean)
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
 /// New / edit contact (a sheet of the main window).
 struct ContactEditorView: View {
     @EnvironmentObject private var model: AppModel
     @State var contact: Contact
     @State private var invalid = false
+    /// Photos stored while this editor was open: the ones not saved with the contact are deleted when it closes.
+    @State private var picked: [String] = []
+    @State private var saved = false
+    @State private var photoError: LocalizedStringKey?
+    @State private var importing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("ContactEditor").font(.title3.bold())
+            HStack(spacing: 12) {
+                ContactAvatar(photo: contact.photo, initials: contact.initials, size: 64)
+                VStack(alignment: .leading, spacing: 6) {
+                    Button("ContactEditor_ChoosePhoto") { choosePhoto() }
+                        .disabled(importing)
+                    if contact.photo != nil {
+                        Button("ContactEditor_RemovePhoto", role: .destructive) { contact.photo = nil }
+                            .buttonStyle(.link)
+                    }
+                    if let photoError {
+                        Text(photoError).font(.caption).foregroundStyle(Brand.hangupRed)
+                    }
+                }
+            }
             Form {
                 TextField("ContactEditor_FirstName", text: $contact.firstName)
                 TextField("ContactEditor_LastName", text: $contact.lastName)
@@ -171,14 +212,47 @@ struct ContactEditorView: View {
                 Button("Common_Cancel") { model.editingContact = nil }
                     .keyboardShortcut(.cancelAction)
                 Button("ContactEditor_Save") {
-                    if model.saveContact(contact) { model.editingContact = nil } else { invalid = true }
+                    if model.saveContact(contact) {
+                        saved = true
+                        model.editingContact = nil
+                    } else {
+                        invalid = true
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(importing)
             }
         }
         .padding(20)
         .frame(width: 420)
-        .frame(minHeight: 480)
+        .frame(minHeight: 540)
+        .onDisappear {
+            // Cancelled: every photo picked here goes. Saved: all but the one the contact keeps (the old one is the model's).
+            let keep = saved ? contact.photo : nil
+            for name in picked where name != keep { ContactPhotos.delete(name) }
+        }
+    }
+
+    /// Open panel, then the picture is read and stored off the main thread (a large photo takes a moment).
+    private func choosePhoto() {
+        guard let url = FilePanels.open([.image]) else { return }
+        importing = true
+        photoError = nil
+        Task { @MainActor in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, Error> in
+                Result { try ContactPhotos.importPhoto(from: url) }
+            }.value
+            importing = false
+            switch result {
+            case .success(let name):
+                picked.append(name)
+                contact.photo = name
+            case .failure(let e as ContactPhotos.Failure) where e == .tooLarge:
+                photoError = "ContactEditor_PhotoTooLarge"
+            case .failure:
+                photoError = "ContactEditor_PhotoUnreadable"
+            }
+        }
     }
 
     /// A binding to one phone row that survives the row being removed while SwiftUI still holds it.
