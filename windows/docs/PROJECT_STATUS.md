@@ -22,7 +22,8 @@
   SUBSCRIBE after the successful REGISTER, states and counts arrive again. Windows engine locally 129/129 (a first run
   had 128: [22] "carol hears bob" at -24.9 dBFS against a -24 limit, a level margin unrelated to this change;
   the rerun measured -19.6);
-  the Mac engine already handled this (it drops and re-creates its subscriptions), Codemagic to confirm.
+  windows-ci 50268037802 (commit 2a8378e): 204/204, engine 129/129. The Mac engine already handled this (it drops and
+  re-creates its subscriptions): Codemagic run 43, engine 129/129, all steps passed. To check against Asterisk.
 
 ## 2026-12-18 – Windows: analyzer warnings 232 → 0
 - Fixed in code: culture-invariant formatting and ordinal string comparisons (CA1305/CA1310, including the phone
