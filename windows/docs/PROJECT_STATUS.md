@@ -21,7 +21,9 @@
   NATIVE_INTEROP). The Mac engine sent no custom headers before; now it does, through baresip's account headers set
   only for the one INVITE. No ABI change (same signature), ABI version stays 5.
 - Engine test [23] (mock PBX): the chosen caller ID and an X- header reach the PBX, a second identity, other headers
-  and malformed values are dropped, nothing leaks into later calls. Windows engine locally **121/121**.
+  and malformed values are dropped, nothing leaks into later calls. Windows engine locally **121/121**;
+  windows-ci 50246662682 (commit c5e44ef) x64 + ARM64, 183/183, engine **121/121**; Codemagic run 41 (Mac engine,
+  baresip) **121/121**, app build passed.
 - Unit tests 183/183 (20 new in `CallerIdRulesTests`); app build 0 errors. Not yet tried against Asterisk or by hand.
 
 ## 2026-12-18 – Windows: keyboard shortcut editor
