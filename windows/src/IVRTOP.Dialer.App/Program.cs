@@ -46,7 +46,7 @@ public static partial class Program
         var main = AppInstance.FindOrRegisterForKey(InstanceKey);
         if (main.IsCurrent)
         {
-            main.Activated += (_, e) => App.Current?.OnRedirectedActivation(e);
+            main.Activated += (_, e) => App.OnRedirectedActivation(e);
             return false;
         }
 

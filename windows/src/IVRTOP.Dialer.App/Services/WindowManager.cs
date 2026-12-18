@@ -142,7 +142,7 @@ public sealed partial class WindowManager(ISettingsStore settings, ThemeService 
         var maximized = w.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
         if (w.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
         var display = DisplayArea.GetFromWindowId(w.Id, DisplayAreaFallback.Nearest);
-        set(new WindowPlacement { X = w.Position.X, Y = w.Position.Y, Width = w.Size.Width, Height = w.Size.Height, Maximized = maximized, DisplayId = display?.DisplayId.Value.ToString() });
+        set(new WindowPlacement { X = w.Position.X, Y = w.Position.Y, Width = w.Size.Width, Height = w.Size.Height, Maximized = maximized, DisplayId = display?.DisplayId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) });
     }
 
     private static void Restore(AppWindow w, WindowPlacement? p, SizeInt32 defaultSize)

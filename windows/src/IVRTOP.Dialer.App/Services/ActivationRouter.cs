@@ -114,7 +114,7 @@ public sealed class ActivationRouter(
     private async Task HandleToastAsync(IReadOnlyDictionary<string, string> args)
     {
         args.TryGetValue("action", out var action);
-        Guid.TryParse(args.GetValueOrDefault("callId"), out var callId);
+        if (!Guid.TryParse(args.GetValueOrDefault("callId"), out var callId)) callId = Guid.Empty;   // answer/decline need it
         switch (action)
         {
             case "answer" when callId != Guid.Empty: await calls.AnswerAsync(callId); windows.ShowMain(); break;

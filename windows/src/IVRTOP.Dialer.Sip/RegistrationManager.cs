@@ -273,7 +273,7 @@ public sealed class RegistrationManager : IRegistrationManager, IDisposable
                 break;
         }
         if (wasRegistered)
-            _events.Publish(AppEventNames.AccountDisconnected, new Dictionary<string, string?> { ["accountId"] = r.Id.ToString(), ["account"] = acc.DisplayName, ["code"] = e.StatusCode.ToString() });
+            _events.Publish(AppEventNames.AccountDisconnected, new Dictionary<string, string?> { ["accountId"] = r.Id.ToString(), ["account"] = acc.DisplayName, ["code"] = e.StatusCode.ToString(System.Globalization.CultureInfo.InvariantCulture) });
     }
 
     private void ScheduleRetry(Runtime r, TimeSpan? fixedDelay = null)

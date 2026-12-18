@@ -101,7 +101,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _loading = true;
         var s = S;
-        LanguageIndex = s.Language.StartsWith("en") ? 1 : 0;
+        LanguageIndex = s.Language.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         ThemeIndex = (int)s.Theme; CloseBehaviorIndex = (int)s.CloseBehavior; PopupPositionIndex = (int)s.IncomingPopupPosition;
         StartWithWindows = s.StartWithWindows; StartMinimized = s.StartMinimized; CompactAlwaysOnTop = s.CompactAlwaysOnTop;
         CallWaiting = s.CallWaitingEnabled; UseToastForIncoming = s.UseAppNotificationsForIncoming;
@@ -379,7 +379,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             s.Crm.AllowedHosts = hosts; s.Crm.WebhookUrl = WebhookUrl.Length > 0 ? WebhookUrl : null;
             s.Crm.WebhookOnStart = WebhookOnStart; s.Crm.WebhookOnEnd = WebhookOnEnd;
         });
-        if (WebhookSecret.Length > 0) { await _credentials.SetAsync(S.Crm.WebhookSecretKey, WebhookSecret); WebhookSecret = ""; }
+        if (WebhookSecret.Length > 0) { await _credentials.SetAsync(CrmSettings.WebhookSecretKey, WebhookSecret); WebhookSecret = ""; }
         Message = _loc["Common_Saved"];
     }
 
@@ -407,9 +407,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!await _updates.ApplyAndRestartAsync()) UpdateStatus = _loc["Update_DeferredActiveCall"];
     }
 
-    [RelayCommand] private Task OpenDefaultAppsAsync() => Windows.System.Launcher.LaunchUriAsync(ProtocolRegistration.DefaultAppsSettingsUri).AsTask();
-    [RelayCommand] private Task OpenWebsiteAsync() => Windows.System.Launcher.LaunchUriAsync(new Uri("https://ivr.top")).AsTask();
-    [RelayCommand] private Task OpenLogsFolderAsync() => Windows.System.Launcher.LaunchFolderPathAsync(AppPaths.Logs).AsTask();
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "RelayCommand needs an instance method")]
+    [RelayCommand] private async Task OpenDefaultAppsAsync() => await Windows.System.Launcher.LaunchUriAsync(ProtocolRegistration.DefaultAppsSettingsUri);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "RelayCommand needs an instance method")]
+    [RelayCommand] private async Task OpenWebsiteAsync() => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://ivr.top"));
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "RelayCommand needs an instance method")]
+    [RelayCommand] private async Task OpenLogsFolderAsync() => await Windows.System.Launcher.LaunchFolderPathAsync(AppPaths.Logs);
 
     [RelayCommand]
     private async Task ClearHistoryAsync()

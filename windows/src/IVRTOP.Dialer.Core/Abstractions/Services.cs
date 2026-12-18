@@ -214,7 +214,7 @@ public interface IPbxIntegrationProvider
     Task MarkVoicemailHeardAsync(SipAccount account, string messageId, CancellationToken ct = default);
     Task<IReadOnlyList<CallRecord>> GetCdrAsync(SipAccount account, DateTimeOffset since, CancellationToken ct = default);
     Task<IReadOnlyList<ExtensionEntry>> GetExtensionsAsync(SipAccount account, CancellationToken ct = default);
-    Task SetServerDndAsync(SipAccount account, bool on, CancellationToken ct = default);
+    Task SetServerDndAsync(SipAccount account, bool enabled, CancellationToken ct = default);
     Task<IReadOnlyList<BlockRule>> GetServerBlocklistAsync(SipAccount account, CancellationToken ct = default);
 }
 

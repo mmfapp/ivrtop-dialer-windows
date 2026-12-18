@@ -8,7 +8,7 @@ namespace IVRTOP.Dialer.Native;
 /// (LibraryImport) - no runtime IL stubs, AOT/trim friendly.
 /// IMPORTANT: keep in sync with IVR_ABI_VERSION; <see cref="ExpectedAbiVersion"/> is checked at startup.
 /// </summary>
-public static unsafe partial class NativeMethods
+internal static unsafe partial class NativeMethods
 {
     public const string Dll = "ivrtop_sip";
     public const int ExpectedAbiVersion = 5;
@@ -160,7 +160,7 @@ public static unsafe partial class NativeMethods
         var buf = stackalloc byte[256];
         try
         {
-            StrError(status, buf, 256);
+            if (StrError(status, buf, 256) != 0) return $"error {status}";
             return Marshal.PtrToStringUTF8((nint)buf) ?? $"error {status}";
         }
         catch (DllNotFoundException) { return $"error {status}"; }

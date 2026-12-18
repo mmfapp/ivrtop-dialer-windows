@@ -109,7 +109,7 @@ public sealed class CrmSettings
     public List<string> AllowedHosts { get; set; } = [];
     public string? WebhookUrl { get; set; }
     /// <summary>Webhook HMAC secret lives in the credential store under this key.</summary>
-    public string WebhookSecretKey => "crm:webhook";
+    public const string WebhookSecretKey = "crm:webhook";
     public bool WebhookOnStart { get; set; }
     public bool WebhookOnEnd { get; set; }
 }

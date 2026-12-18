@@ -10,6 +10,17 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Windows: analyzer warnings 232 → 0
+- Fixed in code: culture-invariant formatting and ordinal string comparisons (CA1305/CA1310, including the phone
+  number normalizer, setup link parser, CSV/vCard and the database layer), the `Guid.TryParse` and `StrError`
+  results are checked (CA1806), explicit `CancellationToken`/`TaskScheduler` in the Local API (CA2016), P/Invoke
+  class `NativeMethods` made internal (CA1401; visible to `IVRTOP.Dialer.Sip` only), parameter names that clashed
+  with keywords renamed (CA1716), static members and concrete return types where it is free (CA1822/CA1859/CA1826).
+- Turned off with the reason written in `windows/.editorconfig`: CA1848/CA1873 (LoggerMessage source generator;
+  logging is not on a hot path and every line goes through `LogRedactor`), CA1725 (interface parameter names),
+  CA1001 (view models disposed by the container), CA1822 in XAML code-behind, CA1707 in tests (xUnit sentence names).
+- No behaviour change. App build 0 warnings, 0 errors; unit tests 204/204 locally.
+
 ## 2026-12-18 – Windows: app lock with Windows Hello
 - Settings > Privacy & security > "Lock with Windows Hello" (off by default). Switching it on or off first asks
   Windows Hello (on: to be sure the user can unlock; off: so someone at an unlocked app cannot remove it). A failed
@@ -23,7 +34,7 @@
 - If Windows Hello is no longer available (PIN removed, policy), "Unlock" opens the app and a tray message says the
   lock is not active: a dialer that cannot be opened is worse than one protected by the Windows sign-in alone.
 - 9 new strings (Windows 506). Unit tests 204/204 locally (5 new in `AppLockPolicyTests`); app build 0 errors.
-  Not yet tried by hand.
+  windows-ci 50256430222 (commit 23c028d): x64 + ARM64, 204/204, engine 121/121. Not yet tried by hand.
 
 ## 2026-12-18 – Windows: contact photos
 - Contact editor: "Choose photo…" (JPG, PNG, BMP, GIF, HEIC, WebP) and "Remove photo". The picture is decoded with

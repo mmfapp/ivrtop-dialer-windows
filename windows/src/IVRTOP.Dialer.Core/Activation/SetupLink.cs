@@ -29,6 +29,8 @@ public sealed record SetupLinkData(
 /// </summary>
 public static partial class SetupLink
 {
+    private static readonly string[] DomainKeys = ["domain", "d", "server", "host"];
+
     /// <summary>IVRTOP PBX SIP domain used when the link has no "domain" parameter (confirmed by the owner 2026-11-26).</summary>
     public const string DefaultDomain = "sip.ivr.top";
 
@@ -81,7 +83,7 @@ public static partial class SetupLink
         accounts = list;
         for (var i = 1; i <= MaxAccountsPerLink; i++)
         {
-            var suffix = i == 1 ? "" : i.ToString();
+            var suffix = i == 1 ? "" : i.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!HasAny(p, suffix, "user", "u", "username")) { if (i == 1) { error = "missing-fields"; return false; } continue; }
             if (!TryParseOne(p, suffix, out var one, out error)) return false;
             if (list.Any(a => a.Username.Equals(one!.Username, StringComparison.OrdinalIgnoreCase) && a.Domain.Equals(one.Domain, StringComparison.OrdinalIgnoreCase)))
@@ -114,7 +116,7 @@ public static partial class SetupLink
         // Own domain → otherwise the first account's domain (extra accounts) → otherwise the IVRTOP default.
         var domain = Get("domain", "d", "server", "host");
         if (domain is null && s.Length > 0)
-            domain = new[] { "domain", "d", "server", "host" }
+            domain = DomainKeys
                 .Select(k => p.TryGetValue(k, out var v) ? v?.Trim() : null)
                 .FirstOrDefault(v => !string.IsNullOrEmpty(v));
         domain ??= DefaultDomain;

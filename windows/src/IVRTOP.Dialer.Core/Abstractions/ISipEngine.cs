@@ -22,7 +22,7 @@ public interface ISipEngine : IAsyncDisposable
     Task<int> AddAccountAsync(SipAccountConfig config);
     Task ModifyAccountAsync(int accountHandle, SipAccountConfig config);
     Task RemoveAccountAsync(int accountHandle);
-    Task SetRegistrationAsync(int accountHandle, bool register);
+    Task SetRegistrationAsync(int accountHandle, bool renew);
 
     Task<int> MakeCallAsync(int accountHandle, string destinationUri, IReadOnlyDictionary<string, string>? headers = null);
     Task AnswerAsync(int callHandle, int statusCode = 200);

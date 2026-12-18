@@ -10,6 +10,11 @@
     <NativeDll>$(MSBuildThisFileDirectory)native\bin\$(Platform)\$(NativeConfiguration)\ivrtop_sip.dll</NativeDll>
   </PropertyGroup>
 
+  <!-- The P/Invoke surface stays inside the engine projects (CA1401). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="IVRTOP.Dialer.Sip" />
+  </ItemGroup>
+
   <!-- ivrtop_sip.dll is produced by native/ivrtop_sip.vcxproj (see scripts/build.ps1). -->
   <ItemGroup Condition="Exists('$(NativeDll)')">
     <None Include="$(NativeDll)" Link="ivrtop_sip.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" />

@@ -1,0 +1,22 @@
+# Analyzer settings for the Windows solution (AnalysisLevel latest-recommended, Directory.Build.props).
+# Each rule turned off here has its reason; everything else is fixed in the code.
+
+[*.cs]
+# CA1848 / CA1873 (LoggerMessage delegates, expensive log arguments): logging volume is low (state changes, not
+# per-packet), and every line goes through LogRedactor in the file logger anyway. Not worth ~100 generated delegates.
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+# CA1725 (parameter names differ from the interface): implementations use shorter local names on purpose; callers
+# never use named arguments across these interfaces.
+dotnet_diagnostic.CA1725.severity = none
+# CA1001 (owns a disposable field): the fields are SemaphoreSlim / CancellationTokenSource without wait handles, in
+# app-lifetime singletons and view models; disposing them adds no value and risks ObjectDisposedException at exit.
+dotnet_diagnostic.CA1001.severity = none
+
+# XAML code-behind: x:Bind function bindings call these helpers on the page / window instance, so they cannot be static.
+[src/IVRTOP.Dialer.App/{Views,AppWindows,Controls}/**.cs]
+dotnet_diagnostic.CA1822.severity = none
+
+# Tests: xUnit test names are sentences with underscores (CA1707).
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none

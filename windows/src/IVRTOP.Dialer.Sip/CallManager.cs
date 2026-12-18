@@ -46,7 +46,8 @@ public sealed class CallManager : ICallManager, IDisposable
     }
 
     public IReadOnlyList<CallSession> Calls => _fsm.ActiveCalls;
-    public CallSession? FocusedCall => _focused is { } id ? _fsm.Find(id) is { IsTerminal: false } s ? s : Calls.FirstOrDefault() : Calls.FirstOrDefault();
+    public CallSession? FocusedCall => _focused is { } id ? _fsm.Find(id) is { IsTerminal: false } s ? s : FirstCall : FirstCall;
+    private CallSession? FirstCall => Calls.Count > 0 ? Calls[0] : null;
 
     // ======================= outgoing =======================
     public async Task<CallSession> DialAsync(string destination, Guid? accountId = null, string? displayName = null)
@@ -428,7 +429,8 @@ public sealed class CallManager : ICallManager, IDisposable
         var s = _fsm.FindByEngineHandle(e.CallHandle);
         if (s is null) return;
         s.TransferRequestTarget = e.TargetUri;
-        _log.LogInformation(e.TargetUri is null ? "Transfer request withdrawn" : "Transfer requested; waiting for the user");
+        if (e.TargetUri is null) _log.LogInformation("Transfer request withdrawn");
+        else _log.LogInformation("Transfer requested; waiting for the user");
         CallUpdated?.Invoke(this, s);
     }
 
@@ -464,7 +466,7 @@ public sealed class CallManager : ICallManager, IDisposable
                     };
                     _events.Publish(name, EventData(s, acc));
                 }
-                if (_focused == s.Id) _focused = Calls.FirstOrDefault()?.Id;
+                if (_focused == s.Id) _focused = Calls.Count > 0 ? Calls[0].Id : null;
                 CallRemoved?.Invoke(this, s);
                 return;
             }
@@ -552,7 +554,7 @@ public sealed class CallManager : ICallManager, IDisposable
         ["account"] = acc.DisplayName,
         ["accountUser"] = acc.Username,
         ["outcome"] = s.Outcome.ToString(),
-        ["durationSec"] = ((int)s.Elapsed.TotalSeconds).ToString(),
+        ["durationSec"] = ((int)s.Elapsed.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 
     public void Dispose()

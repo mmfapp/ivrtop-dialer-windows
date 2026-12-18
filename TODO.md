@@ -9,7 +9,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟠 Visually check the compact window after the letters fix.
 - 🟠 Check beta.3 by hand: one notification on an incoming call, tray left-click opens the window, new icon + logo.
 - ✅ `build.ps1`: `dotnet` builds `IVRTOP.Dialer.Managed.slnf` (without the .vcxproj; MSB4278 fixed, 2026-12-09).
-- 🟢 Clean up the analyzer warnings (CA1848/CA1822, ~74).
+- ✅ Analyzer warnings cleaned up: 232 → 0 (fixes + documented rules in `windows/.editorconfig`, 2026-12-18).
 
 ## Microsoft Store (product reserved 2026-11-29 as "MSIX or PWA app")
 - ✅ Store identity in `windows/installer/store-identity.json`; `windows/scripts/store-package.ps1 -Version 1.0.0` builds the unsigned Store MSIX

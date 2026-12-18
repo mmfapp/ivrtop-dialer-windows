@@ -114,6 +114,6 @@ public sealed class NullPbxProvider : IPbxIntegrationProvider
     public Task MarkVoicemailHeardAsync(SipAccount account, string messageId, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<IReadOnlyList<CallRecord>> GetCdrAsync(SipAccount account, DateTimeOffset since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CallRecord>>([]);
     public Task<IReadOnlyList<ExtensionEntry>> GetExtensionsAsync(SipAccount account, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ExtensionEntry>>([]);
-    public Task SetServerDndAsync(SipAccount account, bool on, CancellationToken ct = default) => Task.CompletedTask;
+    public Task SetServerDndAsync(SipAccount account, bool enabled, CancellationToken ct = default) => Task.CompletedTask;
     public Task<IReadOnlyList<BlockRule>> GetServerBlocklistAsync(SipAccount account, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BlockRule>>([]);
 }

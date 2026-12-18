@@ -74,7 +74,7 @@ public sealed class CallHistoryRepository(Database db, ISettingsStore settings) 
     }
 
     public async Task<CallRecord?> GetLastOutgoingAsync(CancellationToken ct = default) =>
-        (await QueryAsync(new CallHistoryFilter(Direction: CallDirection.Outgoing, Limit: 1), ct)).FirstOrDefault();
+        (await QueryAsync(new CallHistoryFilter(Direction: CallDirection.Outgoing, Limit: 1), ct)) is [var first, ..] ? first : null;
 
     public async Task<int> CountUnseenMissedAsync(CancellationToken ct = default)
     {

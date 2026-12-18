@@ -135,7 +135,7 @@ public partial class App : Application
     }
 
     /// <summary>Activation forwarded from a second process (link click, toast, second launch).</summary>
-    internal void OnRedirectedActivation(AppActivationArguments args)
+    internal static void OnRedirectedActivation(AppActivationArguments args)
     {
         var request = ParseActivation(args);
         Services?.GetRequiredService<IUiDispatcher>().Post(async () =>

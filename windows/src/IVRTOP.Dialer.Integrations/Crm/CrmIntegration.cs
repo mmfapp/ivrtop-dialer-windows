@@ -74,12 +74,12 @@ public sealed class CrmIntegration : IDisposable
             return;
         }
         var body = JsonSerializer.Serialize(new { @event = e.Name, at = e.At, data = e.Data });
-        var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
         using var req = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         req.Headers.UserAgent.Add(new ProductInfoHeaderValue("IVRTOP-Dialer", "1.0"));
         req.Headers.Add("X-IVRTOP-Event", e.Name);
         req.Headers.Add("X-IVRTOP-Timestamp", ts);
-        var secret = await _credentials.GetAsync(crm.WebhookSecretKey);
+        var secret = await _credentials.GetAsync(CrmSettings.WebhookSecretKey);
         if (!string.IsNullOrEmpty(secret))
         {
             var mac = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"{ts}.{body}"));

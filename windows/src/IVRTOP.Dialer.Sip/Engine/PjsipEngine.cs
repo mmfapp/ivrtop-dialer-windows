@@ -111,7 +111,7 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
     });
 
     public Task RemoveAccountAsync(int handle) => Run("account_remove", () => NativeMethods.AccountRemove(handle));
-    public Task SetRegistrationAsync(int handle, bool register) => Run("set_registration", () => Check("ivr_account_set_registration", NativeMethods.AccountSetRegistration(handle, register ? 1 : 0)));
+    public Task SetRegistrationAsync(int accountHandle, bool renew) => Run("set_registration", () => Check("ivr_account_set_registration", NativeMethods.AccountSetRegistration(accountHandle, renew ? 1 : 0)));
 
     // ---------------- calls ----------------
     public Task<int> MakeCallAsync(int accountHandle, string destinationUri, IReadOnlyDictionary<string, string>? headers = null) => Run("call_make", () =>

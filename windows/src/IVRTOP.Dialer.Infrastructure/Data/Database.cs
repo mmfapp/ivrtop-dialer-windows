@@ -36,7 +36,7 @@ public sealed class Database
     {
         await using var c = await OpenAsync();
         await Exec(c, "PRAGMA journal_mode = WAL;");
-        var version = Convert.ToInt32(await Scalar(c, "PRAGMA user_version;"));
+        var version = Convert.ToInt32(await Scalar(c, "PRAGMA user_version;"), System.Globalization.CultureInfo.InvariantCulture);
         for (var v = version; v < Migrations.Length; v++)
         {
             await using var tx = c.BeginTransaction();

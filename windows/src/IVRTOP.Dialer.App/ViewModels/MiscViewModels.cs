@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -43,7 +44,7 @@ public sealed partial class VoicemailViewModel(ISipAccountManager accounts, IReg
     }
 
     [RelayCommand]
-    private Task CallBackAsync(VoicemailMessage m) => calls.DialAsync(m.CallerNumber, m.AccountId);
+    private async Task CallBackAsync(VoicemailMessage m) => await calls.DialAsync(m.CallerNumber, m.AccountId);
 
     [RelayCommand]
     private async Task DeleteAsync(VoicemailMessage m)
@@ -84,7 +85,7 @@ public sealed partial class ExtensionsViewModel(PresenceManager presence, ISipAc
         Rebuild();
     }
 
-    [RelayCommand] private Task CallAsync(ExtensionEntry e) => calls.DialAsync(e.Extension, e.AccountId, e.Name);
+    [RelayCommand] private async Task CallAsync(ExtensionEntry e) => await calls.DialAsync(e.Extension, e.AccountId, e.Name);
 
     [RelayCommand]
     private Task TransferToAsync(ExtensionEntry e) =>
@@ -110,23 +111,23 @@ public sealed partial class DiagnosticsViewModel(ISipEngine engine, IRegistratio
     public void Refresh()
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"IVRTOP Dialer {device.AppVersion} ֲ· {device.Platform}");
-        sb.AppendLine($"Instance: {device.InstanceId}");
-        sb.AppendLine($"SIP engine: {(engine.IsRunning ? "running" : "stopped")} ֲ· pjsip {engine.EngineVersion}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"IVRTOP Dialer {device.AppVersion} ֲ· {device.Platform}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Instance: {device.InstanceId}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"SIP engine: {(engine.IsRunning ? "running" : "stopped")} ֲ· pjsip {engine.EngineVersion}");
         sb.AppendLine();
         foreach (var a in accounts.Accounts)
         {
             var st = registration.GetStatus(a.Id);
-            sb.AppendLine($"[{a.DisplayName}] {a.Username}@{a.Domain} via {a.Transport} (registrar {a.Registrar ?? "-"}, proxy {a.OutboundProxy ?? "-"})");
-            sb.AppendLine($"    state={st.State} code={st.LastStatusCode} msg={st.Message} since={st.ChangedAt.ToLocalTime():HH:mm:ss} srtp={a.Srtp} ice={a.IceEnabled}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"[{a.DisplayName}] {a.Username}@{a.Domain} via {a.Transport} (registrar {a.Registrar ?? "-"}, proxy {a.OutboundProxy ?? "-"})");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    state={st.State} code={st.LastStatusCode} msg={st.Message} since={st.ChangedAt.ToLocalTime():HH:mm:ss} srtp={a.Srtp} ice={a.IceEnabled}");
         }
         sb.AppendLine();
         sb.AppendLine("Capture devices:");
-        foreach (var d in audio.CaptureDevices) sb.AppendLine($"    #{d.Index} {d.Name} ({d.Driver})");
+        foreach (var d in audio.CaptureDevices) sb.AppendLine(CultureInfo.InvariantCulture, $"    #{d.Index} {d.Name} ({d.Driver})");
         sb.AppendLine("Playback devices:");
-        foreach (var d in audio.PlaybackDevices) sb.AppendLine($"    #{d.Index} {d.Name} ({d.Driver})");
+        foreach (var d in audio.PlaybackDevices) sb.AppendLine(CultureInfo.InvariantCulture, $"    #{d.Index} {d.Name} ({d.Driver})");
         sb.AppendLine("Ringer devices:");
-        foreach (var d in audio.RingerDevices) sb.AppendLine($"    {d.Name}{(d.IsDefault ? " (default)" : "")}");
+        foreach (var d in audio.RingerDevices) sb.AppendLine(CultureInfo.InvariantCulture, $"    {d.Name}{(d.IsDefault ? " (default)" : "")}");
         Report = sb.ToString();
     }
 

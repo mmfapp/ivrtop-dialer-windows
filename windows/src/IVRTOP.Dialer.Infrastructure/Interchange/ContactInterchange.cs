@@ -87,7 +87,7 @@ public static class ContactInterchange
                 var type = p.Label switch { PhoneLabel.Mobile => "CELL", PhoneLabel.Home => "HOME", PhoneLabel.Fax => "FAX", _ => "WORK" };
                 await w.WriteLineAsync($"TEL;TYPE={type}:{V(p.Number)}");
             }
-            if (c.SipUri is { } sip) await w.WriteLineAsync($"IMPP:{V(sip.StartsWith("sip:") ? sip : "sip:" + sip)}");
+            if (c.SipUri is { } sip) await w.WriteLineAsync($"IMPP:{V(sip.StartsWith("sip:", StringComparison.OrdinalIgnoreCase) ? sip : "sip:" + sip)}");
             if (c.Notes is { } n) await w.WriteLineAsync($"NOTE:{V(n)}");
             if (c.Groups.Count > 0) await w.WriteLineAsync($"CATEGORIES:{string.Join(',', c.Groups.Select(V))}");
             await w.WriteLineAsync("END:VCARD");

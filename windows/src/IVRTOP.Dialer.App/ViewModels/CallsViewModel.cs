@@ -174,7 +174,7 @@ public sealed partial class CallViewModel : ObservableObject
             _ => "",
         };
         var e = _s.Elapsed;
-        DurationText = _s.AnsweredAt is null ? "" : e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss") : e.ToString(@"mm\:ss");
+        DurationText = _s.AnsweredAt is null ? "" : e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture) : e.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public void ApplyQuality(CallQuality q)

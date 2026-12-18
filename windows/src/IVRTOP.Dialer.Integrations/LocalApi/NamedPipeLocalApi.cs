@@ -50,7 +50,7 @@ public sealed class NamedPipeLocalApi(
         if (IsRunning) return Task.CompletedTask;
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         events.Published += OnAppEvent;
-        _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
+        _ = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);   // the loop watches _cts itself
         log.LogInformation("Local API listening on \\\\.\\pipe\\{Pipe}", PipeName);
         return Task.CompletedTask;
     }
@@ -78,14 +78,14 @@ public sealed class NamedPipeLocalApi(
                 if (_sessions.Count >= MaxConnections) { pipe.Dispose(); continue; }
                 var session = new Session(pipe, ClientProcessPath(pipe));
                 _sessions[session.Id] = session;
-                _ = Task.Run(() => ServeAsync(session, ct));
+                _ = Task.Run(() => ServeAsync(session, ct), CancellationToken.None);   // ServeAsync watches ct itself
             }
             catch (OperationCanceledException) { pipe?.Dispose(); break; }
             catch (Exception ex)
             {
                 pipe?.Dispose();
                 log.LogWarning(ex, "Local API accept failed");
-                await Task.Delay(1000, ct).ContinueWith(_ => { });
+                await Task.Delay(1000, ct).ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
             }
         }
     }

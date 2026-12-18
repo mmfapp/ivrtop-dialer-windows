@@ -89,7 +89,7 @@ public sealed class HexToBrushConverter : IValueConverter
 public sealed class DurationConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language) => value is TimeSpan t ? Format(t) : "";
-    public static string Format(TimeSpan t) => t == TimeSpan.Zero ? "" : t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+    public static string Format(TimeSpan t) => t == TimeSpan.Zero ? "" : t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : t.ToString(@"m\:ss", CultureInfo.InvariantCulture);
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
 }
 
@@ -132,7 +132,7 @@ public sealed class IsraeliDateTimeConverter : IValueConverter
         var culture = CultureInfo.CurrentUICulture;
         var today = DateTime.Today;
         if (local.Date == today) return local.ToString("HH:mm", culture);
-        if (local.Date == today.AddDays(-1)) return (culture.Name.StartsWith("he") ? "אתמול " : "Yesterday ") + local.ToString("HH:mm", culture);
+        if (local.Date == today.AddDays(-1)) return (culture.Name.StartsWith("he", StringComparison.Ordinal) ? "אתמול " : "Yesterday ") + local.ToString("HH:mm", culture);
         if (local.Date > today.AddDays(-7)) return local.ToString("dddd HH:mm", culture);
         return local.ToString("dd/MM/yyyy HH:mm", culture);
     }

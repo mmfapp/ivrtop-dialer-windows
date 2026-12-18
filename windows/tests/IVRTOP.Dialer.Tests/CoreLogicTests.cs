@@ -205,7 +205,7 @@ public class ActivationParserTests
     {
         Assert.True(SetupLink.TryParseText("https://ivr.top/dialer/windows?user=101&pass=a&user2=102&pass2=b&user3=103&pass3=c&domain3=other.example.com", out var list, out _));
         Assert.Equal(3, list.Count);
-        Assert.Equal(new[] { "101", "102", "103" }, list.Select(x => x.Username));
+        Assert.Equal(["101", "102", "103"], list.Select(x => x.Username));
         Assert.Equal(SetupLink.DefaultDomain, list[1].Domain);
         Assert.Equal("other.example.com", list[2].Domain);
         Assert.Equal("b", list[1].Password);

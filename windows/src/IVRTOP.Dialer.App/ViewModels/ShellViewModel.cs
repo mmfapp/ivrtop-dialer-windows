@@ -73,7 +73,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         await _settings.SaveAsync(s => { s.Dnd.ManualOn = on; s.Dnd.Until = on ? until : null; });
         IsDnd = on;
-        DndUntilText = on && until is { } u ? _loc.Format("Dnd_Until", u.ToLocalTime().ToString("HH:mm")) : null;
+        DndUntilText = on && until is { } u ? _loc.Format("Dnd_Until", u.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)) : null;
         _events.Publish(AppEventNames.DndChanged, new Dictionary<string, string?> { ["on"] = on ? "true" : "false", ["until"] = until?.ToString("O") });
         UpdateTray();
     }
