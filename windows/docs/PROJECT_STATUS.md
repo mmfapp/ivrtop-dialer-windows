@@ -10,6 +10,15 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Mac app: outgoing caller ID choice, shared test cases
+- The Mac app gets the same choice as Windows: Edit account > "Caller IDs to choose from"; the dialer shows
+  "Caller ID shown" (PBX default or a number) for the account the Call button uses (the first connected one).
+  Saved on the account, no engine change (no REGISTER). A setup link that updates the account keeps the choice.
+- Calls send `P-Preferred-Identity` through the engine's `headers` (the baresip engine supports it since the step
+  below). `CallerIdRules` in IVRTOPCore mirrors the Windows one; both run the new shared cases
+  `contracts/test-vectors/caller-id.json` (normalize, list parsing, header value).
+- 6 new Mac strings (314). Windows unit tests 184/184 locally (shared vectors included).
+
 ## 2026-12-18 – Outgoing caller ID choice (P-Preferred-Identity), both engines
 - Accounts > edit: "Caller IDs to choose from" (comma separated, up to 20 numbers, validated). When the account has
   some, the dialer shows "Caller ID shown" with "PBX default" and the numbers; the choice is saved on the account

@@ -40,6 +40,10 @@ struct AccountEditorView: View {
                     }
                 }
                 Text("AccountEditor_DtmfHint_Mac").font(.caption).foregroundStyle(.secondary)
+                TextField("AccountEditor_CallerIds", text: $edit.callerIds,
+                          prompt: Text("AccountEditor_CallerIds.PlaceholderText"))
+                    .ltr()
+                Text("AccountEditor_CallerIds.Description").font(.caption).foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
             if let problem {

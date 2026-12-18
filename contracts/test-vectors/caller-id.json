@@ -1,0 +1,37 @@
+{
+  "description": "Outgoing caller ID choice (P-Preferred-Identity). Windows: CallerIdRules (Core/Phone). Mac: CallerIdRules (IVRTOPCore). normalize: input -> number or null. parseList: editor text -> numbers (distinct, at most 20) and the entries that are not numbers. preferredIdentity: account fields -> header value or null.",
+  "maxNumbers": 20,
+  "normalize": [
+    { "input": "035551234", "expected": "035551234" },
+    { "input": " 03-555 1234 ", "expected": "035551234" },
+    { "input": "+972 (3) 555.1234", "expected": "+97235551234" },
+    { "input": "1", "expected": null },
+    { "input": "123456789012345678901", "expected": null },
+    { "input": "03555x1234", "expected": null },
+    { "input": "035551234>", "expected": null },
+    { "input": "035551234@evil", "expected": null },
+    { "input": "0355\r\n51234", "expected": null },
+    { "input": "++97235551234", "expected": null },
+    { "input": "*97", "expected": null },
+    { "input": "", "expected": null },
+    { "input": null, "expected": null }
+  ],
+  "parseList": [
+    { "input": "035551234, 03-555-1234;0722223333\nabc\r\n+972501234567,,",
+      "numbers": ["035551234", "0722223333", "+972501234567"], "invalid": ["abc"] },
+    { "input": "", "numbers": [], "invalid": [] },
+    { "input": " , ; ", "numbers": [], "invalid": [] }
+  ],
+  "preferredIdentity": [
+    { "domain": "sip.ivr.top", "allowed": ["035551234", "0722223333"], "chosen": "035551234", "expected": "<sip:035551234@sip.ivr.top>" },
+    { "domain": "sip.ivr.top", "allowed": ["035551234"], "chosen": "03-555-1234", "expected": "<sip:035551234@sip.ivr.top>" },
+    { "domain": "sip.ivr.top", "allowed": ["03-555-1234"], "chosen": "035551234", "expected": "<sip:035551234@sip.ivr.top>" },
+    { "domain": "sip.ivr.top", "allowed": ["035551234"], "chosen": null, "expected": null },
+    { "domain": "sip.ivr.top", "allowed": ["035551234"], "chosen": "0509999999", "expected": null },
+    { "domain": "sip.ivr.top", "allowed": [], "chosen": "035551234", "expected": null },
+    { "domain": "sip.ivr.top:5061", "allowed": ["035551234"], "chosen": "035551234", "expected": "<sip:035551234@sip.ivr.top:5061>" },
+    { "domain": "10.0.0.5", "allowed": ["035551234"], "chosen": "035551234", "expected": "<sip:035551234@10.0.0.5>" },
+    { "domain": "evil.com>;x=1", "allowed": ["035551234"], "chosen": "035551234", "expected": null },
+    { "domain": "a b", "allowed": ["035551234"], "chosen": "035551234", "expected": null }
+  ]
+}

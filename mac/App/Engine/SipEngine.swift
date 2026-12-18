@@ -163,10 +163,14 @@ final class SipEngine {
 
     // MARK: - calls
 
-    func makeCall(account: Int32, uri: String, completion: @escaping (Int32, Int32) -> Void) {
+    /// `headers`: "Name: value" lines for the INVITE; the engine keeps only X- headers and one P-Preferred-Identity.
+    func makeCall(account: Int32, uri: String, headers: String? = nil, completion: @escaping (Int32, Int32) -> Void) {
         queue.async {
             var callId: Int32 = -1
-            let err = uri.withCString { ivr_call_make(account, $0, nil, &callId) }
+            let err: Int32 = uri.withCString { u in
+                if let headers { return headers.withCString { ivr_call_make(account, u, $0, &callId) } }
+                return ivr_call_make(account, u, nil, &callId)
+            }
             DispatchQueue.main.async { completion(err, callId) }
         }
     }

@@ -273,4 +273,30 @@ public class SharedVectorsTests
 
         Assert.Empty(failures);
     }
+
+    [Fact]
+    public void Caller_id()
+    {
+        var failures = new List<string>();
+        var v = Load("caller-id.json");
+        Check(failures, "maxNumbers", Int(v, "maxNumbers"), CallerIdRules.MaxNumbers);
+        foreach (var c in v.GetProperty("normalize").EnumerateArray())
+            Check(failures, $"normalize [{Str(c, "input")}]", Str(c, "expected"), CallerIdRules.Normalize(Str(c, "input")));
+        foreach (var c in v.GetProperty("parseList").EnumerateArray())
+        {
+            var numbers = CallerIdRules.ParseList(Str(c, "input"), out var invalid);
+            Check(failures, $"parseList [{Str(c, "input")}] numbers", string.Join("|", c.GetProperty("numbers").EnumerateArray().Select(x => x.GetString())), string.Join("|", numbers));
+            Check(failures, $"parseList [{Str(c, "input")}] invalid", string.Join("|", c.GetProperty("invalid").EnumerateArray().Select(x => x.GetString())), string.Join("|", invalid));
+        }
+        foreach (var c in v.GetProperty("preferredIdentity").EnumerateArray())
+        {
+            var a = new SipAccount
+            {
+                Username = "101", Domain = Str(c, "domain")!, OutgoingCallerId = Str(c, "chosen"),
+                AllowedCallerIds = c.GetProperty("allowed").EnumerateArray().Select(x => x.GetString()!).ToList(),
+            };
+            Check(failures, $"preferredIdentity {Str(c, "domain")} {Str(c, "chosen")}", Str(c, "expected"), CallerIdRules.PreferredIdentity(a));
+        }
+        Assert.Empty(failures);
+    }
 }

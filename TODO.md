@@ -58,7 +58,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - ✅ Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header (Windows app;
   both engines send it, engine test [23]).
   🟠 To check against Asterisk with `trust_id_inbound=yes` (the callee sees the chosen number) and without it (ignored).
-  🟢 Mac app UI for the same choice (the engine already supports it); a setup-link parameter if the owner wants one.
+  ✅ Mac app: the same choice (Edit account: caller IDs; dialer: "Caller ID shown"), shared cases in
+  `contracts/test-vectors/caller-id.json`. 🟠 To try on a real Mac.
+  🟢 A setup-link parameter for the allowed numbers, if the owner wants one (contracts first).
 - 🟠 Measure performance (memory/CPU at idle, startup time) and document them in TESTING.md.
 - 🟠 UI Automation tests (WinAppDriver/FlaUI) and 72-hour stability tests.
 

@@ -7,6 +7,7 @@ public struct AccountEdit: Equatable, Sendable {
     public enum Problem: String, Error, Sendable {
         case invalidPhoneNumber = "AccountEditor_InvalidPhone"
         case invalidVoicemail = "AccountEditor_InvalidVoicemail"
+        case invalidCallerId = "AccountEditor_InvalidCallerId"
     }
 
     public static let maxNameLength = 64
@@ -16,6 +17,8 @@ public struct AccountEdit: Equatable, Sendable {
     public var voicemailNumber: String
     public var dialFormat: DialNumberFormat
     public var dtmfMode: DtmfMode
+    /// Allowed outgoing caller IDs, comma separated (CallerIdRules.parseList).
+    public var callerIds: String
 
     public init(_ account: SipAccount) {
         displayName = account.displayName
@@ -23,6 +26,7 @@ public struct AccountEdit: Equatable, Sendable {
         voicemailNumber = account.voicemailNumber ?? ""
         dialFormat = account.dialFormat
         dtmfMode = account.dtmfMode
+        callerIds = CallerIdRules.allowed(account).joined(separator: ", ")
     }
 
     /// The account with these values, or the first problem. An empty name becomes user@domain (as on Windows);
@@ -40,16 +44,26 @@ public struct AccountEdit: Equatable, Sendable {
         a.voicemailNumber = voicemail.isEmpty ? nil : voicemail
         a.dialFormat = dialFormat
         a.dtmfMode = dtmfMode
+        let ids = CallerIdRules.parseList(callerIds)
+        guard ids.invalid.isEmpty else { return .failure(.invalidCallerId) }
+        a.allowedCallerIds = ids.numbers.isEmpty ? nil : ids.numbers
+        if let chosen = CallerIdRules.normalize(a.outgoingCallerId), ids.numbers.contains(chosen) {
+            a.outgoingCallerId = chosen
+        } else {
+            a.outgoingCallerId = nil
+        }
         return .success(a)
     }
 
     /// Keeps what a setup link does not carry when the link updates an existing account: the voicemail number, the dial
-    /// format, the DTMF mode, and the name the user chose if the link has none.
+    /// format, the DTMF mode, the caller ID choice, and the name the user chose if the link has none.
     public static func keepingLocalFields(_ fromLink: SipAccount, existing: SipAccount, linkHasName: Bool) -> SipAccount {
         var a = fromLink
         a.voicemailNumber = existing.voicemailNumber
         a.dialFormat = existing.dialFormat
         a.dtmf = existing.dtmf
+        a.allowedCallerIds = existing.allowedCallerIds
+        a.outgoingCallerId = existing.outgoingCallerId
         if !linkHasName { a.displayName = existing.displayName }
         if a.phoneNumber.isEmpty { a.phoneNumber = existing.phoneNumber }
         return a

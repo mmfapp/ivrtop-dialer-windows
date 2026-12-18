@@ -54,6 +54,11 @@ public struct SipAccount: Codable, Identifiable, Equatable, Sendable {
     public var voicemailNumber: String?
     /// Stored DTMF mode; nil (accounts saved before it existed) = RFC 4733. Read dtmfMode. Not part of setup links.
     public var dtmf: DtmfMode?
+    /// Numbers the user may choose as the outgoing caller ID (P-Preferred-Identity); nil or empty = no choice offered.
+    /// Not part of setup links. Read through CallerIdRules.allowed.
+    public var allowedCallerIds: [String]?
+    /// The chosen one, or nil for the PBX's own caller ID. Used only while it is allowed (CallerIdRules.preferredIdentity).
+    public var outgoingCallerId: String?
 
     public var dtmfMode: DtmfMode {
         get { dtmf ?? .rfc4733 }

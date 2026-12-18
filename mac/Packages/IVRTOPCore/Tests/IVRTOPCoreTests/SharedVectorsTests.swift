@@ -263,4 +263,28 @@ final class SharedVectorsTests: XCTestCase {
 
         XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
     }
+
+    func testCallerId() throws {
+        var failures: [String] = []
+        let v = try load("caller-id.json")
+        check(&failures, "maxNumbers", v["maxNumbers"] as? Int, CallerIdRules.maxNumbers)
+        for c in try cases(v, "normalize") {
+            let input = c["input"] as? String
+            check(&failures, "normalize [\(input ?? "nil")]", c["expected"] as? String, CallerIdRules.normalize(input))
+        }
+        for c in try cases(v, "parseList") {
+            let input = c["input"] as? String ?? ""
+            let r = CallerIdRules.parseList(input)
+            check(&failures, "parseList [\(input)] numbers", (c["numbers"] as? [String])?.joined(separator: "|"), r.numbers.joined(separator: "|"))
+            check(&failures, "parseList [\(input)] invalid", (c["invalid"] as? [String])?.joined(separator: "|"), r.invalid.joined(separator: "|"))
+        }
+        for c in try cases(v, "preferredIdentity") {
+            var a = SipAccount(displayName: "x", username: "101", domain: c["domain"] as? String ?? "")
+            a.allowedCallerIds = c["allowed"] as? [String]
+            a.outgoingCallerId = c["chosen"] as? String
+            check(&failures, "preferredIdentity \(a.domain) \(a.outgoingCallerId ?? "nil")", c["expected"] as? String,
+                  CallerIdRules.preferredIdentity(a))
+        }
+        XCTAssertTrue(failures.isEmpty, "\n" + failures.joined(separator: "\n"))
+    }
 }

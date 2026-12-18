@@ -246,6 +246,9 @@ struct DialerView: View {
                 .frame(maxHeight: 150)
                 .fixedSize(horizontal: false, vertical: true)
             }
+            if let a = model.dialAccount, !CallerIdRules.allowed(a).isEmpty {
+                CallerIdPicker(account: a)
+            }
             Keypad(keys: keys, showLetters: true) { model.pressKey($0) }
             Button { model.dial() } label: {
                 Label("Dialer_Call", systemImage: "phone.fill").frame(maxWidth: .infinity)
@@ -255,6 +258,23 @@ struct DialerView: View {
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             Text("Dialer_EmergencyNote").font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "Caller ID shown": the PBX's own or one of the account's allowed numbers (Windows: the dialer's caller ID box).
+struct CallerIdPicker: View {
+    @EnvironmentObject private var model: AppModel
+    let account: SipAccount
+
+    var body: some View {
+        let allowed = CallerIdRules.allowed(account)
+        let chosen = CallerIdRules.normalize(account.outgoingCallerId).flatMap { allowed.contains($0) ? $0 : nil }
+        Picker("Dialer_CallerIdPicker", selection: Binding<String>(
+            get: { chosen ?? "" },
+            set: { model.setOutgoingCallerId(account.id, $0.isEmpty ? nil : $0) })) {
+            Text("Dialer_CallerIdDefault").tag("")
+            ForEach(allowed, id: \.self) { n in Text(verbatim: n).ltr().tag(n) }
         }
     }
 }

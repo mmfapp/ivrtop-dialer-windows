@@ -35,6 +35,57 @@
         }
       }
     },
+    "AccountEditor_CallerIds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caller IDs to choose from (comma separated)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספרים מזוהים לבחירה (מופרדים בפסיק)"
+          }
+        }
+      }
+    },
+    "AccountEditor_CallerIds.Description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PBX honours the choice only if it trusts this extension (trust_id_inbound) and owns the number."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המרכזייה מכבדת את הבחירה רק אם הוגדר בה אמון בשלוחה (trust_id_inbound) והמספר שייך לה."
+          }
+        }
+      }
+    },
+    "AccountEditor_CallerIds.PlaceholderText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. 035551234, 0722223333"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לדוגמה: 035551234, 0722223333"
+          }
+        }
+      }
+    },
     "AccountEditor_DialFormat": {
       "extractionState": "manual",
       "localizations": {
@@ -116,6 +167,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "בחרו מצב אחר רק אם המרכזייה לא מזהה הקשות במצב הרגיל."
+          }
+        }
+      }
+    },
+    "AccountEditor_InvalidCallerId": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One of the caller IDs is not a valid phone number."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אחד המספרים המזוהים אינו מספר טלפון תקין."
           }
         }
       }
@@ -2207,6 +2275,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "חיוג"
+          }
+        }
+      }
+    },
+    "Dialer_CallerIdDefault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PBX default"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ברירת המחדל של המרכזייה"
+          }
+        }
+      }
+    },
+    "Dialer_CallerIdPicker": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caller ID shown"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המספר שיוצג לנמען"
           }
         }
       }

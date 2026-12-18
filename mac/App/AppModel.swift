@@ -407,6 +407,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The account the Call button uses (startCall without a preferred account): the first connected one.
+    var dialAccount: SipAccount? { accounts.first { states[$0.id] == .registered } }
+
+    /// The caller ID picked in the dialer (nil = the PBX's own). Saved on the account; nothing changes in the engine.
+    func setOutgoingCallerId(_ id: UUID, _ number: String?) {
+        guard let i = accounts.firstIndex(where: { $0.id == id }), accounts[i].outgoingCallerId != number else { return }
+        accounts[i].outgoingCallerId = number
+        AccountStore.save(accounts)
+    }
+
     /// "Call voicemail": dials the account's voicemail number on that account (a user click).
     func callVoicemail(_ id: UUID) {
         guard let number = accounts.first(where: { $0.id == id })?.voicemailNumber else { return }
@@ -504,7 +514,8 @@ final class AppModel: ObservableObject {
         fsm.fire(s.id, .dial)
         requestMicrophone { [weak self] in
             guard let self else { return }
-            self.engine.makeCall(account: engineId, uri: uri) { [weak self] err, callId in
+            let headers = CallerIdRules.preferredIdentity(a).map { "\(CallerIdRules.headerName): \($0)" }
+            self.engine.makeCall(account: engineId, uri: uri, headers: headers) { [weak self] err, callId in
                 guard let self else { return }
                 if err != 0 {
                     AppLog.warning("call failed: \(SipEngine.errorText(err))")

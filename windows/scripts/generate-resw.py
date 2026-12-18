@@ -574,6 +574,13 @@ mac('DtmfMode_SipInfo', 'SIP INFO', 'SIP INFO')
 mac('DtmfMode_InBand', 'צלילים בתוך השמע (In-band)', 'Tones in the audio (in-band)')
 mac('AccountEditor_DtmfHint_Mac', 'בחרו מצב אחר רק אם המרכזייה לא מזהה הקשות במצב הרגיל.',
     "Choose another mode only if the PBX does not detect key presses in the default mode.")
+# Outgoing caller ID choice (P-Preferred-Identity)
+for k, win in [('AccountEditor_CallerIds', 'AccountEditor_CallerIds.Header'),
+               ('AccountEditor_CallerIds.PlaceholderText', 'AccountEditor_CallerIds.PlaceholderText'),
+               ('AccountEditor_CallerIds.Description', 'AccountEditor_CallerIds.Description'),
+               ('Dialer_CallerIdPicker', 'Dialer_CallerIdPicker.Header'), ('Dialer_CallerIdDefault', 'Dialer_CallerIdDefault')]:
+    mac(k, win=win)
+mac('AccountEditor_InvalidCallerId', 'אחד המספרים המזוהים אינו מספר טלפון תקין.', 'One of the caller IDs is not a valid phone number.')
 mac('Contacts_ExportVcf', 'ייצוא כ-vCard', 'Export as vCard')
 mac('Contacts_ExportCsv', 'ייצוא כ-CSV (אקסל)', 'Export as CSV (Excel)')
 mac('Contacts_ImportFailed', 'לא ניתן לקרוא את הקובץ. בחרו קובץ vCard או CSV.', 'The file could not be read. Choose a vCard or CSV file.')

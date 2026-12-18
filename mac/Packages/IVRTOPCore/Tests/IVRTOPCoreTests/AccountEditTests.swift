@@ -103,4 +103,49 @@ final class AccountEditTests: XCTestCase {
         let back = try JSONDecoder().decode(SipAccount.self, from: JSONEncoder().encode(a))
         XCTAssertEqual(back.dtmfMode, .inBand)
     }
+
+    func testCallerIdsAreParsedAndTheChoiceFollowsTheList() throws {
+        var e = AccountEdit(account)
+        XCTAssertEqual(e.callerIds, "")
+        e.callerIds = "03-555-1234, 0722223333; 035551234"
+        var a = try e.applied(to: account).get()
+        XCTAssertEqual(a.allowedCallerIds, ["035551234", "0722223333"])
+        XCTAssertEqual(AccountEdit(a).callerIds, "035551234, 0722223333")
+        a.outgoingCallerId = "0722223333"
+        XCTAssertEqual(CallerIdRules.preferredIdentity(a), "<sip:0722223333@pbx.example.com>")
+
+        var e2 = AccountEdit(a)
+        e2.callerIds = "035551234"   // the chosen number removed: back to the PBX's own
+        let b = try e2.applied(to: a).get()
+        XCTAssertNil(b.outgoingCallerId)
+        XCTAssertNil(CallerIdRules.preferredIdentity(b))
+
+        var e3 = AccountEdit(a)
+        e3.callerIds = ""
+        XCTAssertNil(try e3.applied(to: a).get().allowedCallerIds)
+    }
+
+    func testInvalidCallerIdIsRejected() {
+        var e = AccountEdit(account)
+        e.callerIds = "035551234, *97"
+        XCTAssertEqual(try? e.applied(to: account).get(), nil)
+        if case .failure(let p) = e.applied(to: account) { XCTAssertEqual(p, .invalidCallerId) } else { XCTFail("accepted") }
+    }
+
+    func testSetupLinkKeepsTheCallerIdChoice() {
+        var existing = account
+        existing.allowedCallerIds = ["035551234"]
+        existing.outgoingCallerId = "035551234"
+        let fromLink = SipAccount(displayName: "", username: "101", domain: "pbx.example.com")
+        let a = AccountEdit.keepingLocalFields(fromLink, existing: existing, linkHasName: false)
+        XCTAssertEqual(a.allowedCallerIds, ["035551234"])
+        XCTAssertEqual(a.outgoingCallerId, "035551234")
+    }
+
+    func testOlderSavedAccountsDecodeWithoutCallerIds() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"x","phoneNumber":"","username":"101","domain":"d","transport":"auto","srtp":"disabled","isEnabled":true,"dialFormat":"AsTyped"}"#
+        let a = try JSONDecoder().decode(SipAccount.self, from: Data(json.utf8))
+        XCTAssertNil(a.allowedCallerIds)
+        XCTAssertNil(CallerIdRules.preferredIdentity(a))
+    }
 }
