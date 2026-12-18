@@ -23,7 +23,7 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🔴 Create a restricted test extension on the PBX for Microsoft certification and fill it into `windows/docs/STORE_LISTING.md` (owner action: PBX).
 - 🟠 Screenshots (≥ 1366×768) from the real app; review the listing features against what was actually tested.
 - 🔴 Upload `windows/artifacts/store/IVRTOP-Dialer-Store-1.0.1-x64.msix` (built 2026-12-06, includes the Store install referrer) in Partner Center.
-- 🔴 Store install referrer: run the unit tests (`StoreInstallCodeTests`, not run yet), then test end to end
+- 🔴 Store install referrer: the unit tests (`StoreInstallCodeTests`) run in windows-ci (part of 143/143); still to test end to end
   with a real Store install from a link with `&cid=` (new code → confirmation card; used/expired code → 404 → nothing; offline → retried next launch).
 - 🔴 Privacy policy (`web1/dialer/privacy/index.html`, he + en) and Store listing: mention that a fresh Store install sends the
   one-time install code to `ivr.top` once (no other data). Owner to approve the wording.
@@ -48,7 +48,8 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 
 ## Important
 - 🟠 IVRTOP PBX provider (`IPbxIntegrationProvider`) only if a server is added in the future: voicemail list and playback, CDR sync, BLF extension list, DND/blocking on the server.
-- 🟠 Weekly DND schedule editor (the model and logic exist; the UI is a toggle only).
+- ✅ Weekly DND schedule editor on Windows (Settings > Do not disturb: day, from, to, remove; add up to 50; overnight hint), as on the
+  Mac (2026-12-18). Built and unit tests 143/143 locally; to check by hand in the app (layout in Hebrew/RTL, the TimePickers).
 - 🟠 Hotkey editor UI (the bindings are configurable in settings.json).
 - 🟠 Contact photos (select and crop) and display in history.
 - 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).

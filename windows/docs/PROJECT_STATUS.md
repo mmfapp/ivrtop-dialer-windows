@@ -10,6 +10,15 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Windows: weekly Do not disturb schedule editor (as on the Mac)
+- Before: the weekly schedule could only be switched on; its time ranges existed only in settings.json.
+- Settings > Do not disturb: under "Weekly schedule" a list of ranges (day, from, to as 24-hour TimePickers shown LTR, a
+  remove button with a Narrator name), "Add a time range" (Sunday 22:00-07:00, at most 50, as on the Mac) and the hint that
+  an end time earlier than the start runs into the next day (`IncomingCallPolicy.IsInSchedule`, shared vectors with the Mac).
+  Every change is saved at once (`DndWindowItem`, `SettingsViewModel.SaveDndWindows`).
+- Strings: 15 Windows strings (473); the Mac's schedule strings now come from them (same text, still 308).
+- Checked locally: the app builds (Debug x64, no new warnings), unit tests 143/143. Not yet looked at in the running app.
+
 ## 2026-12-10 – Windows engine: audio tests [18]-[22] too (test sound device); meter, mute and recording fixes
 - `windows/tests/engine-test/ivr_test_audio.c` (engine test program only, never in `ivrtop_sip.dll`): a pjmedia audio
   device with the Mac test build's behaviour: a sine tone (`IVR_TEST_TONE`) instead of the microphone, playback into
