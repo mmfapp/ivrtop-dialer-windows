@@ -20,6 +20,7 @@
   logging is not on a hot path and every line goes through `LogRedactor`), CA1725 (interface parameter names),
   CA1001 (view models disposed by the container), CA1822 in XAML code-behind, CA1707 in tests (xUnit sentence names).
 - No behaviour change. App build 0 warnings, 0 errors; unit tests 204/204 locally.
+  windows-ci 50259639781 (commit 7d9974b): x64 + ARM64, 204/204, engine 121/121, no CA warnings.
 
 ## 2026-12-18 – Windows: app lock with Windows Hello
 - Settings > Privacy & security > "Lock with Windows Hello" (off by default). Switching it on or off first asks
