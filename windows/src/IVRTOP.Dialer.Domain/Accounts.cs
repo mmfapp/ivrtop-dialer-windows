@@ -72,7 +72,10 @@ public sealed class SipAccount
     public string? VoicemailNumber { get; set; }
     public string? PickupCode { get; set; }
     public string? ParkCode { get; set; }
+    /// <summary>Numbers the user may choose as the outgoing caller ID (P-Preferred-Identity). Empty = no choice offered.</summary>
     public List<string> AllowedCallerIds { get; set; } = [];
+    /// <summary>The chosen one, or null for the PBX's own caller ID. Used only while it is in <see cref="AllowedCallerIds"/>.</summary>
+    public string? OutgoingCallerId { get; set; }
 
     /// <summary>Reserved for centrally managed accounts (not used by link setup).</summary>
     public ManagedAccountInfo? Managed { get; set; }

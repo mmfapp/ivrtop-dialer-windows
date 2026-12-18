@@ -107,6 +107,19 @@ public sealed class SipAccountManager(Database db, ISecureCredentialStore creden
         return true;
     }
 
+    public async Task SetOutgoingCallerIdAsync(Guid accountId, string? number)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (Find(accountId) is not { } a || a.OutgoingCallerId == number) return;
+            a.OutgoingCallerId = number;   // UpdatedAt stays (registration fingerprint)
+            await PersistAllAsync();
+        }
+        finally { _gate.Release(); }
+        AccountsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task SetEnabledAsync(Guid accountId, bool enabled)
     {
         if (Find(accountId) is not { } a) return;

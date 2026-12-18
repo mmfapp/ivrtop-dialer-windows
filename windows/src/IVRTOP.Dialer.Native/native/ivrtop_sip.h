@@ -130,7 +130,9 @@ IVR_API int  IVR_CALL ivr_account_remove(int acc_id);
 IVR_API int  IVR_CALL ivr_account_set_registration(int acc_id, int renew);
 
 /* ---- calls ---- */
-/* headers: optional "Name: value\n" lines; only X- headers are accepted. */
+/* headers: optional "Name: value\n" lines. Accepted: X- headers, and one P-Preferred-Identity whose value is
+   <sip:...> or <sips:...> (the caller ID the user picked; the PBX uses it only if it trusts the endpoint, Asterisk
+   trust_id_inbound=yes). Other lines, control characters and malformed values are dropped. */
 IVR_API int  IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char *headers, int *out_call_id);
 IVR_API int  IVR_CALL ivr_call_answer(int call_id, int code);
 IVR_API int  IVR_CALL ivr_call_hangup(int call_id, int code, const char *reason);

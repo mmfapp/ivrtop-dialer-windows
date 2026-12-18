@@ -64,6 +64,7 @@
                     <PasswordBox x:Uid="AccountEditor_TurnPassword" Grid.Column="1" Password="{x:Bind Vm.TurnPassword, Mode=TwoWay}" />
                 </Grid>
                 <TextBox x:Uid="AccountEditor_Voicemail" Text="{x:Bind Vm.VoicemailNumber, Mode=TwoWay}" FlowDirection="LeftToRight" />
+                <TextBox x:Uid="AccountEditor_CallerIds" Text="{x:Bind Vm.CallerIds, Mode=TwoWay}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                 <ComboBox x:Uid="AccountEditor_DialFormat" ItemsSource="{x:Bind Vm.DialFormats}" SelectedItem="{x:Bind Vm.DialFormat, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <ComboBox x:Uid="AccountEditor_Color" ItemsSource="{x:Bind Vm.Colors}" SelectedItem="{x:Bind Vm.ColorHex, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>

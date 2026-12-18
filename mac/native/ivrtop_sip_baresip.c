@@ -943,17 +943,93 @@ IVR_API int IVR_CALL ivr_account_set_registration(int acc_id, int renew)
 
 /* ------------------------------------------------------------------ calls */
 
+/* A header the app may add to an outgoing INVITE (ivr_call_make): see ivrtop_sip.h. The same rules are in
+   windows/src/IVRTOP.Dialer.Native/native/ivrtop_sip.c. Returns 1 for an X- header, 2 for P-Preferred-Identity,
+   0 to drop it. */
+static int ascii_ieq(const char *a, const char *b, size_t n)   /* the first n bytes, ASCII case ignored */
+{
+    size_t i;
+    for (i = 0; i < n; i++) {
+        char x = a[i], y = b[i];
+        if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+        if (y >= 'A' && y <= 'Z') y = (char)(y + 32);
+        if (x != y || !x) return 0;
+    }
+    return 1;
+}
+
+static int header_allowed(const char *name, size_t nlen, const char *val, size_t vlen)
+{
+    size_t i;
+    if (nlen == 0 || nlen >= 255 || vlen >= 255) return 0;
+    for (i = 0; i < nlen; i++)
+        if (!((name[i] >= 'A' && name[i] <= 'Z') || (name[i] >= 'a' && name[i] <= 'z') || (name[i] >= '0' && name[i] <= '9') || name[i] == '-'))
+            return 0;
+    for (i = 0; i < vlen; i++)
+        if ((unsigned char)val[i] < 0x20 || val[i] == 0x7f) return 0;
+    if (nlen > 2 && (name[0] == 'X' || name[0] == 'x') && name[1] == '-') return 1;
+    if (nlen == 20 && ascii_ieq(name, "P-Preferred-Identity", 20)) {
+        if (vlen < 8 || val[0] != '<' || val[vlen - 1] != '>') return 0;
+        if (!ascii_ieq(val + 1, "sip:", 4) && !ascii_ieq(val + 1, "sips:", 5)) return 0;
+        for (i = 1; i + 1 < vlen; i++)
+            if (val[i] == '<' || val[i] == '>' || val[i] == ' ' || val[i] == '"' || val[i] == ',') return 0;
+        return 2;
+    }
+    return 0;
+}
+
+/* Parses the "Name: value\n" lines into a baresip header list (at most 8, one P-Preferred-Identity). */
+static int parse_call_headers(const char *headers, struct list *out)
+{
+    const char *p = headers;
+    unsigned n = 0;
+    int have_ppi = 0, err = 0;
+    char name[256], val[256];
+    while (p && *p && n < 8 && !err) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        const char *colon = memchr(p, ':', len);
+        if (colon && len < 500) {
+            size_t nlen = (size_t)(colon - p), vlen = len - nlen - 1;
+            const char *v = colon + 1;
+            int kind;
+            while (vlen && *v == ' ') { v++; vlen--; }
+            kind = header_allowed(p, nlen, v, vlen);
+            if (kind == 2 && have_ppi) kind = 0;
+            if (kind) {
+                if (kind == 2) have_ppi = 1;
+                memcpy(name, p, nlen); name[nlen] = '\0';
+                memcpy(val, v, vlen); val[vlen] = '\0';
+                err = custom_hdrs_add(out, name, "%s", val);
+                n++;
+            }
+        }
+        if (!eol) break;
+        p = eol + 1;
+    }
+    return err;
+}
+
 IVR_API int IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char *headers, int *out_call_id)
 {
     struct call *call = NULL;
+    struct list hdrs = LIST_INIT;
     int err, id;
-    (void)headers; /* TODO(spike): X- headers via call_set_custom_hdrs */
 
     if (!engine_ready()) return IVR_E_NOT_INIT;
     if (acc_id < 0 || acc_id >= IVR_MAX_ACCOUNTS || !g_acc[acc_id].used || !dest_uri || !out_call_id) return EINVAL;
 
     re_thread_enter();
-    err = ua_connect(g_acc[acc_id].ua, &call, NULL, dest_uri, VIDMODE_OFF);
+    /* baresip copies the account's custom headers into a new call (ua_call_alloc), so they are set only around
+       ua_connect and cleared again: they never reach a later call or a REGISTER. */
+    err = headers && *headers ? parse_call_headers(headers, &hdrs) : 0;
+    if (!err && !list_isempty(&hdrs)) err = ua_set_custom_hdrs(g_acc[acc_id].ua, &hdrs);
+    if (!err) err = ua_connect(g_acc[acc_id].ua, &call, NULL, dest_uri, VIDMODE_OFF);
+    if (!list_isempty(&hdrs)) {
+        struct list none = LIST_INIT;
+        (void)ua_set_custom_hdrs(g_acc[acc_id].ua, &none);
+        list_flush(&hdrs);
+    }
     if (!err) {
         id = call_slot_new(call, acc_id);
         if (id < 0) { ua_hangup(g_acc[acc_id].ua, call, 0, NULL); err = ENOSPC; }

@@ -83,7 +83,9 @@ public sealed class CallManager : ICallManager, IDisposable
 
         try
         {
-            var handle = await _engine.MakeCallAsync(accHandle, uri);
+            var ppi = CallerIdRules.PreferredIdentity(account);
+            var handle = await _engine.MakeCallAsync(accHandle, uri,
+                ppi is null ? null : new Dictionary<string, string> { [CallerIdRules.HeaderName] = ppi });
             _fsm.BindEngineHandle(session, handle);
         }
         catch (Exception ex)

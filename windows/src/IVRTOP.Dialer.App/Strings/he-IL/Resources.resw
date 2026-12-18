@@ -11,6 +11,9 @@
   <data name="AccountEditor_AcceptIncoming.Header" xml:space="preserve"><value>קבלת שיחות נכנסות</value></data>
   <data name="AccountEditor_AllowOutgoing.Header" xml:space="preserve"><value>ביצוע שיחות יוצאות</value></data>
   <data name="AccountEditor_AuthUsername.Header" xml:space="preserve"><value>שם משתמש לאימות (Auth ID)</value></data>
+  <data name="AccountEditor_CallerIds.Description" xml:space="preserve"><value>המרכזייה מכבדת את הבחירה רק אם הוגדר בה אמון בשלוחה (trust_id_inbound) והמספר שייך לה.</value></data>
+  <data name="AccountEditor_CallerIds.Header" xml:space="preserve"><value>מספרים מזוהים לבחירה (מופרדים בפסיק)</value></data>
+  <data name="AccountEditor_CallerIds.PlaceholderText" xml:space="preserve"><value>לדוגמה: 035551234, 0722223333</value></data>
   <data name="AccountEditor_Color.Header" xml:space="preserve"><value>צבע מזהה</value></data>
   <data name="AccountEditor_Detect.Content" xml:space="preserve"><value>בדיקה וזיהוי אוטומטי</value></data>
   <data name="AccountEditor_DetectLog.Header" xml:space="preserve"><value>פרטים טכניים</value></data>
@@ -45,6 +48,7 @@
   <data name="AccountEditor_Username.Header" xml:space="preserve"><value>שם משתמש / שלוחה</value></data>
   <data name="AccountEditor_Voicemail.Header" xml:space="preserve"><value>מספר תא קולי</value></data>
   <data name="AccountEditor_Voicemail.PlaceholderText" xml:space="preserve"><value>*97</value></data>
+  <data name="Account_CallerIdInvalid" xml:space="preserve"><value>"{0}" אינו מספר טלפון תקין.</value></data>
   <data name="Account_FillRequired" xml:space="preserve"><value>יש למלא מרכזייה, שם משתמש וסיסמה</value></data>
   <data name="Account_PasswordRequired" xml:space="preserve"><value>יש להזין סיסמה</value></data>
   <data name="Account_TlsRequired" xml:space="preserve"><value>כאשר נדרש TLS יש לבחור תעבורת TLS</value></data>
@@ -204,6 +208,8 @@
   <data name="Dialer_Backspace.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>מחיקה</value></data>
   <data name="Dialer_Call.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>חיוג</value></data>
   <data name="Dialer_Call.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>חיוג</value></data>
+  <data name="Dialer_CallerIdDefault" xml:space="preserve"><value>ברירת המחדל של המרכזייה</value></data>
+  <data name="Dialer_CallerIdPicker.Header" xml:space="preserve"><value>המספר שיוצג לנמען</value></data>
   <data name="Dialer_EmergencyNote.Text" xml:space="preserve"><value>אין להסתמך על התוכנה לחיוג לשירותי חירום. בחירום חייגו מטלפון רגיל.</value></data>
   <data name="Dialer_FromHistory" xml:space="preserve"><value>מהשיחות האחרונות</value></data>
   <data name="Dialer_InvalidPaste" xml:space="preserve"><value>הטקסט שהודבק אינו מספר טלפון תקין</value></data>

@@ -18,6 +18,12 @@ public sealed record AccountChoice(Guid Id, string Name, string Number, string C
     public override string ToString() => Name;
 }
 
+/// <summary>An outgoing caller ID in the dialer; <see cref="Number"/> null = the PBX's own.</summary>
+public sealed record CallerIdChoice(string? Number, string Label)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>
 /// Dial pad: physical keyboard + click input, paste normalization, T9 + history suggestions,
 /// account selection. Dialing ALWAYS requires an explicit user action (button / Enter).
@@ -35,11 +41,15 @@ public sealed partial class DialerViewModel : ObservableObject
 
     public ObservableCollection<DialSuggestion> Suggestions { get; } = [];
     public ObservableCollection<AccountChoice> AccountChoices { get; } = [];
+    public ObservableCollection<CallerIdChoice> CallerIdChoices { get; } = [];
+    private bool _loadingCallerIds;
 
     [ObservableProperty] public partial string Number { get; set; } = "";
     [ObservableProperty] public partial string DisplayNumber { get; set; } = "";
     [ObservableProperty] public partial AccountChoice? SelectedAccount { get; set; }
     [ObservableProperty] public partial bool HasMultipleAccounts { get; set; }
+    [ObservableProperty] public partial CallerIdChoice? SelectedCallerId { get; set; }
+    [ObservableProperty] public partial bool HasCallerIdChoice { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
     [ObservableProperty] public partial string? PrefillSourceHint { get; set; }
 
@@ -68,6 +78,36 @@ public sealed partial class DialerViewModel : ObservableObject
             ?? AccountChoices.FirstOrDefault(a => a.Id == _accounts.DefaultAccount?.Id)
             ?? AccountChoices.FirstOrDefault();
         HasMultipleAccounts = AccountChoices.Count > 1;
+        LoadCallerIds();
+    }
+
+    partial void OnSelectedAccountChanged(AccountChoice? value) => LoadCallerIds();
+
+    /// <summary>The selected account's allowed caller IDs; shown only when it has some (Accounts > edit).</summary>
+    private void LoadCallerIds()
+    {
+        _loadingCallerIds = true;
+        try
+        {
+            CallerIdChoices.Clear();
+            var a = SelectedAccount is { } s ? _accounts.Find(s.Id) : null;
+            var allowed = a is null ? [] : CallerIdRules.Allowed(a);
+            if (allowed.Count > 0)
+            {
+                CallerIdChoices.Add(new CallerIdChoice(null, _loc["Dialer_CallerIdDefault"]));
+                foreach (var n in allowed) CallerIdChoices.Add(new CallerIdChoice(n, n));
+            }
+            var chosen = a is null ? null : CallerIdRules.Normalize(a.OutgoingCallerId);
+            SelectedCallerId = CallerIdChoices.FirstOrDefault(c => c.Number == chosen) ?? CallerIdChoices.FirstOrDefault();
+            HasCallerIdChoice = CallerIdChoices.Count > 0;
+        }
+        finally { _loadingCallerIds = false; }
+    }
+
+    partial void OnSelectedCallerIdChanged(CallerIdChoice? value)
+    {
+        if (_loadingCallerIds || value is null || SelectedAccount is not { } s) return;
+        _ = _accounts.SetOutgoingCallerIdAsync(s.Id, value.Number);
     }
 
     [RelayCommand]

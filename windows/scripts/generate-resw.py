@@ -48,6 +48,8 @@ S('Reg_MissingPassword', 'חסרה סיסמה', 'Password missing')
 
 # ---------------------------------------------------------------- dialer
 header('Dialer_AccountPicker', 'חיוג באמצעות', 'Call using')
+header('Dialer_CallerIdPicker', 'המספר שיוצג לנמען', 'Caller ID shown')
+S('Dialer_CallerIdDefault', 'ברירת המחדל של המרכזייה', 'PBX default')
 S('Dialer_NumberBox' + AN, 'מספר לחיוג', 'Number to dial')
 S('Dialer_NumberBox.PlaceholderText', 'מספר או שלוחה', 'Number or extension')
 icon('Dialer_Backspace', 'מחיקה', 'Delete')
@@ -155,6 +157,11 @@ header('AccountEditor_Turn', 'שרת TURN', 'TURN server')
 header('AccountEditor_TurnUser', 'משתמש TURN', 'TURN username')
 header('AccountEditor_TurnPassword', 'סיסמת TURN', 'TURN password')
 header('AccountEditor_Voicemail', 'מספר תא קולי', 'Voicemail number', '*97', '*97')
+header('AccountEditor_CallerIds', 'מספרים מזוהים לבחירה (מופרדים בפסיק)', 'Caller IDs to choose from (comma separated)',
+       'לדוגמה: 035551234, 0722223333', 'e.g. 035551234, 0722223333')
+S('AccountEditor_CallerIds.Description', 'המרכזייה מכבדת את הבחירה רק אם הוגדר בה אמון בשלוחה (trust_id_inbound) והמספר שייך לה.',
+  'The PBX honours the choice only if it trusts this extension (trust_id_inbound) and owns the number.')
+S('Account_CallerIdInvalid', '"{0}" אינו מספר טלפון תקין.', '"{0}" is not a valid phone number.')
 header('AccountEditor_DialFormat', 'פורמט חיוג', 'Dial format')
 header('AccountEditor_Color', 'צבע מזהה', 'Colour')
 header('AccountEditor_AcceptIncoming', 'קבלת שיחות נכנסות', 'Accept incoming calls')

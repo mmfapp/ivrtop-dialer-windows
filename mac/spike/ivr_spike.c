@@ -14,6 +14,7 @@
  *            l list audio devices · R rescan devices · v <cap> <play> choose devices (-1/-2 = default)
  *            b <number> watch an extension's BLF · B <id> stop watching
  *            I <n> wait (at most 10 s) until the n-th incoming call has arrived (tests: no race with a slow peer)
+ *            H <headers> headers for the next calls, lines separated by '|' (H alone clears them)
  * When stdin is not a console (scripted test), the first stdin line is the password.
  */
 #include "ivrtop_sip.h"
@@ -146,7 +147,7 @@ int main(int argc, char **argv)
     ivr_init_config ic;
     ivr_callbacks cb;
     ivr_account_config ac;
-    char id[512], reg[512], pass[256], line[512], uri[600];
+    char id[512], reg[512], pass[256], line[512], uri[600], hdrs[512] = "";
     const char *srtp = argc > 4 ? argv[4] : "srtp";
     int err;
 
@@ -200,7 +201,13 @@ int main(int argc, char **argv)
         switch (line[0]) {
         case 'r': check("register", ivr_account_set_registration(g_acc, 1)); break;
         case 'u': check("unregister", ivr_account_set_registration(g_acc, 0)); break;
-        case 'c': dest_uri(arg, uri, sizeof(uri)); check("call", ivr_call_make(g_acc, uri, NULL, &g_call)); break;
+        case 'c': dest_uri(arg, uri, sizeof(uri)); check("call", ivr_call_make(g_acc, uri, hdrs[0] ? hdrs : NULL, &g_call)); break;
+        case 'H': {
+            char *q;
+            snprintf(hdrs, sizeof(hdrs), "%s", arg);
+            for (q = hdrs; *q; q++) if (*q == '|') *q = '\n';
+            break;
+        }
         case 'a': check("answer", ivr_call_answer(g_call, 200)); break;
         case 'h': check("hangup", ivr_call_hangup(g_call, 0, NULL)); break;
         case 'o': g_hold = *arg ? atoi(arg) != 0 : !g_hold; check("hold", ivr_call_set_hold(g_call, g_hold)); break;
@@ -275,7 +282,7 @@ int main(int argc, char **argv)
         case 'W': { int e = ivr_call_record_start(g_call, arg); check("record", e); if (!e) printf("record=1\n"); break; }
         case 'Z': check("record stop", ivr_call_record_stop(g_call)); printf("record=0\n"); break;
         case 'q': goto done;
-        default: if (line[0]) printf("commands: r u c<num> a h o m d<digits> i<digits> D<digits> J<ids> j<ids> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
+        default: if (line[0]) printf("commands: r u c<num> H<hdrs> a h o m d<digits> i<digits> D<digits> J<ids> j<ids> t<num> s l R v<cap> <play> b<num> B<id> e[0|1] L P<flags> W<wav> Z w<ms> q\n");
         }
     }
 done:

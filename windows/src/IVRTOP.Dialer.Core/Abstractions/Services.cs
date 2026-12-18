@@ -20,6 +20,9 @@ public interface ISipAccountManager
     /// <summary>Saves a voicemail number learned from the PBX when the account has none. Not a connection change:
     /// <c>UpdatedAt</c> stays, so it never causes a new REGISTER. False when the account already has a number.</summary>
     Task<bool> FillVoicemailNumberAsync(Guid accountId, string number);
+    /// <summary>Saves the outgoing caller ID picked in the dialer (null = the PBX's own). Not a connection change either:
+    /// no new REGISTER.</summary>
+    Task SetOutgoingCallerIdAsync(Guid accountId, string? number);
     SipAccount? Find(Guid accountId);
 }
 

@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using IVRTOP.Dialer.Core.Abstractions;
 using IVRTOP.Dialer.Core.Infrastructure;
+using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
 using IVRTOP.Dialer.Native;
 using Microsoft.Extensions.Logging;
@@ -116,7 +117,10 @@ public sealed class PjsipEngine(ILogger<PjsipEngine> logger) : ISipEngine, INati
     public Task<int> MakeCallAsync(int accountHandle, string destinationUri, IReadOnlyDictionary<string, string>? headers = null) => Run("call_make", () =>
     {
         string? h = headers is { Count: > 0 }
-            ? string.Join('\n', headers.Where(kv => kv.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase)).Select(kv => $"{kv.Key}: {kv.Value}"))
+            ? string.Join('\n', headers.Where(kv => kv.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase)
+                                                  || kv.Key.Equals(CallerIdRules.HeaderName, StringComparison.OrdinalIgnoreCase))
+                                       .Where(kv => !kv.Key.Contains('\n') && !kv.Value.Contains('\n') && !kv.Value.Contains('\r'))
+                                       .Select(kv => $"{kv.Key}: {kv.Value}"))
             : null;
         Check("ivr_call_make", NativeMethods.CallMake(accountHandle, destinationUri, h, out var callId));
         lock (_byteCounters) _byteCounters.Remove(callId);

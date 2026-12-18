@@ -10,6 +10,20 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Outgoing caller ID choice (P-Preferred-Identity), both engines
+- Accounts > edit: "Caller IDs to choose from" (comma separated, up to 20 numbers, validated). When the account has
+  some, the dialer shows "Caller ID shown" with "PBX default" and the numbers; the choice is saved on the account
+  without a new REGISTER (`SetOutgoingCallerIdAsync`, `UpdatedAt` unchanged, as for the learned voicemail number).
+- Every call from that account (dialer, history, contacts, Local API) carries `P-Preferred-Identity:
+  <sip:NUMBER@domain>` while the number is still in the list (`CallerIdRules.PreferredIdentity`). The PBX decides:
+  Asterisk honours it only with `trust_id_inbound=yes` on the endpoint, and may refuse a number it does not own.
+- Native: both engines accept that header next to `X-` headers with strict checks (`header_allowed`, see
+  NATIVE_INTEROP). The Mac engine sent no custom headers before; now it does, through baresip's account headers set
+  only for the one INVITE. No ABI change (same signature), ABI version stays 5.
+- Engine test [23] (mock PBX): the chosen caller ID and an X- header reach the PBX, a second identity, other headers
+  and malformed values are dropped, nothing leaks into later calls. Windows engine locally **121/121**.
+- Unit tests 183/183 (20 new in `CallerIdRulesTests`); app build 0 errors. Not yet tried against Asterisk or by hand.
+
 ## 2026-12-18 – Windows: keyboard shortcut editor
 - Before: the six global hotkeys could only be changed in settings.json; Settings showed a fixed text.
 - Settings > Keyboard shortcuts now lists each action (open the dialer, dial the copied number, answer, hang up,

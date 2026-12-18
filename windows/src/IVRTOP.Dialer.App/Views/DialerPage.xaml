@@ -31,6 +31,14 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
+            <ComboBox x:Uid="Dialer_CallerIdPicker" ItemsSource="{x:Bind Vm.CallerIdChoices}" SelectedItem="{x:Bind Vm.SelectedCallerId, Mode=TwoWay}"
+                      HorizontalAlignment="Center" MinWidth="240" Visibility="{x:Bind Vm.HasCallerIdChoice, Mode=OneWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CallerIdChoice">
+                        <TextBlock Text="{x:Bind Label}" FlowDirection="LeftToRight" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
 
             <!-- Number display: real TextBox so typing, selection, paste and screen readers all work -->
             <Grid ColumnSpacing="4" FlowDirection="LeftToRight">

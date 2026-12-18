@@ -113,6 +113,28 @@ static void copy_pjstr(char *dst, size_t cap, const pj_str_t *src)
 
 static int has_text(const char *s) { return s && *s; }
 
+/* A header the app may add to an outgoing INVITE (ivr_call_make): see ivrtop_sip.h. The same rules are in
+   mac/native/ivrtop_sip_baresip.c. Returns 1 for an X- header, 2 for P-Preferred-Identity, 0 to drop it. */
+static int header_allowed(const char *name, size_t nlen, const char *val, size_t vlen)
+{
+    size_t i;
+    if (nlen == 0 || nlen >= 255 || vlen >= 255) return 0;
+    for (i = 0; i < nlen; i++)
+        if (!((name[i] >= 'A' && name[i] <= 'Z') || (name[i] >= 'a' && name[i] <= 'z') || (name[i] >= '0' && name[i] <= '9') || name[i] == '-'))
+            return 0;
+    for (i = 0; i < vlen; i++)
+        if ((unsigned char)val[i] < 0x20 || val[i] == 0x7f) return 0;
+    if (nlen > 2 && (name[0] == 'X' || name[0] == 'x') && name[1] == '-') return 1;
+    if (nlen == 20 && pj_ansi_strnicmp(name, "P-Preferred-Identity", 20) == 0) {
+        if (vlen < 8 || val[0] != '<' || val[vlen - 1] != '>') return 0;
+        if (pj_ansi_strnicmp(val + 1, "sip:", 4) != 0 && pj_ansi_strnicmp(val + 1, "sips:", 5) != 0) return 0;
+        for (i = 1; i + 1 < vlen; i++)
+            if (val[i] == '<' || val[i] == '>' || val[i] == ' ' || val[i] == '"' || val[i] == ',') return 0;
+        return 2;
+    }
+    return 0;
+}
+
 /* Prints the value of a header (any type) into buf. Returns 1 when found. */
 static int find_header_value(pjsip_msg *msg, const char *name, char *buf, size_t cap)
 {
@@ -1051,6 +1073,7 @@ IVR_API int IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char 
     pjsua_call_id cid = PJSUA_INVALID_ID;
     pj_status_t st;
     unsigned nh = 0;
+    int have_ppi = 0;
 
     ENTER();
     if (!has_text(dest_uri) || !out_call_id) return PJ_EINVAL;
@@ -1061,19 +1084,23 @@ IVR_API int IVR_CALL ivr_call_make(int acc_id, const char *dest_uri, const char 
     opt.vid_cnt = 0;
     pjsua_msg_data_init(&md);
 
-    /* Optional custom headers: only "X-" headers, no CR/LF injection. */
+    /* Optional custom headers (header_allowed): X- headers and one P-Preferred-Identity, no CR/LF injection. */
     if (has_text(headers)) {
         const char *p = headers;
         while (*p && nh < IVR_MAX_HEADERS) {
             const char *eol = strchr(p, '\n');
             size_t len = eol ? (size_t)(eol - p) : strlen(p);
             const char *colon = memchr(p, ':', len);
-            if (colon && len < 500 && (p[0] == 'X' || p[0] == 'x') && p[1] == '-' && !memchr(p, '\r', len)) {
+            if (colon && len < 500) {
                 size_t nlen = (size_t)(colon - p), vlen = len - nlen - 1;
                 const char *v = colon + 1;
+                int kind;
                 while (vlen && *v == ' ') { v++; vlen--; }
-                if (nlen < 255 && vlen < 255) {
+                kind = header_allowed(p, nlen, v, vlen);
+                if (kind == 2 && have_ppi) kind = 0;
+                if (kind) {
                     pj_str_t hn, hv;
+                    if (kind == 2) have_ppi = 1;
                     memcpy(storage[nh][0], p, nlen); storage[nh][0][nlen] = '\0';
                     memcpy(storage[nh][1], v, vlen); storage[nh][1][vlen] = '\0';
                     hn = pj_str(storage[nh][0]); hv = pj_str(storage[nh][1]);

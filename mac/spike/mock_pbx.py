@@ -331,6 +331,11 @@ def main():
                        totag=totag, body=sdp)
             answered[callid] = {"to": to, "from": get(hdrs, "From"), "contact": uri_of(get(hdrs, "Contact", "")), "addr": addr}
             print("%6.1fs -> 200 OK to INVITE %s (Call-ID %s)" % (time.time() - t0, start.split(" ")[1], callid), flush=True)
+            if not prev:
+                # headers the app added (caller ID choice, X- headers); test [23] checks them
+                for k, v in hdrs:
+                    if k.lower() in ("p-preferred-identity", "p-asserted-identity", "via-evil") or k.lower().startswith("x-"):
+                        print("    INVITE header %s: %s" % (k, v), flush=True)
         elif method == "ACK":
             pass   # never answered
         elif method == "REFER":

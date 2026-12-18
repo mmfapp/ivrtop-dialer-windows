@@ -38,6 +38,16 @@
 - The DLL is missing, outdated or the wrong architecture: `IsAvailable` returns a reason, the app starts without an engine, and the InfoBar shows the problem.
 - Shutdown: `pjsua_call_hangup_all` → clean up `call_extra` → `pjsua_destroy`. Timeout 10 s on the managed side.
 
+## Headers on an outgoing call (`ivr_call_make`)
+- `headers` is "Name: value" lines. Kept: `X-` headers and one `P-Preferred-Identity` whose value is `<sip:...>` or
+  `<sips:...>` with no spaces, quotes, commas or extra angle brackets. Header names must be letters, digits and `-`;
+  control characters drop the line; at most 8 headers, each name and value under 255 bytes.
+- The same `header_allowed` rules are in both engines: `ivrtop_sip.c` (pjsua `msg_data.hdr_list`) and
+  `ivrtop_sip_baresip.c` (the account's custom headers, set only around `ua_connect` and cleared at once, so they
+  never reach a later call or a REGISTER). Engine test [23] checks both.
+- The app sends `P-Preferred-Identity: <sip:NUMBER@domain>` when the user picked a caller ID from the account's
+  allowed list (`CallerIdRules`). Asterisk uses it only with `trust_id_inbound=yes` on the endpoint.
+
 ## PJSIP calls in use (to verify against 2.15.x on the first build)
 `pjsua_create/init/start/destroy`, `pjsua_transport_create`, `pjsua_acc_add/modify/del/set_registration`, `pjsua_call_make_call`,
 `pjsua_call_answer2`, `pjsua_call_hangup`, `pjsua_call_set_hold`, `pjsua_call_reinvite`, `pjsua_call_send_dtmf`, `pjsua_call_xfer(_replaces)`,

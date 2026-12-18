@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IVRTOP.Dialer.Core.Abstractions;
 using IVRTOP.Dialer.Core.Activation;
+using IVRTOP.Dialer.Core.Phone;
 using IVRTOP.Dialer.Domain;
 using IVRTOP.Dialer.Sip.Discovery;
 
@@ -69,6 +70,8 @@ public sealed partial class AccountEditorViewModel(ISipAccountManager accounts, 
     [ObservableProperty] public partial string TurnPassword { get; set; } = "";
     [ObservableProperty] public partial bool IceEnabled { get; set; } = true;
     [ObservableProperty] public partial string VoicemailNumber { get; set; } = "";
+    /// <summary>Allowed outgoing caller IDs, comma separated (CallerIdRules.ParseList).</summary>
+    [ObservableProperty] public partial string CallerIds { get; set; } = "";
     [ObservableProperty] public partial DialNumberFormat DialFormat { get; set; }
     [ObservableProperty] public partial string ColorHex { get; set; } = "#10B2B4";
     [ObservableProperty] public partial bool AcceptIncoming { get; set; } = true;
@@ -89,6 +92,7 @@ public sealed partial class AccountEditorViewModel(ISipAccountManager accounts, 
         Port = _model.Port ?? double.NaN; Transport = _model.Transport; RequireTls = _model.RequireTls; Srtp = _model.Srtp; Dtmf = _model.Dtmf;
         Nat = _model.Nat; RegExpires = _model.RegistrationExpirySeconds; KeepAlive = _model.KeepAliveSeconds; StunServers = string.Join(", ", _model.StunServers);
         TurnServer = _model.TurnServer ?? ""; TurnUsername = _model.TurnUsername ?? ""; IceEnabled = _model.IceEnabled; VoicemailNumber = _model.VoicemailNumber ?? "";
+        CallerIds = string.Join(", ", CallerIdRules.Allowed(_model));
         DialFormat = _model.DialFormat; ColorHex = _model.ColorHex; AcceptIncoming = _model.AcceptIncoming; AllowOutgoing = _model.AllowOutgoing; IsDefault = _model.IsDefault;
         Password = ""; TurnPassword = "";
         ShowAdvanced = !IsNew;
@@ -133,6 +137,8 @@ public sealed partial class AccountEditorViewModel(ISipAccountManager accounts, 
         if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Domain)) { Error = loc["Account_FillRequired"]; return false; }
         if (IsNew && string.IsNullOrEmpty(Password)) { Error = loc["Account_PasswordRequired"]; return false; }
         if (RequireTls && Transport is not SipTransport.Tls) { Error = loc["Account_TlsRequired"]; return false; }
+        var callerIds = CallerIdRules.ParseList(CallerIds, out var badCallerIds);
+        if (badCallerIds.Count > 0) { Error = string.Format(System.Globalization.CultureInfo.CurrentCulture, loc["Account_CallerIdInvalid"], badCallerIds[0]); return false; }
 
         var a = _model;
         a.DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? $"{Username}@{Domain}" : DisplayName.Trim();
@@ -143,6 +149,8 @@ public sealed partial class AccountEditorViewModel(ISipAccountManager accounts, 
         a.RegistrationExpirySeconds = (int)RegExpires; a.KeepAliveSeconds = (int)KeepAlive;
         a.StunServers = StunServers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         a.TurnServer = Null(TurnServer); a.TurnUsername = Null(TurnUsername); a.IceEnabled = IceEnabled;
+        a.AllowedCallerIds = callerIds;
+        if (CallerIdRules.Normalize(a.OutgoingCallerId) is not { } chosen || !callerIds.Contains(chosen)) a.OutgoingCallerId = null;
         a.VoicemailNumber = Null(VoicemailNumber); a.DialFormat = DialFormat; a.ColorHex = ColorHex;
         a.AcceptIncoming = AcceptIncoming; a.AllowOutgoing = AllowOutgoing; a.IsDefault = IsDefault;
         try

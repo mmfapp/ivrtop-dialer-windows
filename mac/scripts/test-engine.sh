@@ -404,6 +404,20 @@ check "conference: both still hear alice"    bash -c "$(declare -f gt); gt '$B_A
 check "bob left: carol's call goes on, without bob" bash -c "$(declare -f lt gt); lt '$C_AFT' -40 && gt '$C_AFT_AL' -24 && grep -aq '\[call\] 1 DISCONNECTED last=200' '$CA'"
 fi   # NO_AUDIO
 
+echo "[23] caller ID choice: P-Preferred-Identity and X- headers reach the PBX; other headers and bad values are dropped"
+"$PY" -I "$MOCK" "$IP" 5070 --seconds 12 > "$LOGS/cid.mock.log" 2>&1 &
+mock=$!; mock_ready "$LOGS/cid.mock.log"
+H1='H P-Preferred-Identity: <sip:035551234@ivr.top>|P-Preferred-Identity: <sip:999@ivr.top>|X-IVRTOP-Test: 7|Via-Evil: x|P-Asserted-Identity: <sip:1@x>'
+H2='H P-Preferred-Identity: sip:035551234@ivr.top|P-Preferred-Identity: <sip:1@x>, <sip:2@x>'
+( cd "$LOGS/alice" && printf "x\nr\nw 1500\n$H1\nc 100\nw 2000\nh\nw 800\n$H2\nc 101\nw 2000\nh\nw 800\nH\nc 102\nw 2000\nh\nw 800\nq\n" | limit 25 "$SPIKE" alice "$IP:5070" udp none 5091 > "$LOGS/cid.alice.log" 2>&1 )
+wait "$mock" 2>/dev/null
+CM="$LOGS/cid.mock.log"
+check "three calls reached the PBX"          bash -c "grep -aq '200 OK to INVITE sip:100@' '$CM' && grep -aq '200 OK to INVITE sip:101@' '$CM' && grep -aq '200 OK to INVITE sip:102@' '$CM'"
+check "chosen caller ID sent"                has "$CM" "INVITE header P-Preferred-Identity: <sip:035551234@ivr.top>"
+check "only the first caller ID, only once"  test "$(grep -ac 'INVITE header P-Preferred-Identity' "$CM")" = 1
+check "X- header sent, not on later calls"   test "$(grep -ac "INVITE header X-IVRTOP-Test: 7" "$CM")" = 1
+check "other headers dropped"                bash -c "! grep -aqiE 'INVITE header (Via-Evil|P-Asserted-Identity)' '$CM'"
+
 echo
 echo "passed: $PASS  failed: $FAIL  (logs: $LOGS)"
 [ "$FAIL" = 0 ]

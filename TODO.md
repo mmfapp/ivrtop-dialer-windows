@@ -55,7 +55,10 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
   a screen recorder), and the layout in Hebrew.
 - 🟠 Contact photos (select and crop) and display in history.
 - 🟠 Outlook / Microsoft 365 contacts through Microsoft Graph (OAuth device code, read-only).
-- 🟠 Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header.
+- ✅ Caller ID selection from the allowed list (`AllowedCallerIds`) via a P-Preferred-Identity header (Windows app;
+  both engines send it, engine test [23]).
+  🟠 To check against Asterisk with `trust_id_inbound=yes` (the callee sees the chosen number) and without it (ignored).
+  🟢 Mac app UI for the same choice (the engine already supports it); a setup-link parameter if the owner wants one.
 - 🟠 Measure performance (memory/CPU at idle, startup time) and document them in TESTING.md.
 - 🟠 UI Automation tests (WinAppDriver/FlaUI) and 72-hour stability tests.
 
