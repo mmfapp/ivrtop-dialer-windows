@@ -304,6 +304,17 @@ card('Settings_BlockAnonymous', 'חסימת מספרים חסויים', 'Block a
 card('Settings_AllowListOnly', 'לקבל שיחות רק מרשימת המורשים', 'Only accept calls from the allow list')
 header('Settings_BlockNumber', 'מספר או קידומת', 'Number or prefix')
 content('Settings_BlockPrefix', 'קידומת', 'Prefix'); content('Settings_BlockAdd', 'הוספה', 'Add')
+card('Settings_AppLock', 'נעילה עם Windows Hello', 'Lock with Windows Hello',
+     'החלון ננעל בהפעלה ואחרי 5 דקות שבהן החייגן לא היה בחזית. שיחות נכנסות ממשיכות לצלצל וניתן לענות להן.',
+     'The window locks at start and after 5 minutes away from the dialer. Incoming calls still ring and can be answered.')
+text('AppLock_Title', 'החייגן נעול', 'The dialer is locked')
+text('AppLock_Hint', 'השיחות הנכנסות ממשיכות לצלצל. כדי לראות אנשי קשר, היסטוריה והגדרות יש לבטל את הנעילה.',
+     'Incoming calls still ring. Unlock to see contacts, history and settings.')
+content('AppLock_Unlock', 'ביטול נעילה', 'Unlock')
+S('AppLock_Prompt', 'אימות לפתיחת חייגן אהבת ישראל', 'Verify to open the IVRTOP Dialer')
+S('AppLock_NotVerified', 'האימות לא הושלם. נסו שוב.', 'Verification was not completed. Try again.')
+S('AppLock_HelloMissing', 'Windows Hello אינו מוגדר במחשב (הגדרות Windows > חשבונות > אפשרויות כניסה), ולכן הנעילה לא פעילה.',
+  'Windows Hello is not set up on this PC (Windows Settings > Accounts > Sign-in options), so the lock is not active.')
 card('Settings_Hotkeys', 'קיצורי מקלדת', 'Keyboard shortcuts', 'פועלים בכל מקום ב-Windows, גם כשהחייגן ממוזער',
      'Work anywhere in Windows, even when the dialer is minimized')
 for k, he, en in [('OpenDialer', 'פתיחת החייגן', 'Open the dialer'), ('DialClipboard', 'חיוג למספר שהועתק', 'Dial the copied number'),

@@ -17,6 +17,9 @@ public sealed partial class CompactWindow : Window
     public ShellViewModel Shell { get; } = App.Services.GetRequiredService<ShellViewModel>();
     public DialerViewModel Dialer { get; } = App.Services.GetRequiredService<DialerViewModel>();
     public CallsViewModel Calls { get; } = App.Services.GetRequiredService<CallsViewModel>();
+    public AppLockService Lock { get; } = App.Services.GetRequiredService<AppLockService>();
+    /// <summary>The compact window has no separate call panel: during a call it stays usable (hang up, hold).</summary>
+    public Visibility LockVisibility(bool locked, bool hasCalls) => locked && !hasCalls ? Visibility.Visible : Visibility.Collapsed;
     public FlowDirection RootFlowDirection { get; } = ((Localizer)App.Services.GetRequiredService<ILocalizer>()).FlowDirection;
 
     public CompactWindow()
@@ -26,6 +29,7 @@ public sealed partial class CompactWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
+        Lock.Attach(this);
         if (Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported()) SystemBackdrop = new DesktopAcrylicBackdrop();
         if (AppWindow.Presenter is OverlappedPresenter p)
         {

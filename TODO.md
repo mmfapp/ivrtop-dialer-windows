@@ -70,7 +70,9 @@ Legend: 🔴 blocks release · 🟠 important · 🟢 improvement
 - 🟢 WebRTC AEC3 (`PJMEDIA_HAS_WEBRTC_AEC3=1`) after verifying the build on ARM64.
 - 🟢 Evaluate a WASAPI backend for PJMEDIA (lower latency).
 - 🟢 Optional vendor SDKs (Jabra/Poly) behind `HidHeadsetService`.
-- 🟢 App lock (Windows Hello) – `AppLockEnabled` setting.
+- ✅ App lock (Windows Hello): Settings > Privacy & security. 🟠 To check by hand: switching it on (Hello prompt over
+  the window), the lock after 5 minutes away, unlocking with PIN / face / fingerprint, a call during the lock
+  (main window: the call panel stays; compact window: no lock during a call).
 - 🟢 Voicemail transcription (requires a server).
 
 ## macOS (plan: `docs/MACOS_PLAN.md`)

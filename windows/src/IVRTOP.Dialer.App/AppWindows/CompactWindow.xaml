@@ -82,5 +82,8 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+
+        <!-- App lock: covers the dial pad and lists (not during a call: there is no other call panel here) -->
+        <controls:LockOverlay Grid.Row="1" Grid.RowSpan="2" Visibility="{x:Bind LockVisibility(Lock.IsLocked, Calls.HasCalls), Mode=OneWay}" />
     </Grid>
 </Window>

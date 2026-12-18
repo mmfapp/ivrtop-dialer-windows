@@ -226,6 +226,9 @@
 
             <!-- ============ Privacy & security ============ -->
             <TextBlock x:Uid="Settings_Privacy" Style="{StaticResource SectionHeaderTextStyle}" />
+            <tk:SettingsCard x:Uid="Settings_AppLock" HeaderIcon="{ui:FontIcon Glyph=&#xE72E;}">
+                <ToggleSwitch IsOn="{x:Bind ViewModel.AppLockEnabled, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanChangeAppLock, Mode=OneWay}" />
+            </tk:SettingsCard>
             <tk:SettingsCard x:Uid="Settings_ClearHistory" HeaderIcon="{ui:FontIcon Glyph=&#xE74D;}">
                 <Button x:Uid="Settings_ClearHistoryButton" Command="{x:Bind ViewModel.ClearHistoryCommand}" />
             </tk:SettingsCard>

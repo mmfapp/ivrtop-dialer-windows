@@ -28,6 +28,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly WindowManager _windows;
     private readonly ISystemTrayService _tray;
+    private readonly AppLockService _lock;
+    private bool _revertingLock;
     private bool _loading;
     private HotkeyItem? _recording;
 
@@ -89,10 +91,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(ISettingsStore store, IAudioDeviceManager audio, IBlockListRepository blocks, LocalApiClientRepository apiClients,
         ILocalIntegrationService localApi, IUpdateService updates, ISecureCredentialStore credentials, ICallHistoryRepository history,
-        ILocalizer loc, ThemeService theme, WindowManager windows, ISystemTrayService tray)
+        ILocalizer loc, ThemeService theme, WindowManager windows, ISystemTrayService tray, AppLockService appLock)
     {
         _store = store; _audio = audio; _blocks = blocks; _apiClients = apiClients; _localApi = localApi; _updates = updates;
-        _credentials = credentials; _history = history; _loc = loc; _theme = theme; _windows = windows; _tray = tray;
+        _credentials = credentials; _history = history; _loc = loc; _theme = theme; _windows = windows; _tray = tray; _lock = appLock;
     }
 
     public async Task LoadAsync()
@@ -117,6 +119,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             DndWindows.Add(new DndWindowItem(SaveDndWindows) { DayIndex = (int)w.Day, From = w.From.ToTimeSpan(), To = w.To.ToTimeSpan() });
         CanAddDndWindow = DndWindows.Count < MaxDndWindows;
         LoadHotkeys(s.Hotkeys);
+        AppLockEnabled = s.AppLockEnabled;
         BlockAnonymous = s.BlockAnonymous; AllowListOnly = s.BlockMode == BlockListMode.AllowListOnly;
         CrmTriggerIndex = (int)s.Crm.OpenUrlOn; CrmUrlTemplate = s.Crm.UrlTemplate ?? ""; CrmAllowedHosts = string.Join(", ", s.Crm.AllowedHosts);
         WebhookUrl = s.Crm.WebhookUrl ?? ""; WebhookOnStart = s.Crm.WebhookOnStart; WebhookOnEnd = s.Crm.WebhookOnEnd;
@@ -172,6 +175,41 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void RemoveDndWindow(DndWindowItem w)
     {
         if (DndWindows.Remove(w)) SaveDndWindows();
+    }
+
+    // ---- App lock (Windows Hello) ----------------------------------------------------------------
+    [ObservableProperty] public partial bool AppLockEnabled { get; set; }
+    [ObservableProperty] public partial bool CanChangeAppLock { get; set; } = true;
+
+    /// <summary>Switching the lock on or off needs Windows Hello first: on, to be sure the user can unlock; off, so
+    /// someone at an unlocked app cannot remove it. A failed check puts the switch back.</summary>
+    partial void OnAppLockEnabledChanged(bool value)
+    {
+        if (_loading || _revertingLock || value == S.AppLockEnabled) return;
+        _ = ChangeAppLockAsync(value);
+    }
+
+    private async Task ChangeAppLockAsync(bool value)
+    {
+        CanChangeAppLock = false;
+        try
+        {
+            string? problem = null;
+            if (!await AppLockService.IsHelloAvailableAsync()) problem = _loc["AppLock_HelloMissing"];
+            else if (_windows.Main is not { } w || !await _lock.VerifyAsync(w)) problem = _loc["AppLock_NotVerified"];
+            if (problem is not null && !(value == false && problem == _loc["AppLock_HelloMissing"]))
+            {
+                _revertingLock = true;
+                AppLockEnabled = !value;
+                _revertingLock = false;
+                Message = problem;
+                return;
+            }
+            await _store.SaveAsync(s => s.AppLockEnabled = value);   // switching off without Hello is allowed
+            _lock.SettingChanged(value);
+            Message = null;
+        }
+        finally { CanChangeAppLock = true; }
     }
 
     // ---- Keyboard shortcuts ----------------------------------------------------------------------

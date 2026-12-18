@@ -76,6 +76,12 @@
   <data name="Accounts_SetupLinkText.Text" xml:space="preserve"><value>Set up with link</value></data>
   <data name="Accounts_Title.Text" xml:space="preserve"><value>Accounts</value></data>
   <data name="Accounts_ToggleEnabled.Text" xml:space="preserve"><value>Disable / enable</value></data>
+  <data name="AppLock_HelloMissing" xml:space="preserve"><value>Windows Hello is not set up on this PC (Windows Settings &gt; Accounts &gt; Sign-in options), so the lock is not active.</value></data>
+  <data name="AppLock_Hint.Text" xml:space="preserve"><value>Incoming calls still ring. Unlock to see contacts, history and settings.</value></data>
+  <data name="AppLock_NotVerified" xml:space="preserve"><value>Verification was not completed. Try again.</value></data>
+  <data name="AppLock_Prompt" xml:space="preserve"><value>Verify to open the IVRTOP Dialer</value></data>
+  <data name="AppLock_Title.Text" xml:space="preserve"><value>The dialer is locked</value></data>
+  <data name="AppLock_Unlock.Content" xml:space="preserve"><value>Unlock</value></data>
   <data name="AppName" xml:space="preserve"><value>IVRTOP Dialer</value></data>
   <data name="AppTitle.Text" xml:space="preserve"><value>IVRTOP Dialer</value></data>
   <data name="Audio_SystemDefault" xml:space="preserve"><value>Windows default</value></data>
@@ -359,6 +365,8 @@
   <data name="Settings_AboutCard.Header" xml:space="preserve"><value>IVRTOP Dialer</value></data>
   <data name="Settings_Agc.Header" xml:space="preserve"><value>Automatic gain control</value></data>
   <data name="Settings_AllowListOnly.Header" xml:space="preserve"><value>Only accept calls from the allow list</value></data>
+  <data name="Settings_AppLock.Description" xml:space="preserve"><value>The window locks at start and after 5 minutes away from the dialer. Incoming calls still ring and can be answered.</value></data>
+  <data name="Settings_AppLock.Header" xml:space="preserve"><value>Lock with Windows Hello</value></data>
   <data name="Settings_Audio.Text" xml:space="preserve"><value>Audio</value></data>
   <data name="Settings_AudioTest.Header" xml:space="preserve"><value>Audio test</value></data>
   <data name="Settings_AutoUpdate.Header" xml:space="preserve"><value>Install updates automatically</value></data>

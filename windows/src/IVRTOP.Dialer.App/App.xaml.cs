@@ -72,6 +72,7 @@ public partial class App : Application
         _ = Services.GetRequiredService<CallsViewModel>();
         _ = Services.GetRequiredService<DialerViewModel>();
 
+        Services.GetRequiredService<AppLockService>().Start();
         var windows = Services.GetRequiredService<WindowManager>();
         windows.Initialize();
         Services.GetRequiredService<ISystemTrayService>().Show();
@@ -234,6 +235,7 @@ public partial class App : Application
         s.AddSingleton<INotificationService, AppNotificationService>();
         s.AddSingleton<ISystemTrayService, TrayIconService>();
         s.AddSingleton<WindowManager>();
+        s.AddSingleton<AppLockService>();
         s.AddSingleton<ThemeService>();
         s.AddSingleton<ActivationRouter>();
         s.AddSingleton<IncomingCallCoordinator>();

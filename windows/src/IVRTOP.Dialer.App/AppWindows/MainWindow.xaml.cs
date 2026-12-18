@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
 
     public ShellViewModel Shell { get; } = App.Services.GetRequiredService<ShellViewModel>();
     public CallsViewModel Calls { get; } = App.Services.GetRequiredService<CallsViewModel>();
+    public AppLockService Lock { get; } = App.Services.GetRequiredService<AppLockService>();
     public FlowDirection RootFlowDirection { get; } = ((Localizer)App.Services.GetRequiredService<ILocalizer>()).FlowDirection;
     public bool HasEngineProblem => Shell.EngineProblem is not null;
 
@@ -55,6 +56,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             if (e.PropertyName == nameof(ShellViewModel.EngineProblem)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasEngineProblem)));
         };
         Root.Loaded += (_, _) => ReserveCaptionButtonsSpace();
+        Lock.Attach(this);
         Navigate(Shell.HasAccounts ? "dialer" : "setup");
     }
 

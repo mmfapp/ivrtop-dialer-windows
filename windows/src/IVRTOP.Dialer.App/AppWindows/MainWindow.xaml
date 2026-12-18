@@ -117,6 +117,9 @@
                     <TransitionCollection><EntranceThemeTransition FromHorizontalOffset="60" /></TransitionCollection>
                 </controls:ActiveCallPanel.Transitions>
             </controls:ActiveCallPanel>
+
+            <!-- App lock: covers the pages; the live call panel next to it stays usable -->
+            <controls:LockOverlay Grid.Column="0" Visibility="{x:Bind Lock.IsLocked, Mode=OneWay}" />
         </Grid>
     </Grid>
 </Window>

@@ -76,6 +76,12 @@
   <data name="Accounts_SetupLinkText.Text" xml:space="preserve"><value>הגדרה עם קישור</value></data>
   <data name="Accounts_Title.Text" xml:space="preserve"><value>חשבונות</value></data>
   <data name="Accounts_ToggleEnabled.Text" xml:space="preserve"><value>השבתה / הפעלה</value></data>
+  <data name="AppLock_HelloMissing" xml:space="preserve"><value>Windows Hello אינו מוגדר במחשב (הגדרות Windows &gt; חשבונות &gt; אפשרויות כניסה), ולכן הנעילה לא פעילה.</value></data>
+  <data name="AppLock_Hint.Text" xml:space="preserve"><value>השיחות הנכנסות ממשיכות לצלצל. כדי לראות אנשי קשר, היסטוריה והגדרות יש לבטל את הנעילה.</value></data>
+  <data name="AppLock_NotVerified" xml:space="preserve"><value>האימות לא הושלם. נסו שוב.</value></data>
+  <data name="AppLock_Prompt" xml:space="preserve"><value>אימות לפתיחת חייגן אהבת ישראל</value></data>
+  <data name="AppLock_Title.Text" xml:space="preserve"><value>החייגן נעול</value></data>
+  <data name="AppLock_Unlock.Content" xml:space="preserve"><value>ביטול נעילה</value></data>
   <data name="AppName" xml:space="preserve"><value>חייגן אהבת ישראל</value></data>
   <data name="AppTitle.Text" xml:space="preserve"><value>חייגן השיחות של אהבת ישראל</value></data>
   <data name="Audio_SystemDefault" xml:space="preserve"><value>ברירת המחדל של Windows</value></data>
@@ -359,6 +365,8 @@
   <data name="Settings_AboutCard.Header" xml:space="preserve"><value>חייגן השיחות של אהבת ישראל</value></data>
   <data name="Settings_Agc.Header" xml:space="preserve"><value>כיוון עוצמה אוטומטי</value></data>
   <data name="Settings_AllowListOnly.Header" xml:space="preserve"><value>לקבל שיחות רק מרשימת המורשים</value></data>
+  <data name="Settings_AppLock.Description" xml:space="preserve"><value>החלון ננעל בהפעלה ואחרי 5 דקות שבהן החייגן לא היה בחזית. שיחות נכנסות ממשיכות לצלצל וניתן לענות להן.</value></data>
+  <data name="Settings_AppLock.Header" xml:space="preserve"><value>נעילה עם Windows Hello</value></data>
   <data name="Settings_Audio.Text" xml:space="preserve"><value>שמע</value></data>
   <data name="Settings_AudioTest.Header" xml:space="preserve"><value>בדיקת שמע</value></data>
   <data name="Settings_AutoUpdate.Header" xml:space="preserve"><value>התקנת עדכונים אוטומטית</value></data>

@@ -10,6 +10,21 @@
   A setup link sent to a second instance is redirected to the running one (single instance), and the confirmation card shows both accounts.
 - **Not yet tested:** a real REGISTER to the PBX, calls and audio. The test used fake details and never confirmed, to avoid a Fail2Ban block on the live PBX `sip.ivr.top`.
 
+## 2026-12-18 – Windows: app lock with Windows Hello
+- Settings > Privacy & security > "Lock with Windows Hello" (off by default). Switching it on or off first asks
+  Windows Hello (on: to be sure the user can unlock; off: so someone at an unlocked app cannot remove it). A failed
+  check puts the switch back.
+- When on, the pages of the main window and the compact window are covered by a lock screen at app start and
+  after 5 minutes without any app window in the foreground (`AppLockPolicy`, unit tested). "Unlock" shows the
+  Windows Hello prompt for that window (`UserConsentVerifierInterop.RequestVerificationForWindowAsync`).
+- Calls are not blocked: incoming calls ring and are answered from the popup or the notification; in the main
+  window the live call panel stays usable; the compact window does not lock during a call (it has no other call
+  controls).
+- If Windows Hello is no longer available (PIN removed, policy), "Unlock" opens the app and a tray message says the
+  lock is not active: a dialer that cannot be opened is worse than one protected by the Windows sign-in alone.
+- 9 new strings (Windows 506). Unit tests 204/204 locally (5 new in `AppLockPolicyTests`); app build 0 errors.
+  Not yet tried by hand.
+
 ## 2026-12-18 – Windows: contact photos
 - Contact editor: "Choose photo…" (JPG, PNG, BMP, GIF, HEIC, WebP) and "Remove photo". The picture is decoded with
   the EXIF rotation applied, scaled so its shorter side is 256 px, cut to the centred square and saved as a new PNG
